@@ -84,3 +84,46 @@ test('regional dataset has the ORR ring and landmarks with drive data', () => {
   assert.ok(region.rrr.north.length > 0 && region.rrr.southIndicative.length > 3, 'RRR geometry present')
   for (const l of region.landmarks) assert.ok(l.km > 0 && l.min > 0, `${l.n} has distance and time`)
 })
+
+// Projects built with the generic pipeline (scripts/layout3d/generic): every plot number from 1 to N,
+// drawn inside its own plot, with sizes (where printed) that agree with the drawn plot area.
+const GENERIC = [
+  { file: 'tjr-township.json', key: 'TJR', count: 585 },
+  { file: 's-v-kanaka-maple-homes.json', key: 'MH', count: 297 },
+  { file: 'rpl-county.json', key: 'RPL', count: 146 },
+]
+for (const proj of GENERIC) {
+  test(`${proj.key}: complete numbering, numbers inside their plots, plausible sizes`, () => {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/layouts/${proj.file}`, import.meta.url), 'utf8'))
+    const nums = d.plots.map((p) => Number(p.n))
+    assert.equal(new Set(nums).size, nums.length, 'no duplicate numbers')
+    const missing = []
+    for (let i = 1; i <= proj.count; i++) if (!nums.includes(i)) missing.push(i)
+    assert.deepEqual(missing, [], 'no missing numbers')
+    assert.equal(Math.max(...nums), proj.count, 'nothing above the last plot number')
+    const area = (r) => {
+      let s = 0
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) s += r[j] * r[i + 1] - r[i] * r[j + 1]
+      return Math.abs(s / 2)
+    }
+    const inside = (ring, x, y) => {
+      let hit = false
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const [xi, yi, xj, yj] = [ring[i], ring[i + 1], ring[j], ring[j + 1]]
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit
+      }
+      return hit
+    }
+    const ratios = []
+    for (const p of d.plots) {
+      assert.equal(p.id, `${proj.key}-${p.n}`)
+      assert.equal(p.g.map((g) => g[0]).join(''), p.n, `glyphs of ${p.id}`)
+      const [, x, y] = p.g[Math.floor(p.g.length / 2)]
+      assert.ok(inside(p.p, x, y), `${p.id} number sits inside its plot`)
+      if (p.sz) ratios.push({ id: p.id, r: p.sz / area(p.p) })
+    }
+    // sizes agree with drawn areas (same sq.yd-per-unit ratio across the layout, within 20%)
+    const med = ratios.map((x) => x.r).sort((a, b) => a - b)[Math.floor(ratios.length / 2)]
+    for (const { id, r } of ratios) assert.ok(Math.abs(r / med - 1) < 0.2, `${id} size matches its drawn area`)
+  })
+}

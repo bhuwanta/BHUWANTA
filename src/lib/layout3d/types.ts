@@ -38,6 +38,8 @@ export interface LayoutPlot {
   /** Plot boundary ring */
   p: Ring
   g: GlyphPlacement[]
+  /** Plot size in sq. yds, when the layout PDF prints it */
+  sz?: number
 }
 
 /** 0 = shrub, 1 = palm, 2 = broadleaf shade tree, 3 = ashoka (slender avenue tree) */
@@ -186,8 +188,13 @@ export interface LayoutProjectConfig {
   googleMapsUrl: string
   whatsappNumber: string
   ventures: VentureConfig[]
-  /** Plot ids per status. Plots not listed fall back to `defaultStatus`. */
-  inventory: {
+  /** Sanity slug of the project record (brochure, highlights, photos) when it differs from `slug` */
+  sanitySlug?: string
+  /**
+   * Plot ids per status. Plots not listed fall back to `defaultStatus`.
+   * Leave out to show no Sold / Booked / Available status at all (every plot: "ask availability").
+   */
+  inventory?: {
     available: string[]
     booked: string[]
     defaultStatus: PlotStatus
@@ -212,6 +219,9 @@ export const CATEGORY_LABELS: Record<PlotCategory, string> = {
 }
 
 /** Brochure legend colours (sampled from the PDF fills). */
+/** Plot colour when a project shows no availability status */
+export const NEUTRAL_PLOT_COLOR = '#f1e3c2'
+
 export const CATEGORY_COLORS: Record<PlotCategory, string> = {
   eastNorth: '#e6bf66',
   corner: '#9c6e0d',
@@ -233,7 +243,7 @@ export const STATUS_LABELS: Record<PlotStatus, string> = {
   sold: 'Sold',
 }
 
-export function resolvePlotStatus(id: string, inventory: LayoutProjectConfig['inventory']): PlotStatus {
+export function resolvePlotStatus(id: string, inventory: NonNullable<LayoutProjectConfig['inventory']>): PlotStatus {
   if (inventory.available.includes(id)) return 'available'
   if (inventory.booked.includes(id)) return 'booked'
   return inventory.defaultStatus

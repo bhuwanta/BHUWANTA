@@ -29,6 +29,7 @@ import {
   STATUS_LABELS,
   googleMapsLink,
   latLonToWorld,
+  NEUTRAL_PLOT_COLOR,
   resolvePlotStatus,
   worldToLatLon,
   type ContextLabel,
@@ -151,7 +152,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   }, [project.datasetUrl, project.regionUrl])
 
   const plotById = useMemo(() => new Map((data?.plots ?? []).map((p) => [p.id, p])), [data])
-  const statusOf = useCallback((id: string) => resolvePlotStatus(id, project.inventory), [project.inventory])
+  // Projects without an inventory show no Sold / Booked / Available status at all
+  const hasStatus = Boolean(project.inventory)
+  const statusOf = useCallback(
+    (id: string): PlotStatus | null => (project.inventory ? resolvePlotStatus(id, project.inventory) : null),
+    [project.inventory]
+  )
   const ventureName = useCallback((key: string) => project.ventures.find((v) => v.key === key)?.name ?? key, [project.ventures])
   const ventureBoxes = useMemo(() => {
     const m = new Map<string, ReturnType<typeof bboxOf>>()
@@ -164,7 +170,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const scopePlots = useMemo(() => (data ? (venture === 'all' ? data.plots : data.plots.filter((p) => p.v === venture)) : []), [data, venture])
   const counts = useMemo(() => {
     const c = { available: 0, booked: 0, sold: 0, total: scopePlots.length }
-    for (const p of scopePlots) c[statusOf(p.id)]++
+    for (const p of scopePlots) {
+      const st = statusOf(p.id)
+      if (st) c[st]++
+    }
     return c
   }, [scopePlots, statusOf])
 
@@ -259,6 +268,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
     if (!scene || !data || !ready) return
     const visuals: PlotVisual[] = data.plots.map((p) => {
       const st = statusOf(p.id)
+      if (!st) return { color: NEUTRAL_PLOT_COLOR, ink: inkFor(NEUTRAL_PLOT_COLOR), dimmed: false }
       // Available plots are always highlighted, whichever colour mode is active
       const color = colorMode === 'status' || st === 'available' ? STATUS_COLORS[st] : CATEGORY_COLORS[p.cat]
       return { color, ink: inkFor(color), dimmed: statusFilter !== 'all' && st !== statusFilter }
@@ -422,8 +432,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const whatsappHref = selected
     ? `https://wa.me/${project.whatsappNumber}?text=${encodeURIComponent(
         `Hi Bhuwanta, I'm interested in Plot ${selected.n} at ${ventureName(selected.v)}, ${project.projectName} (${project.location})` +
-          (details ? ` – ${details.facing} facing, ${details.sizeSqYds} sq. yds (${details.dimensions})` : '') +
-          '. Please share the price and availability.'
+          (details ? ` – ${details.facing} facing, ${details.sizeSqYds} sq. yds (${details.dimensions})` : selected.sz ? ` – ${selected.sz} sq. yds` : '') +
+          (hasStatus ? '. Please share the price and availability.' : '. Is it available? Please share the price.')
       )}`
     : `https://wa.me/${project.whatsappNumber}`
 
@@ -439,7 +449,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const drawerCls = `absolute inset-x-3 ${ABOVE_STRIP} z-40 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-3xl p-5 desk:inset-x-auto desk:bottom-auto desk:left-4 desk:top-24 desk:max-h-[calc(100dvh-7.5rem)] desk:w-80 ${GLASS}`
   const showPlotPanel = panel === 'plot' && !selected
   const showSoldCard = Boolean(selected && selectedStatus && selectedStatus !== 'available')
-  const showPlotCard = Boolean(selected && selectedStatus === 'available')
+  // no-status projects: every plot opens its details card
+  const showPlotCard = Boolean(selected && (selectedStatus === 'available' || !hasStatus))
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#dce8ef] select-none text-slate-100">
@@ -548,7 +559,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       {hovered && hover && hover.id !== selectedId && sceneMode === 'site' && (
         <div className={`pointer-events-none absolute z-20 rounded-lg px-3 py-2 text-xs ${GLASS}`} style={{ left: hover.x + 14, top: hover.y + 14 }}>
           <div className="font-extrabold text-white">Plot {hovered.n}</div>
-          {statusOf(hovered.id) === 'available' ? (
+          {!hasStatus ? (
+            <div className="mt-0.5 text-slate-300">
+              {hovered.sz ? `${hovered.sz.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq. yds · ` : ''}tap for details
+            </div>
+          ) : statusOf(hovered.id) === 'available' ? (
             <div className="mt-1 flex items-center gap-1.5 font-semibold text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-500" /> Available
               {project.plotDetails?.[hovered.id] && (
@@ -558,8 +573,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               )}
             </div>
           ) : (
-            <div className="mt-0.5 flex items-center gap-1.5 font-semibold" style={{ color: STATUS_COLORS[statusOf(hovered.id)] }}>
-              <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[statusOf(hovered.id)] }} /> {STATUS_LABELS[statusOf(hovered.id)]}
+            <div className="mt-0.5 flex items-center gap-1.5 font-semibold" style={{ color: STATUS_COLORS[statusOf(hovered.id) ?? 'sold'] }}>
+              <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[statusOf(hovered.id) ?? 'sold'] }} /> {STATUS_LABELS[statusOf(hovered.id) ?? 'sold']}
             </div>
           )}
         </div>
@@ -578,6 +593,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             </div>
           </div>
 
+          {project.ventures.length > 1 && (
           <div data-ui-chrome className={`pointer-events-auto flex min-w-0 max-w-[calc(100%-3.5rem)] items-center gap-1 overflow-x-auto rounded-2xl p-1 sm:max-w-none ${GLASS}`}>
             {[{ key: 'all', shortName: 'All' }, ...project.ventures].map((v) => (
               <button
@@ -590,6 +606,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               </button>
             ))}
           </div>
+          )}
 
           <div data-ui-chrome className="pointer-events-auto relative w-full sm:w-64 [@media(max-height:500px)]:w-44">
             <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 ${GLASS}`}>
@@ -629,8 +646,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                     <button key={p.id} type="button" onClick={() => selectPlot(p.id)} className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-white/10">
                       <span className="font-bold">Plot {p.n}</span>
                       <span className="flex items-center gap-2 text-[11px] text-slate-400">
-                        {ventureName(p.v)}
-                        <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[statusOf(p.id)] }} />
+                        {hasStatus ? ventureName(p.v) : p.sz ? `${p.sz} sq. yds` : ventureName(p.v)}
+                        {hasStatus && <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[statusOf(p.id) ?? 'sold'] }} />}
                       </span>
                     </button>
                   ))
@@ -639,6 +656,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             )}
           </div>
 
+          {hasStatus && (
           <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
             {(['available', 'booked', 'sold'] as PlotStatus[]).map((s) => (
               <button
@@ -655,6 +673,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               </button>
             ))}
           </div>
+          )}
         </div>
       </div>
 
@@ -700,12 +719,14 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         className={`absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 z-30 flex -translate-y-1/2 flex-col gap-1 rounded-2xl p-1.5 desk:bottom-[max(0.75rem,env(safe-area-inset-bottom))] desk:right-20 desk:top-auto desk:translate-y-0 desk:flex-row ${GLASS}`}
       >
         <ToolButton label="Top view" onClick={() => sceneRef.current?.topView()} icon={<Square className="h-4 w-4" />} />
-        <ToolButton
-          label={colorMode === 'status' ? 'Show plot types (brochure colours)' : 'Show availability (sold in red)'}
-          active={colorMode === 'layout'}
-          onClick={() => setColorMode((m) => (m === 'layout' ? 'status' : 'layout'))}
-          icon={<Layers className="h-4 w-4" />}
-        />
+        {hasStatus && (
+          <ToolButton
+            label={colorMode === 'status' ? 'Show plot types (brochure colours)' : 'Show availability (sold in red)'}
+            active={colorMode === 'layout'}
+            onClick={() => setColorMode((m) => (m === 'layout' ? 'status' : 'layout'))}
+            icon={<Layers className="h-4 w-4" />}
+          />
+        )}
         <ToolButton
           label={showLabels ? 'Hide labels' : 'Show labels'}
           active={showLabels}
@@ -719,7 +740,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       </div>
 
       {/* Legend: always visible on desktop, tap-to-open on phones */}
-      {sceneMode === 'site' && !showPlotCard && !panel && (
+      {hasStatus && sceneMode === 'site' && !showPlotCard && !panel && (
         <div data-ui-chrome className={`absolute ${ABOVE_STRIP} left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex flex-col items-start`}>
           <div className={`${legendOpen ? 'mb-2 block' : 'hidden'} rounded-2xl px-3 py-2.5 desk:mb-0 desk:block ${GLASS}`}>
             <div className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">{colorMode === 'status' ? 'Availability' : 'Plot types'}</div>
@@ -804,10 +825,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       {showPlotCard && selected && (
         <aside data-ui-chrome data-inset="sheet" className={drawerCls}>
           <PanelHead kicker={ventureName(selected.v)} title={`Plot ${selected.n}`} onClose={() => setSelectedId(null)} />
-          <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Available
-          </div>
+          {hasStatus && (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Available
+            </div>
+          )}
           <dl className="mt-4 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5 text-sm">
             {details && (
               <>
@@ -817,6 +840,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 {details.road && <Row k="Road">{details.road}</Row>}
               </>
             )}
+            {!details && selected.sz != null && <Row k="Plot size">{selected.sz.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq. yds</Row>}
             <Row k="Venture">{ventureName(selected.v)}</Row>
             {project.approvalBadge && <Row k="Approvals">{project.approvalBadge}</Row>}
           </dl>
@@ -827,7 +851,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-400"
             >
-              <Phone className="h-4 w-4" /> Enquire on WhatsApp
+              <Phone className="h-4 w-4" /> {hasStatus ? 'Enquire on WhatsApp' : 'Ask availability on WhatsApp'}
             </a>
             {selectedLatLon && (
               <a
@@ -847,7 +871,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       {showPlotPanel && (
         <aside data-ui-chrome data-inset="sheet" className={drawerCls}>
           <PanelHead kicker="Plot details" title="Tap any plot" onClose={() => setPanel(null)} />
-          <p className="mt-2 text-sm text-slate-300">Tap a plot on the map or search its number. Plots open for booking right now:</p>
+          <p className="mt-2 text-sm text-slate-300">
+            {hasStatus
+              ? 'Tap a plot on the map or search its number. Plots open for booking right now:'
+              : 'Tap a plot on the map or search its number to see its size and ask for availability.'}
+          </p>
           <div className="mt-4 grid grid-cols-3 gap-2">
             {availablePins.map((p) => (
               <button key={p.id} type="button" onClick={() => selectPlot(p.id)} className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-2 py-2 text-center hover:bg-emerald-500/25">
@@ -886,9 +914,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               )
             })}
             <Row k="Total plots">{(data?.plots.length ?? 0).toLocaleString('en-IN')}</Row>
-            <Row k="Available now">
-              <span className="font-bold text-emerald-400">{counts.available}</span>
-            </Row>
+            {hasStatus && (
+              <Row k="Available now">
+                <span className="font-bold text-emerald-400">{counts.available}</span>
+              </Row>
+            )}
             <Row k="District">{project.district}</Row>
           </dl>
           <a

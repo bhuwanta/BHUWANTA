@@ -31,3 +31,25 @@ Jubilee Central 1–107), that glyphs spell each number, and that polygons are v
 OpenStreetMap extracts live in `data/` (refresh with `fetch_osm.sh`). Map data © OpenStreetMap
 contributors (ODbL) — the viewer shows this credit. Drive times were measured once with the public
 OSRM router and are labelled approximate.
+
+## Other projects (`generic/`)
+
+One config per project in `projects/<slug>.json` (+ its folder with the extracted layout, OSM cache and any
+hand-measured fixes). Steps:
+
+| Step | Script |
+| --- | --- |
+| Vector PDF with plot numbers as text (TJR) | `generic/extract_vector.py <pdf> <raw.json>` |
+| Raster layout image (Maple Homes, RPL County) | `generic/extract_raster.py <image> <raw.json> --label oval\|circle\|text …` (exact options are stored in the project config under `extract`) |
+| Satellite imagery for fitting (not shipped) | `generic/fetch_tiles.py <lat> <lon> <zoom> <radius> <dir>` |
+| Fit layout to the ground | `generic/register_site.py …` → `georef` in the project config |
+| World dataset + surroundings | `generic/build.py projects/<slug>.json public/data/layouts/<slug>.json` |
+| Trees and traffic | `decor.py public/data/layouts/<slug>.json` |
+
+Plots the tracing cannot close (dash-dot site boundaries, labels the reader misses) are listed with
+hand-measured corners in `projects/<slug>/fixes.json`, each checked against the printed plot size.
+`tests/layout3d-data.test.mjs` checks every project: numbers 1…N complete and unique, each number inside
+its plot, printed sizes consistent with drawn areas.
+
+Not built yet: Arudra Exotica (layout image too low-resolution for reliable plot numbers) and Vaibhav
+County (only the first and last plot of each row is numbered on the drawing).

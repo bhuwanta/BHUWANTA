@@ -12,6 +12,7 @@ import type { LayoutProjectConfig } from '@/lib/layout3d/types'
  */
 export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
   slug: 'vian-vally',
+  sanitySlug: 'vian-valley',
   projectName: 'Vian Valley',
   location: 'Shabad, South-West Hyderabad',
   district: 'Ranga Reddy',
@@ -56,14 +57,4 @@ export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
     { id: 'sez', label: 'Towards Chandanvelly SEZ', kind: 'direction', lat: 17.179518, lon: 78.151232 },
     { id: 'shadnagar', label: 'Towards Shadnagar', kind: 'direction', lat: 17.145578, lon: 78.134869 },
   ],
-}
-
-const LAYOUTS: Record<string, LayoutProjectConfig> = {
-  'vian-vally': VIAN_VALLEY_LAYOUT,
-  'vian-valley': VIAN_VALLEY_LAYOUT,
-  'shabad-open-plots': VIAN_VALLEY_LAYOUT,
-}
-
-export function getLayoutProject(slug: string): LayoutProjectConfig | null {
-  return LAYOUTS[slug.toLowerCase().trim()] ?? null
 }

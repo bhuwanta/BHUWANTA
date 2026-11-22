@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { notFound } from 'next/navigation'
-import { getLayoutProject } from '@/data/projects3d/vianValley'
+import { getLayoutProject } from '@/data/projects3d/registry'
 import { LayoutTwinViewer } from '@/components/3d/layout/LayoutTwinViewer'
-import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
+import { sanityFetch, projectBySlugQuery } from '@/lib/sanity'
 
 // Full-bleed on notched phones; the viewer pads its controls with the safe-area insets
 export const viewport: Viewport = {
@@ -40,8 +40,8 @@ export default async function Project3DPage({ params }: PageProps) {
     images?: string[] | null
     approvalBadge?: string | null
   } | null>({
-    query: projectByNameQuery,
-    params: { name: base.projectName.toUpperCase() },
+    query: projectBySlugQuery,
+    params: { slug: base.sanitySlug ?? base.slug },
     tags: ['projects'],
   }).catch(() => null)
 

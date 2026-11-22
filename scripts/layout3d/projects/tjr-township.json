@@ -1,0 +1,26 @@
+{
+  "slug": "tjr-township",
+  "key": "TJR",
+  "name": "TJR Township",
+  "raw": "tjr-township/layout_raw.json",
+  "osm": "tjr-township/osm.json",
+  "source": "TJR LAYOUT.pdf (Sanity layout PDF)",
+  "georef": {
+    "note": "register_site.py vs satellite imagery, Nov 2026",
+    "zoom": 17,
+    "score": 0.371,
+    "rotationDeg": 1.0,
+    "affine": [
+      [
+        1.253467,
+        0.021879,
+        24055003.54311
+      ],
+      [
+        -0.021879,
+        1.253467,
+        15111542.550857
+      ]
+    ]
+  }
+}

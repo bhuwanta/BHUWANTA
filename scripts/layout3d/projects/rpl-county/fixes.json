@@ -1,0 +1,9 @@
+{
+  "_comment": "Plots on the lighter (highlighted) fill whose labels the automatic reading misses. Corners measured on the master-plan image (RPL COUNTY OLD LAYOUT.pdf embedded image, 4466 x 2105 px); areas agree with the printed sizes within 6%.",
+  "plots": [
+    { "n": "2", "size": 170.66, "p": [424, 498, 552, 498, 552, 582, 424, 582] },
+    { "n": "5", "size": 170.66, "p": [424, 750, 552, 750, 552, 838, 424, 838] },
+    { "n": "8", "size": 199.41, "p": [552, 750, 702, 750, 702, 838, 552, 838] },
+    { "n": "27", "size": 355.83, "p": [1172, 329, 1299, 390, 1300, 538, 1172, 538] }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "slug": "rpl-county",
+  "key": "RPL",
+  "name": "RPL County",
+  "raw": "rpl-county/layout_raw.json",
+  "osm": "rpl-county/osm.json",
+  "source": "RPL COUNTY OLD LAYOUT.pdf (Sanity layout PDF, raster master plan)",
+  "extract": "extract_raster.py --label text --sizes below --free-mode hsv --free-min 150 --sat-max 120 --max-plot 400 --roads gray --ink blue --fixes rpl-county/fixes.json",
+  "georef": {
+    "note": "register_site.py vs zoom-18 satellite imagery (dark roads), Nov 2026",
+    "zoom": 17,
+    "score": 0.215,
+    "rotationDeg": -28.2,
+    "affine": [
+      [
+        0.089647,
+        -0.048068,
+        24075008.709963
+      ],
+      [
+        0.048068,
+        0.089647,
+        15156425.237208
+      ]
+    ]
+  }
+}
