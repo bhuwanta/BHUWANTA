@@ -148,7 +148,10 @@ export class RegionLayers {
       this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
     }
     for (const lk of region.links ?? []) {
-      if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
+      if (lk.gold) {
+        this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
+        this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)
+      } else if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
       else this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
     }
     // A short beacon over the project, visible from every regional view
