@@ -35,6 +35,7 @@ export function landmarkIcon(name: string, kind: string): string {
   const n = name.toLowerCase()
   if (/\borr\b.*exit|exit \d/.test(n)) return '🛣️'
   if (/330 ft road/.test(n)) return '🛣️'
+  if (/junction/.test(n)) return '🔀'
   if (/airport/.test(n)) return '✈️'
   if (/railway|station/.test(n)) return '🚆'
   if (/school|college|university|institute|tiss/.test(n)) return '🎓'
