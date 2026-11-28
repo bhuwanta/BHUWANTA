@@ -20,14 +20,14 @@ type P2 = { X: number; Z: number }
 export type RegionMode = 'site' | 'nearby' | 'rings'
 
 export const LANDMARK_COLORS: Record<string, string> = {
-  airport: '#38bdf8',
-  it: '#a78bfa',
-  industry: '#f59e0b',
-  culture: '#f472b6',
-  transport: '#34d399',
-  town: '#fbbf24',
-  health: '#f43f5e',
-  education: '#6366f1',
+  airport: '#0ea5e9',
+  it: '#7c3aed',
+  industry: '#ea580c',
+  culture: '#c026d3',
+  transport: '#059669',
+  town: '#facc15',
+  health: '#e11d48',
+  education: '#4f46e5',
 }
 
 /** An emoji-style icon for a location, from its name first and its kind second */
@@ -47,12 +47,26 @@ export function landmarkIcon(name: string, kind: string): string {
   return ({ airport: '✈️', it: '💻', industry: '🏭', culture: '🛕', transport: '🛣️', town: '🏘️', health: '🏥', education: '🎓' } as Record<string, string>)[kind] ?? '📍'
 }
 
-/** Locations drawn as bold badges on the Nearby map: schools, SEZs and ORR exits */
-export function landmarkHighlight(name: string, kind: string): { cls: string; sub: string; tag: string } | null {
+/** Badge colours: every kind of location has its own colour; schools, SEZs and ORR exits also get a taller beacon */
+export function landmarkHighlight(name: string, kind: string): { cls: string; sub: string; tag: string; strong: boolean } | null {
   const n = name.toLowerCase()
-  if (/orr exit/.test(n)) return { cls: 'bg-cyan-600 text-white ring-2 ring-white hover:bg-cyan-500', sub: 'text-cyan-100', tag: 'ORR EXIT · ' }
-  if (/\bsez\b/.test(n)) return { cls: 'bg-amber-500 text-slate-900 ring-2 ring-white hover:bg-amber-400', sub: 'text-amber-950', tag: 'SEZ · ' }
-  if (kind === 'education') return { cls: 'bg-indigo-600 text-white ring-2 ring-white hover:bg-indigo-500', sub: 'text-indigo-100', tag: 'SCHOOL · ' }
+  const B = (bg: string, sub: string, tag: string, strong = false, dark = false) => ({
+    cls: `${bg} ${dark ? 'text-slate-900' : 'text-white'} ring-2 ring-white`,
+    sub,
+    tag,
+    strong,
+  })
+  if (/orr exit|nh-44 & orr/.test(n)) return B('bg-cyan-600 hover:bg-cyan-500', 'text-cyan-100', 'ORR EXIT · ', true)
+  if (/\bsez\b/.test(n)) return B('bg-amber-500 hover:bg-amber-400', 'text-amber-950', 'SEZ · ', true, true)
+  if (kind === 'education') return B('bg-indigo-600 hover:bg-indigo-500', 'text-indigo-100', 'SCHOOL · ', true)
+  if (/villa/.test(n)) return B('bg-teal-600 hover:bg-teal-500', 'text-teal-100', '')
+  if (kind === 'airport') return B('bg-sky-500 hover:bg-sky-400', 'text-sky-100', '')
+  if (kind === 'transport') return B('bg-emerald-600 hover:bg-emerald-500', 'text-emerald-100', '')
+  if (kind === 'health') return B('bg-rose-600 hover:bg-rose-500', 'text-rose-100', '')
+  if (kind === 'culture') return B('bg-fuchsia-600 hover:bg-fuchsia-500', 'text-fuchsia-100', '')
+  if (kind === 'industry') return B('bg-orange-600 hover:bg-orange-500', 'text-orange-100', '')
+  if (kind === 'it') return B('bg-violet-600 hover:bg-violet-500', 'text-violet-100', '')
+  if (kind === 'town') return B('bg-yellow-400 hover:bg-yellow-300', 'text-yellow-900', '', false, true)
   return null
 }
 
@@ -115,7 +129,7 @@ export class RegionLayers {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
       else this.addArc(proj, lm)
       const at = toScene(lm.lat, lm.lon)
-      this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k) ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k) ? 2400 : 1300] })
+      this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k)?.strong ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k)?.strong ? 2400 : 1300] })
     }
     for (const lk of region.links ?? []) this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
     // A short beacon over the project, visible from every regional view
