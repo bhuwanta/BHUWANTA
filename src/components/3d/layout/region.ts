@@ -87,8 +87,7 @@ export function landmarkHue(name: string, kind: string): string {
 }
 
 const GROUND = new THREE.Color('#e8e4d6')
-const ROUTE = '#7c3aed'
-const ROUTE_FLOW = '#ede9fe'
+const ROUTE = '#dc2626'
 /** later = drawn on top */
 const ORDER = { water: 1, baseCase: 2, baseFill: 3, halo: 4, casing: 5, core: 6, routeCase: 7, routeCore: 8, routeFlow: 9, beacon: 10 }
 
@@ -214,9 +213,6 @@ export class RegionLayers {
   private addRoute(pts: P2[]) {
     this.line(this.nearby, pts, '#ffffff', 7, ORDER.routeCase)
     this.line(this.nearby, pts, ROUTE, 3.6, ORDER.routeCore)
-    // routes share their first kilometres, and their dashes line up there because every route
-    // starts at the project
-    this.flowing.push(this.line(this.nearby, pts, ROUTE_FLOW, 1.6, ORDER.routeFlow, { dashed: true, dash: 350, gap: 650 }))
   }
 
   private smooth(pts: P2[], steps: number) {
