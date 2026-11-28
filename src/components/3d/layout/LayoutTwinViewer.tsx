@@ -552,12 +552,18 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 <div className="h-2 w-2 rounded-full bg-amber-300 ring-4 ring-amber-300/30" />
               </div>
             ) : a.kind === 'road' ? (
-              <div
-                className="pointer-events-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-black desk:px-2.5 desk:py-1 desk:text-[13px] tracking-wide text-white shadow-xl ring-2 ring-white"
-                style={{ background: /^100/.test(a.label) ? '#dc2626' : /^60/.test(a.label) ? '#ea580c' : /^40/.test(a.label) ? '#7c3aed' : /bridge/.test(a.label) ? '#0f766e' : '#2563eb' }}
-              >
-                🛣️ {a.label}
-              </div>
+              /^100/.test(a.label) ? (
+                <div className="pointer-events-none whitespace-nowrap rounded-xl border-[3px] border-slate-900 bg-white px-3 py-1.5 text-[13px] font-black tracking-wide text-slate-900 shadow-2xl desk:text-[16px]">
+                  🛣️ 100 FT ROAD <span className="text-[10px] font-bold text-slate-600 desk:text-[11px]">(existing 66 ft)</span>
+                </div>
+              ) : (
+                <div
+                  className="pointer-events-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-black desk:px-2.5 desk:py-1 desk:text-[13px] tracking-wide text-white shadow-xl ring-2 ring-white"
+                  style={{ background: /^60/.test(a.label) ? '#ea580c' : /^40/.test(a.label) ? '#7c3aed' : /bridge/.test(a.label) ? '#0f766e' : '#2563eb' }}
+                >
+                  🛣️ {a.label}
+                </div>
+              )
             ) : (
               <div className="flex flex-col items-center">
                 <div
