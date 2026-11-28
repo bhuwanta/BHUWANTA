@@ -753,7 +753,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           {project.plotTypes && (
             <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
               {(['Available', 'Mortgage', 'Commercial', 'Sold'] as const).map((g) => {
-                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#15803d', Sold: '#ef4444' }[g]
+                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#a55fc4', Sold: '#ef4444' }[g]
                 const n = project.plotTypes!.filter((t) => t.group === g).reduce((a, t) => a + (typeCounts.get(t.key) ?? 0), 0)
                 return (
                   <button
