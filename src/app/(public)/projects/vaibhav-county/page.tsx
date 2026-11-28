@@ -1,5 +1,5 @@
 import { Metadata } from 'next'
-import { ProjectLandingTemplate, ProjectLandingConfig, buildProjectPageMetadata } from '@/components/ui/ProjectLandingTemplate'
+import { ProjectLandingTemplate, assertProjectVisible, ProjectLandingConfig, buildProjectPageMetadata } from '@/components/ui/ProjectLandingTemplate'
 
 export const revalidate = 60
 
@@ -52,6 +52,7 @@ const config: ProjectLandingConfig = {
   ],
 }
 
-export default function VaibhavCountyPage() {
+export default async function VaibhavCountyPage() {
+  await assertProjectVisible(config)
   return <ProjectLandingTemplate config={config} />
 }

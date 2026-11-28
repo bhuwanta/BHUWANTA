@@ -12,7 +12,6 @@ import {
   Layers,
   MapPin,
   Navigation,
-  Phone,
   RotateCcw,
   Search,
   Square,
@@ -21,7 +20,8 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { LayoutScene, type OverlayItem, type PlotVisual, type Quality, type SceneMode } from './LayoutScene'
-import { LANDMARK_COLORS } from './region'
+import { LANDMARK_COLORS, landmarkIcon, landmarkHighlight } from './region'
+import { SATELLITE_CREDIT } from './satellite'
 import {
   CATEGORY_COLORS,
   CATEGORY_LABELS,
@@ -38,14 +38,19 @@ import {
   type LayoutProjectConfig,
   type PlotCategory,
   type PlotStatus,
+  type RegionBase,
   type RegionDataset,
 } from '@/lib/layout3d/types'
+import { toLayoutOnly, toSatelliteView } from '@/lib/layout3d/layoutOnly'
 
 // Lead-capture download (same flow as the project page); loads on first use
 const DownloadPopup = dynamic(() => import('@/components/ui/DownloadPopup').then((m) => m.DownloadPopup), { ssr: false })
 
 type ColorMode = 'layout' | 'status'
 type StatusFilter = 'all' | PlotStatus
+/** A location highlight (pinned landmark, or a brochure highlight without a verified position) */
+type Highlight = { n: string; sub?: string; k: string; min?: number; bmin?: number; points?: string[]; pinned: boolean }
+
 type MenuKey = 'aerial' | 'plot' | 'project' | 'nearby' | 'rings'
 
 interface Props {
@@ -70,6 +75,14 @@ function inkFor(hex: string) {
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
   return 0.299 * r + 0.587 * g + 0.114 * b < 140 ? '#ffffff' : '#2a2622'
 }
+
+/** The longest mapped RRR alignment (its label sits at the middle). */
+function rrrMain(region: RegionDataset): [number, number][] | undefined {
+  const lines = region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []
+  return lines.reduce<[number, number][] | undefined>((a, b) => (!a || b.length > a.length ? b : a), undefined)
+}
+
+const RRR_STATUS = { proposed: 'proposed', construction: 'under construction', open: 'open' } as const
 
 function bboxOf(plots: LayoutPlot[]) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -110,6 +123,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
   const [data, setData] = useState<LayoutDataset | null>(null)
   const [region, setRegion] = useState<RegionDataset | null>(null)
+  const [regionBase, setRegionBase] = useState<RegionBase | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [contextLost, setContextLost] = useState(false)
   const [sceneKey, setSceneKey] = useState(0)
@@ -117,6 +131,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   // Default view: availability colours (available green, booked amber, sold red)
   const [colorMode, setColorMode] = useState<ColorMode>('status')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  /** plot-type group filter (Available / Mortgage / Commercial) for projects that define `plotTypes` */
+  const [groupFilter, setGroupFilter] = useState<'all' | 'Available' | 'Mortgage' | 'Commercial'>('all')
   const [venture, setVenture] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -127,7 +143,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   /** which side panel is open (separate from the active menu item so panels can be closed) */
   const [panel, setPanel] = useState<MenuKey | null>(null)
   const [sceneMode, setSceneMode] = useState<SceneMode>('site')
+  /** regional view to fly to once its panel is on screen (the framing must leave the panel's space free) */
+  const [modeRequest, setModeRequest] = useState<{ mode: SceneMode } | null>(null)
   const [legendOpen, setLegendOpen] = useState(false)
+  /** the location highlight whose details pop-up is open */
+  const [openHighlight, setOpenHighlight] = useState<Highlight | null>(null)
   const [download, setDownload] = useState<{ urls: string[]; documentType: string } | null>(null)
 
   // ── data ───────────────────────────────────────────────
@@ -138,18 +158,26 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         if (!r.ok) throw new Error(`Layout data ${r.status}`)
         return r.json() as Promise<LayoutDataset>
       })
-      .then((d) => alive && setData(d))
+      .then((d) => alive && setData(project.layoutOnly ? toLayoutOnly(d) : project.satelliteGround ? toSatelliteView(d) : d))
       .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : 'Failed to load layout'))
     if (project.regionUrl) {
       fetch(project.regionUrl)
         .then((r) => (r.ok ? (r.json() as Promise<RegionDataset>) : null))
-        .then((d) => alive && d && setRegion(d))
+        .then((d) => {
+          if (!alive || !d) return
+          setRegion(d)
+          // the map backdrop (highways, lakes) is only seen in the regional views: fetch it after the layout
+          if (d.baseUrl)
+            return fetch(d.baseUrl, { priority: 'low' })
+              .then((r) => (r.ok ? (r.json() as Promise<RegionBase>) : null))
+              .then((b) => alive && b && setRegionBase(b))
+        })
         .catch(() => undefined) // regional views are optional
     }
     return () => {
       alive = false
     }
-  }, [project.datasetUrl, project.regionUrl])
+  }, [project.datasetUrl, project.regionUrl, project.layoutOnly, project.satelliteGround])
 
   const plotById = useMemo(() => new Map((data?.plots ?? []).map((p) => [p.id, p])), [data])
   // Projects without an inventory show no Sold / Booked / Available status at all
@@ -176,6 +204,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
     }
     return c
   }, [scopePlots, statusOf])
+  // All-available inventories (e.g. Arudra) hide Booked/Sold pills and sparse-only sticky pins.
+  const hasBookedOrSold = counts.booked > 0 || counts.sold > 0
+  const activeStatuses: PlotStatus[] = useMemo(
+    () => (hasStatus ? (hasBookedOrSold ? ['available', 'booked', 'sold'] : ['available', 'sold']) : []),
+    [hasStatus, hasBookedOrSold],
+  )
 
   // ── scene lifecycle ────────────────────────────────────
   useEffect(() => {
@@ -199,7 +233,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           onReady: () => setReady(true),
           onContextLost: () => setContextLost(true),
         },
-        { quality: detectQuality(), reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches }
+        { quality: detectQuality(), reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, satellite: project.satelliteGround }
       )
     } catch (e) {
       const message = e instanceof Error ? e.message : 'WebGL is not available on this device'
@@ -221,6 +255,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   useEffect(() => {
     if (ready && region) sceneRef.current?.setRegion(region)
   }, [ready, region, sceneKey])
+
+  useEffect(() => {
+    if (ready && region && regionBase) sceneRef.current?.setRegionBase(regionBase)
+  }, [ready, region, regionBase, sceneKey])
 
   // Keep the 3D framing (and the available-plot pins) inside the area not covered by the menus
   useEffect(() => {
@@ -262,19 +300,31 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
     // so the camera frames the plot in the space left visible by the card
   }, [ready, sceneKey, selectedId, panel])
 
+  // Regional views fly in after the effect above has measured their panel (and again on a rebuilt
+  // scene); once the user is back on the site, an old request is never replayed
+  useEffect(() => {
+    if (ready && modeRequest && modeRequest.mode === sceneMode) sceneRef.current?.setMode(modeRequest.mode)
+  }, [ready, modeRequest, sceneMode])
+
   // ── plot colours ───────────────────────────────────────
   useEffect(() => {
     const scene = sceneRef.current
     if (!scene || !data || !ready) return
+    const typeColor = new Map((project.plotTypes ?? []).map((t) => [t.key, t.color]))
+    const typeGroup = new Map((project.plotTypes ?? []).map((t) => [t.key, t.group]))
     const visuals: PlotVisual[] = data.plots.map((p) => {
+      if (typeColor.size) {
+        const c = typeColor.get(p.cat) ?? NEUTRAL_PLOT_COLOR
+        return { color: c, ink: inkFor(c), dimmed: groupFilter !== 'all' && typeGroup.get(p.cat) !== groupFilter }
+      }
       const st = statusOf(p.id)
       if (!st) return { color: NEUTRAL_PLOT_COLOR, ink: inkFor(NEUTRAL_PLOT_COLOR), dimmed: false }
       // Available plots are always highlighted, whichever colour mode is active
-      const color = colorMode === 'status' || st === 'available' ? STATUS_COLORS[st] : CATEGORY_COLORS[p.cat]
+      const color = colorMode === 'status' || st === 'available' ? STATUS_COLORS[st] : CATEGORY_COLORS[p.cat as PlotCategory]
       return { color, ink: inkFor(color), dimmed: statusFilter !== 'all' && st !== statusFilter }
     })
     scene.setVisuals(visuals)
-  }, [data, ready, colorMode, statusFilter, statusOf, sceneKey])
+  }, [data, ready, colorMode, statusFilter, groupFilter, statusOf, sceneKey, project.plotTypes])
 
   // ── selection ──────────────────────────────────────────
   useEffect(() => {
@@ -288,7 +338,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   }, [selectedId, ready, sceneKey])
 
   // ── labels & pins (crisp HTML, positioned and decluttered by the engine each frame) ──
-  const availablePins = useMemo(() => (data ? data.plots.filter((p) => statusOf(p.id) === 'available') : []), [data, statusOf])
+  const availablePlots = useMemo(() => (data ? data.plots.filter((p) => statusOf(p.id) === 'available') : []), [data, statusOf])
+  const availablePins = useMemo(() => (hasBookedOrSold ? availablePlots : []), [hasBookedOrSold, availablePlots])
   const annotationAnchors = useMemo(() => {
     const m = new Map<string, { x: number; y: number }>()
     if (!data) return m
@@ -335,17 +386,18 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         const el = ref(key)
         if (!el) return
         const at = scene.latLonToData(lat, lon)
-        items.push({ el, x: at.x, y: at.y, lift, priority })
+        items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true })
       }
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
       if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 1300))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
-        pin('r:orr', 17.2183, 78.3823, 150) // ORR point nearest the project
-        const n = region.rrr.north[0]
+        const [oLat, oLon] = region.orr.nearest ?? [17.2183, 78.3823] // older files: Vian Valley's nearest ORR point
+        pin('r:orr', oLat, oLon, 150)
+        const n = rrrMain(region)
         if (n) pin('r:rrr', n[Math.floor(n.length / 2)][0], n[Math.floor(n.length / 2)][1], 140)
         const s = region.rrr.southIndicative
-        pin('r:rrr-s', s[Math.floor(s.length / 2)][0], s[Math.floor(s.length / 2)][1], 130)
+        if (s?.length) pin('r:rrr-s', s[Math.floor(s.length / 2)][0], s[Math.floor(s.length / 2)][1], 130)
       }
     }
     scene.setOverlay(items)
@@ -385,7 +437,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       setPanel(key)
       const mode: SceneMode = key === 'nearby' ? 'nearby' : 'rings'
       setSceneMode(mode)
-      scene?.setMode(mode)
+      setModeRequest({ mode })
       return
     }
     // plot / project details live on the site view
@@ -429,24 +481,53 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const selectedLatLon = selected && data?.geo ? worldToLatLon(data.geo, centreOf(selected).x, centreOf(selected).y) : null
   const hasBrochure = (project.brochureUrls?.length ?? 0) > 0
 
-  const whatsappHref = selected
-    ? `https://wa.me/${project.whatsappNumber}?text=${encodeURIComponent(
-        `Hi Bhuwanta, I'm interested in Plot ${selected.n} at ${ventureName(selected.v)}, ${project.projectName} (${project.location})` +
-          (details ? ` – ${details.facing} facing, ${details.sizeSqYds} sq. yds (${details.dimensions})` : selected.sz ? ` – ${selected.sz} sq. yds` : '') +
-          (hasStatus ? '. Please share the price and availability.' : '. Is it available? Please share the price.')
-      )}`
-    : `https://wa.me/${project.whatsappNumber}`
 
-  const legend: Array<{ key: string; label: string; color: string }> =
-    colorMode === 'status'
-      ? (Object.keys(STATUS_COLORS) as PlotStatus[]).map((k) => ({ key: k, label: STATUS_LABELS[k], color: STATUS_COLORS[k] }))
+  const typeCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of data?.plots ?? []) m.set(p.cat, (m.get(p.cat) ?? 0) + 1)
+    return m
+  }, [data])
+  const legend: Array<{ key: string; label: string; color: string; group?: string; sub?: string }> =
+    project.plotTypes
+      ? Object.values(
+          // types of the same group and colour (the four Available sizes) share one legend row
+          project.plotTypes.reduce<Record<string, { key: string; label: string; color: string; group: string; sub?: string; n: number; parts: string[] }>>((acc, t) => {
+            const k = `${t.group}|${t.color}`
+            const row = (acc[k] ??= { key: k, label: t.label, color: t.color, group: t.group, n: 0, parts: [] })
+            row.n += typeCounts.get(t.key) ?? 0
+            row.parts.push(t.label)
+            return acc
+          }, {})
+        ).map((r) => ({
+          key: r.key,
+          label: `${r.parts.length > 1 ? `${r.group} plots` : r.label} (${r.n})`,
+          sub: r.parts.length > 1 ? r.parts.join(', ') : undefined,
+          color: r.color,
+          group: r.group,
+        }))
+      : colorMode === 'status'
+      ? activeStatuses.map((k) => ({ key: k, label: STATUS_LABELS[k], color: STATUS_COLORS[k] }))
       : (Object.keys(CATEGORY_COLORS) as PlotCategory[]).map((k) => ({ key: k, label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k] }))
+
+  /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
+  const highlights: Highlight[] = useMemo(() => {
+    if (!region) return []
+    const all: Highlight[] = [
+      ...region.landmarks.map((l) => ({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })),
+      ...(region.unpinned ?? []).map((u) => ({ n: u.n, sub: u.sub, k: u.k, bmin: u.bmin, points: u.points, pinned: false })),
+    ]
+    return all.sort((a, b) => (a.bmin ?? a.min ?? 999) - (b.bmin ?? b.min ?? 999))
+  }, [region])
 
   const setRef = (key: string) => (el: HTMLDivElement | null) => {
     if (el) overlayEls.set(key, el)
     else overlayEls.delete(key)
   }
   const drawerCls = `absolute inset-x-3 ${ABOVE_STRIP} z-40 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-3xl p-5 desk:inset-x-auto desk:bottom-auto desk:left-4 desk:top-24 desk:max-h-[calc(100dvh-7.5rem)] desk:w-80 ${GLASS}`
+  // the regional views are about the map: their panels stay shorter on phones
+  const regionDrawerCls = drawerCls.replace('max-h-[58dvh]', 'max-h-[40dvh]')
+  // Nearby / ORR & RRR need the project's regional data (scripts/layout3d/generic/region.py)
+  const menuItems = project.regionUrl ? MENU : MENU.filter((m) => m.key !== 'nearby' && m.key !== 'rings')
   const showPlotPanel = panel === 'plot' && !selected
   const showSoldCard = Boolean(selected && selectedStatus && selectedStatus !== 'available')
   // no-status projects: every plot opens its details card
@@ -468,6 +549,13 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 </div>
                 <div className="h-5 w-px bg-amber-300/80" />
                 <div className="h-2 w-2 rounded-full bg-amber-300 ring-4 ring-amber-300/30" />
+              </div>
+            ) : a.kind === 'road' ? (
+              <div
+                className="pointer-events-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-black desk:px-2.5 desk:py-1 desk:text-[13px] tracking-wide text-white shadow-xl ring-2 ring-white"
+                style={{ background: /^100/.test(a.label) ? '#dc2626' : /^60/.test(a.label) ? '#ea580c' : /^40/.test(a.label) ? '#7c3aed' : /bridge/.test(a.label) ? '#0f766e' : '#2563eb' }}
+              >
+                🛣️ {a.label}
               </div>
             ) : (
               <div className="flex flex-col items-center">
@@ -525,14 +613,16 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             </div>
             {region.landmarks.map((l, i) => (
               <div key={l.n} ref={setRef(`r:lm:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-                <div className="whitespace-nowrap rounded-xl bg-white/95 px-2.5 py-1 text-slate-900 shadow-lg" style={{ borderLeft: `4px solid ${LANDMARK_COLORS[l.k] ?? '#fbbf24'}` }}>
-                  <div className="text-[11px] font-extrabold">{l.n}</div>
-                  {l.km != null && (
-                    <div className="text-[10px] font-semibold text-slate-500">
-                      {l.km} km · ~{l.min} min
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
+                  className={`pointer-events-auto flex min-h-[40px] cursor-pointer touch-manipulation flex-col justify-center whitespace-nowrap rounded-xl px-3 py-1 text-left shadow-lg transition hover:shadow-xl ${landmarkHighlight(l.n, l.k)?.cls ?? 'bg-white/95 text-slate-900 hover:bg-white'}`}
+                  style={{ borderLeft: `4px solid ${LANDMARK_COLORS[l.k] ?? '#fbbf24'}` }}
+                  aria-label={`${l.n}: show details`}
+                >
+                  <div className="text-[11px] font-extrabold"><span className="mr-1 text-[14px] leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>{l.n}</div>
+                  {l.km != null && <div className={`text-[10px] font-semibold ${landmarkHighlight(l.n, l.k)?.sub ?? 'text-slate-500'}`}>{landmarkHighlight(l.n, l.k)?.tag ?? ''}~{l.bmin ?? l.min} min</div>}
+                </button>
               </div>
             ))}
             {region.cities.map((c, i) => (
@@ -546,11 +636,15 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <div className="whitespace-nowrap rounded-full bg-cyan-500 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-lg">ORR · {region.orr.aerialKm} km away</div>
             </div>
             <div ref={setRef('r:rrr')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-              <div className="whitespace-nowrap rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-lg">RRR (proposed)</div>
+              <div className="whitespace-nowrap rounded-full bg-orange-500 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-lg">
+                RRR ({RRR_STATUS[region.rrr.lines?.[0]?.status ?? 'proposed']})
+              </div>
             </div>
-            <div ref={setRef('r:rrr-s')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-              <div className="whitespace-nowrap rounded-full border border-orange-500 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">RRR south · indicative</div>
-            </div>
+            {region.rrr.southIndicative?.length ? (
+              <div ref={setRef('r:rrr-s')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                <div className="whitespace-nowrap rounded-full border border-orange-500 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">RRR south · indicative</div>
+              </div>
+            ) : null}
           </>
         )}
       </div>
@@ -656,9 +750,31 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             )}
           </div>
 
+          {project.plotTypes && (
+            <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
+              {(['Available', 'Mortgage', 'Commercial'] as const).map((g) => {
+                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#a55fc4' }[g]
+                const n = project.plotTypes!.filter((t) => t.group === g).reduce((a, t) => a + (typeCounts.get(t.key) ?? 0), 0)
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGroupFilter((f) => (f === g ? 'all' : g))}
+                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-1.5 text-[11px] font-bold transition sm:px-2.5 sm:text-xs ${
+                      groupFilter === g ? 'bg-white text-slate-950' : 'text-slate-200 hover:bg-white/10'
+                    }`}
+                    aria-pressed={groupFilter === g}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: color }} />
+                    {g} <span className="tabular-nums opacity-70">{n}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {hasStatus && (
           <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
-            {(['available', 'booked', 'sold'] as PlotStatus[]).map((s) => (
+            {activeStatuses.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -679,10 +795,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
       {/* ───────────── Main menu: numbered list (desktop) / strip (phone) ───────────── */}
       <nav data-ui-chrome data-inset="right" aria-label="Layout views" className="absolute right-4 top-[max(5rem,calc(env(safe-area-inset-top)+4rem))] z-30 hidden w-60 flex-col gap-2 desk:flex">
-        {MENU.map((m, i) => (
+        {menuItems.map((m, i) => (
           <MenuPill key={m.key} n={i + 1} label={m.label} color={m.color} active={menu === m.key} onClick={() => onMenu(m.key)} />
         ))}
-        <MenuPill n={MENU.length + 1} label="View in Google Maps" color="#6366f1" href={project.googleMapsUrl} />
+        <MenuPill n={menuItems.length + 1} label="View in Google Maps" color="#6366f1" href={project.googleMapsUrl} />
         {hasBrochure && (
           <MenuPill
             icon={<Download className="h-3.5 w-3.5" />}
@@ -698,10 +814,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         aria-label="Layout views"
         className="absolute inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 flex gap-1.5 overflow-x-auto px-3 desk:hidden [scrollbar-width:none]"
       >
-        {MENU.map((m, i) => (
+        {menuItems.map((m, i) => (
           <MenuChip key={m.key} n={i + 1} label={m.short} color={m.color} active={menu === m.key} onClick={() => onMenu(m.key)} />
         ))}
-        <MenuChip n={MENU.length + 1} label="Maps" color="#6366f1" href={project.googleMapsUrl} />
+        <MenuChip n={menuItems.length + 1} label="Maps" color="#6366f1" href={project.googleMapsUrl} />
         {hasBrochure && (
           <MenuChip
             icon={<Download className="h-3 w-3" />}
@@ -719,7 +835,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         className={`absolute right-[max(0.75rem,env(safe-area-inset-right))] top-1/2 z-30 flex -translate-y-1/2 flex-col gap-1 rounded-2xl p-1.5 desk:bottom-[max(0.75rem,env(safe-area-inset-bottom))] desk:right-20 desk:top-auto desk:translate-y-0 desk:flex-row ${GLASS}`}
       >
         <ToolButton label="Top view" onClick={() => sceneRef.current?.topView()} icon={<Square className="h-4 w-4" />} />
-        {hasStatus && (
+        {hasStatus && hasBookedOrSold && (
           <ToolButton
             label={colorMode === 'status' ? 'Show plot types (brochure colours)' : 'Show availability (sold in red)'}
             active={colorMode === 'layout'}
@@ -740,18 +856,26 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       </div>
 
       {/* Legend: always visible on desktop, tap-to-open on phones */}
-      {hasStatus && sceneMode === 'site' && !showPlotCard && !panel && (
+      {(hasStatus || project.plotTypes) && sceneMode === 'site' && !showPlotCard && !panel && (
         <div data-ui-chrome className={`absolute ${ABOVE_STRIP} left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex flex-col items-start`}>
           <div className={`${legendOpen ? 'mb-2 block' : 'hidden'} rounded-2xl px-3 py-2.5 desk:mb-0 desk:block ${GLASS}`}>
-            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">{colorMode === 'status' ? 'Availability' : 'Plot types'}</div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-              {legend.map((l) => (
-                <div key={l.key} className="flex items-center gap-2 text-[11px] text-slate-200">
-                  <span className="h-3 w-3 rounded-sm border border-black/30" style={{ background: l.color }} />
-                  {l.label}
-                </div>
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">{project.plotTypes ? 'Plot types' : colorMode === 'status' ? 'Availability' : 'Plot types'}</div>
+            <div className={project.plotTypes ? 'grid gap-y-1' : 'grid grid-cols-2 gap-x-4 gap-y-1'}>
+              {legend.map((l, i) => (
+                <React.Fragment key={l.key}>
+                  {l.group && l.group !== legend[i - 1]?.group && (
+                    <div className="mt-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 first:mt-0">{l.group}</div>
+                  )}
+                  <div className="flex items-center gap-2 text-[11px] text-slate-200">
+                    <span className="h-3 w-3 shrink-0 rounded-sm border border-black/30" style={{ background: l.color }} />
+                    <span>
+                      {l.label}
+                      {l.sub && <span className="block text-[10px] text-slate-400">{l.sub}</span>}
+                    </span>
+                  </div>
+                </React.Fragment>
               ))}
-              {colorMode === 'layout' && (
+              {colorMode === 'layout' && !project.plotTypes && (
                 <div className="flex items-center gap-2 text-[11px] text-slate-200">
                   <span className="h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white/80" />
                   Available now
@@ -772,6 +896,51 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             </span>
             Legend
           </button>
+        </div>
+      )}
+
+      {/* Location highlight details */}
+      {openHighlight && (
+        <div
+          data-ui-chrome
+          className="absolute inset-0 z-50 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onClick={() => setOpenHighlight(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={openHighlight.n}
+        >
+          <div className={`w-full max-w-md rounded-3xl p-5 text-white shadow-2xl ${GLASS}`} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <span className="shrink-0 text-2xl leading-none" aria-hidden>{landmarkIcon(openHighlight.n, openHighlight.k)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Location highlight</div>
+                <h3 className="mt-0.5 text-lg font-extrabold leading-tight">{openHighlight.n}</h3>
+                {openHighlight.sub && <div className="mt-0.5 text-xs text-slate-400">{openHighlight.sub}</div>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenHighlight(null)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-lg leading-none hover:bg-white/20"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            {(openHighlight.bmin ?? openHighlight.min) != null && (
+              <div className="mt-3 inline-block rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
+                ~{openHighlight.bmin ?? openHighlight.min} mins from the project
+              </div>
+            )}
+            {openHighlight.points?.length ? (
+              <ul className="mt-3 grid gap-2">
+                {openHighlight.points.map((pt) => (
+                  <li key={pt} className="flex items-start gap-2 text-sm text-slate-200">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> {pt}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </div>
       )}
 
@@ -800,6 +969,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           className="absolute bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+2.75rem)] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-white/70 px-1.5 py-0.5 text-[9px] text-slate-700 desk:bottom-[max(0.25rem,env(safe-area-inset-bottom))] desk:text-[10px]"
         >
           Map data {data.context.attribution}
+          {project.satelliteGround && sceneMode === 'site' && ` · ${SATELLITE_CREDIT}`}
           {sceneMode !== 'site' && ' · drive times approx. (OSRM)'}
         </a>
       )}
@@ -840,19 +1010,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 {details.road && <Row k="Road">{details.road}</Row>}
               </>
             )}
+            {project.plotRoads?.[selected.id] && <Row k="Road width">{project.plotRoads[selected.id]}</Row>}
             {!details && selected.sz != null && <Row k="Plot size">{selected.sz.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq. yds</Row>}
             <Row k="Venture">{ventureName(selected.v)}</Row>
             {project.approvalBadge && <Row k="Approvals">{project.approvalBadge}</Row>}
           </dl>
           <div className="mt-4 grid gap-2">
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-400"
-            >
-              <Phone className="h-4 w-4" /> {hasStatus ? 'Enquire on WhatsApp' : 'Ask availability on WhatsApp'}
-            </a>
             {selectedLatLon && (
               <a
                 href={googleMapsLink(selectedLatLon.lat, selectedLatLon.lon)}
@@ -877,7 +1040,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               : 'Tap a plot on the map or search its number to see its size and ask for availability.'}
           </p>
           <div className="mt-4 grid grid-cols-3 gap-2">
-            {availablePins.map((p) => (
+            {availablePlots.map((p) => (
               <button key={p.id} type="button" onClick={() => selectPlot(p.id)} className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-2 py-2 text-center hover:bg-emerald-500/25">
                 <div className="text-sm font-extrabold text-emerald-300">{p.n}</div>
                 <div className="text-[10px] text-slate-400">
@@ -934,7 +1097,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
       {/* Nearby locations: project highlights + connectivity */}
       {panel === 'nearby' && (
-        <aside data-ui-chrome data-inset="sheet" className={drawerCls}>
+        <aside data-ui-chrome data-inset="sheet" className={regionDrawerCls}>
           <PanelHead kicker="Nearby locations" title="Project highlights" onClose={() => setPanel(null)} />
           {project.highlights && project.highlights.length > 0 && (
             <ul className="mt-3 grid gap-1.5">
@@ -949,17 +1112,23 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             <>
               <div className="mt-5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Connectivity (by road, approx.)</div>
               <ul className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5">
-                {region.landmarks.map((l) => (
-                  <li key={l.n} className="flex items-center gap-3 px-3 py-2.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: LANDMARK_COLORS[l.k] ?? '#fbbf24' }} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold">{l.n}</div>
-                      {l.sub && <div className="truncate text-[11px] text-slate-400">{l.sub}</div>}
-                    </div>
-                    <div className="text-right text-xs">
-                      <div className="font-bold">{l.km} km</div>
-                      <div className="text-slate-400">~{l.min} min</div>
-                    </div>
+                {highlights.map((l) => (
+                  <li key={l.n}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenHighlight(l)}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10"
+                      aria-label={`${l.n}: show details`}
+                    >
+                      <span className="shrink-0 text-lg leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-bold">{l.n}</div>
+                        {l.sub && <div className="truncate text-[11px] text-slate-400">{l.sub}</div>}
+                      </div>
+                      <div className="text-right text-xs">
+                        <div className="font-bold">~{l.bmin ?? l.min} min</div>
+                      </div>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -970,7 +1139,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
       {/* ORR & RRR */}
       {panel === 'rings' && region && (
-        <aside data-ui-chrome data-inset="sheet" className={drawerCls}>
+        <aside data-ui-chrome data-inset="sheet" className={regionDrawerCls}>
           <PanelHead kicker="Connectivity" title="ORR & RRR" onClose={() => setPanel(null)} />
           <div className="mt-4 grid gap-2">
             <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-3">
@@ -985,13 +1154,22 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <span className="h-1.5 w-8 shrink-0 rounded-full bg-orange-500 shadow-[0_0_10px_#f97316]" />
               <div className="flex-1">
                 <div className="text-sm font-bold">{region.rrr.name}</div>
-                <div className="text-[11px] text-slate-400">Proposed outer ring via Chevella &amp; Shadnagar</div>
+                <div className="text-[11px] text-slate-400">{region.rrr.sub ?? 'Proposed outer ring via Chevella & Shadnagar'}</div>
+                {region.rrr.projectInside != null && (
+                  <div className="mt-1 text-[11px] font-semibold text-orange-300">
+                    {project.projectName} lies {region.rrr.projectInside ? 'inside' : 'outside'} the RRR loop
+                  </div>
+                )}
               </div>
+              {region.rrr.nearestKm != null && <div className="text-right text-sm font-extrabold">{region.rrr.nearestKm} km</div>}
             </div>
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-            ORR distance is aerial. The RRR northern alignment is as mapped on OpenStreetMap; the dashed southern arc is indicative only, as its alignment is
-            not final.
+            {region.rrr.source
+              ? 'Distances are aerial, to the nearest point of each ring. The RRR follows the proposed 100 m wide alignment in the HMDA government order (G.O.Ms.No.19, Jan 2026); the final alignment may change.'
+              : region.rrr.southIndicative?.length
+                ? 'ORR distance is aerial. The RRR northern alignment is as mapped; the dashed southern arc is indicative only, as its alignment is not final.'
+                : 'ORR distance is aerial, to the nearest point of the ring. The RRR is shown only where its alignment is mapped.'}
           </p>
         </aside>
       )}

@@ -10,6 +10,7 @@ import { ProjectDetailActions } from '@/components/ui/ProjectDetailActions'
 import { ProjectEnquirySection } from '@/components/ui/ProjectEnquirySection'
 import { getSiteUrl } from '@/lib/site-url'
 import { displayProjectName, displayProjectPlace, projectPageTitle } from '@/lib/project-links'
+import { getLayoutProject } from '@/data/projects3d/registry'
 
 interface ProjectDetail {
   name: string
@@ -171,6 +172,7 @@ export default async function ProjectDetailPage({
   const pageUrl = `${siteUrl}/projects/${slug}`
   const isArudra = slug === 'arudra'
   const projectDisplayName = isArudra ? 'Arudra Exotica Villa Plots' : displayProjectName(project.name)
+  const googleMapsUrl = project.googleMapsUrl || getLayoutProject(slug)?.googleMapsUrl
 
   const breadcrumb = buildBreadcrumbSchema([
     { name: 'Home', url: siteUrl },
@@ -218,10 +220,10 @@ export default async function ProjectDetailPage({
               <Link href="#book-visit" className="btn-solid inline-flex min-h-12 w-full items-center justify-center px-6 py-3 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 sm:w-auto">
                 Request a Quote / Site Visit
               </Link>
-              {project.googleMapsUrl && (
+              {googleMapsUrl && (
                 <a
                   id="project-location"
-                  href={project.googleMapsUrl}
+                  href={googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="scroll-mt-28 inline-flex min-h-12 items-center justify-center gap-2 px-4 py-3 text-center text-sm font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
@@ -279,7 +281,7 @@ export default async function ProjectDetailPage({
               images={project.images}
               videoUrl={project.videoUrl}
               youtubeUrl={project.youtubeUrl}
-              googleMapsUrl={project.googleMapsUrl}
+              googleMapsUrl={googleMapsUrl}
               brochureUrls={project.brochureUrls}
               layoutUrls={project.layoutUrls}
               reraUrls={project.reraUrls}

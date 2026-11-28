@@ -1,8 +1,11 @@
 import { Metadata } from 'next'
 import { displayProjectPlace } from '@/lib/project-links'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { isProjectHidden } from '@/lib/project-visibility'
 import { Check, Download, MapPin } from 'lucide-react'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
+import { getLayoutProject } from '@/data/projects3d/registry'
 import { JsonLd, buildBreadcrumbSchema, buildFaqSchema, buildRealEstateListingSchema } from '@/components/seo/JsonLd'
 import { PageBanner } from '@/components/ui/PageBanner'
 import { ProjectDetailActions } from '@/components/ui/ProjectDetailActions'
@@ -54,6 +57,10 @@ export async function buildProjectPageMetadata(
   title: string,
   description: string
 ): Promise<Metadata> {
+  // Switched off in Sanity ("Show on website"): keep it out of search and social previews
+  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) {
+    return { title: 'Project Not Found', robots: { index: false, follow: false } }
+  }
   const siteUrl = 'https://bhuwanta.com'
   const pageUrl = `${siteUrl}/projects/${config.slug}`
   const project = await sanityFetch<ProjectData | null>({
@@ -85,7 +92,18 @@ export async function buildProjectPageMetadata(
   }
 }
 
+/**
+ * Call at the top of a project page's default export so a project switched off in Sanity returns a
+ * real 404 status (a notFound() thrown from the streamed child component would still answer 200).
+ */
+export async function assertProjectVisible(config: Pick<ProjectLandingConfig, 'slug' | 'sanityName'>) {
+  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) notFound()
+}
+
 export async function ProjectLandingTemplate({ config }: { config: ProjectLandingConfig }) {
+  // Switched off in Sanity ("Show on website"): this hand-authored page 404s like any removed project
+  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) notFound()
+
   // Several Sanity entries have a trailing space in their name field, so an
   // exact match misses them. projectByNameQuery now matches on a name prefix
   // (GROQ has no string::trim), which covers those without a second request.
@@ -99,6 +117,7 @@ export async function ProjectLandingTemplate({ config }: { config: ProjectLandin
   const pageUrl = `${siteUrl}/projects/${config.slug}`
   const projectName = project?.name || config.sanityName
   const projectLocation = project?.location || config.corridorLabel
+  const googleMapsUrl = project?.googleMapsUrl || getLayoutProject(config.slug)?.googleMapsUrl
 
   const breadcrumb = buildBreadcrumbSchema([
     { name: 'Home', url: siteUrl },
@@ -126,10 +145,10 @@ export async function ProjectLandingTemplate({ config }: { config: ProjectLandin
             <Link href="#book-visit" className="btn-solid inline-flex min-h-12 w-full items-center justify-center px-6 py-3 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 sm:w-auto">
               Request a Quote / Site Visit
             </Link>
-            {project?.googleMapsUrl && (
+            {googleMapsUrl && (
               <a
                 id="project-location"
-                href={project.googleMapsUrl}
+                href={googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="scroll-mt-28 inline-flex min-h-12 items-center justify-center gap-2 px-4 py-3 text-center text-sm font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
@@ -157,7 +176,7 @@ export async function ProjectLandingTemplate({ config }: { config: ProjectLandin
               images={project?.images}
               videoUrl={project?.videoUrl || project?.videoUrls?.[0]}
               youtubeUrl={project?.youtubeUrl || project?.youtubeUrls?.[0]}
-              googleMapsUrl={project?.googleMapsUrl}
+              googleMapsUrl={googleMapsUrl}
               brochureUrls={project?.brochureUrls}
               layoutUrls={project?.layoutUrls}
               reraUrls={project?.reraUrls}

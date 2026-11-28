@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { latLonToWorld, type LayoutDataset, type LayoutPlot, type LandUseKind, type PolygonWithHoles, type RegionDataset, type Ring } from '@/lib/layout3d/types'
+import { latLonToWorld, type LayoutDataset, type LayoutPlot, type LandUseKind, type PolygonWithHoles, type RegionBase, type RegionDataset, type Ring } from '@/lib/layout3d/types'
 import { RegionLayers } from './region'
 import { buildVegetation } from './vegetation'
 import { Traffic } from './traffic'
 import { TouchGestures } from './touch'
+import { SatelliteGround } from './satellite'
 
 /**
  * Framework-free three.js engine for the layout twin.
@@ -16,7 +17,7 @@ import { TouchGestures } from './touch'
  * from OpenStreetMap. Dataset (x, y) → scene (X = x - ox, Z = y - oy); north is -Z.
  */
 
-const SLAB = 1.1 // plot plinth height (world units)
+let SLAB = 1.1 // plot plinth height (world units); flatter over satellite imagery
 const Y = { land: 0.02, green: 0.06, ctxWater: 0.07, water: 0.1, ctxRoad: 0.12, road: 0.14, mark: 0.2 }
 const SKY = new THREE.Color('#dce8ef')
 const LAND_COLORS: Record<LandUseKind, string> = {
@@ -47,6 +48,8 @@ export interface OverlayItem {
   hideFar?: number
   /** never hidden by decluttering: overlapping pins stack upwards instead (available plots) */
   sticky?: boolean
+  /** when crowded, try beside / below the point before hiding (regional labels) */
+  nudge?: boolean
 }
 
 export interface LayoutSceneCallbacks {
@@ -121,6 +124,7 @@ export class LayoutScene {
   private siteFog!: THREE.Fog
   private rotateAfterFly = false
   private groundMesh: THREE.Mesh | null = null
+  private satellite: SatelliteGround | null = null
   private touch!: TouchGestures
   /** screen space covered by UI (px); the 3D view is centred in what remains */
   private insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -134,7 +138,7 @@ export class LayoutScene {
     canvas: HTMLCanvasElement,
     private data: LayoutDataset,
     private cb: LayoutSceneCallbacks,
-    opts: { quality?: Quality; reducedMotion?: boolean } = {}
+    opts: { quality?: Quality; reducedMotion?: boolean; satellite?: boolean } = {}
   ) {
     this.quality = opts.quality ?? 'high'
     this.reducedMotion = opts.reducedMotion ?? false
@@ -212,7 +216,22 @@ export class LayoutScene {
 
     this.buildLights(maxX - minX, maxY - minY, low)
     this.buildGround(bounds)
-    this.buildContext()
+    // Satellite photo ground (positioned from the geo reference): the flat land-use / water fills of the
+    // OpenStreetMap context would only cover it, so those are skipped; roads and houses stay on top.
+    const useSatellite = Boolean(opts.satellite && data.geo)
+    SLAB = useSatellite ? 0.4 : 1.1
+    if (useSatellite && data.geo) {
+      this.satellite = new SatelliteGround(data.geo, (x, y) => this.world(x, y), { maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(), low })
+      this.scene.add(this.satellite.group)
+      // the patchwork field ground would show as cream shapes through any gap in the imagery: use one plain earth tone instead
+      if (this.groundMesh) {
+        const gm = this.groundMesh.material as THREE.MeshStandardMaterial
+        gm.vertexColors = false
+        gm.color.set('#5b5a3d')
+        gm.needsUpdate = true
+      }
+    }
+    this.buildContext(useSatellite)
     this.buildFlat(data.greens, Y.green, new THREE.MeshStandardMaterial({ color: '#79b257', roughness: 1 }))
     this.buildFlat(data.water, Y.water, new THREE.MeshStandardMaterial({ color: '#2aa7e0', roughness: 0.25, metalness: 0.1 }))
     this.buildFlat(data.roads, Y.road, new THREE.MeshStandardMaterial({ color: '#55565b', roughness: 0.92 }))
@@ -312,16 +331,18 @@ export class LayoutScene {
   }
 
   /** Real-world surroundings from OpenStreetMap. */
-  private buildContext() {
+  private buildContext(onSatellite = false) {
     const ctx = this.data.context
     if (!ctx) return
     const byKind = new Map<LandUseKind, PolygonWithHoles[]>()
     for (const l of ctx.landuse) byKind.set(l.k, [...(byKind.get(l.k) ?? []), l])
-    for (const [k, polys] of byKind) {
-      this.buildFlat(polys, Y.land, new THREE.MeshStandardMaterial({ color: LAND_COLORS[k] ?? '#d9d4c4', roughness: 1 }))
+    if (!onSatellite) {
+      for (const [k, polys] of byKind) {
+        this.buildFlat(polys, Y.land, new THREE.MeshStandardMaterial({ color: LAND_COLORS[k] ?? '#d9d4c4', roughness: 1 }))
+      }
+      this.buildFlat(ctx.water, Y.ctxWater, new THREE.MeshStandardMaterial({ color: '#6db6e6', roughness: 0.3, metalness: 0.05 }))
     }
-    this.buildFlat(ctx.water, Y.ctxWater, new THREE.MeshStandardMaterial({ color: '#6db6e6', roughness: 0.3, metalness: 0.05 }))
-    this.buildFlat(ctx.roads, Y.ctxRoad, new THREE.MeshStandardMaterial({ color: '#66686e', roughness: 0.92 }))
+    this.buildFlat(ctx.roads, Y.ctxRoad, new THREE.MeshStandardMaterial({ color: '#55565b', roughness: 0.92 })) // same asphalt as the layout's own roads, so a road does not change colour where it enters the site
     if (ctx.houses.length) {
       const geo = new THREE.BoxGeometry(1, 1, 1)
       geo.translate(0, 0.5, 0)
@@ -506,6 +527,12 @@ export class LayoutScene {
     this.region = new RegionLayers(region, (la, lo) => this.latLon(la, lo), Y.road)
     this.region.setResolution(this.container.clientWidth, this.container.clientHeight)
     this.scene.add(this.region.base, this.region.rings, this.region.nearby)
+    this.region.setMode(this.mode)
+  }
+
+  /** Highways and lakes behind the regional views (a shared file, loaded after the region). */
+  setRegionBase(base: RegionBase) {
+    this.region?.addBase(base)
   }
 
   getMode() {
@@ -516,18 +543,16 @@ export class LayoutScene {
   setMode(mode: SceneMode, fly = true) {
     this.mode = mode
     const regional = mode !== 'site'
-    if (this.region) {
-      this.region.base.visible = regional
-      this.region.rings.visible = mode === 'rings'
-      this.region.nearby.visible = mode === 'nearby'
-    }
+    this.region?.setMode(mode)
     this.controls.autoRotate = false
     // the site's patchwork ground would read as a square from far away; regional views use the plain base
     if (this.groundMesh) this.groundMesh.visible = !regional
+    this.satellite?.setVisible(!regional)
     if (regional) {
       this.scene.fog = new THREE.Fog(SKY, 260000, 600000)
-      this.camera.far = 900000
-      this.controls.maxDistance = 260000
+      // a narrow phone needs the camera ~450 km out to fit the whole RRR across the screen
+      this.camera.far = 1800000
+      this.controls.maxDistance = 480000
       this.controls.maxPolarAngle = 1.2
     } else {
       this.scene.fog = this.siteFog
@@ -540,8 +565,9 @@ export class LayoutScene {
     const pts: Array<{ X: number; Z: number }> = [this.latLon(this.regionData.project.lat, this.regionData.project.lon)]
     if (mode === 'nearby') for (const l of this.regionData.landmarks) pts.push(this.latLon(l.lat, l.lon))
     if (mode === 'rings') {
-      for (const line of [...this.regionData.orr.lines, ...this.regionData.rrr.north, this.regionData.rrr.southIndicative])
-        for (const [la, lo] of line) pts.push(this.latLon(la, lo))
+      const { orr, rrr } = this.regionData
+      const lines = [...orr.lines, ...(rrr.lines ?? []).map((r) => r.l), ...(rrr.north ?? []), rrr.southIndicative ?? []]
+      for (const line of lines) for (const [la, lo] of line) pts.push(this.latLon(la, lo))
     }
     if (mode === 'site') return
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
@@ -1020,10 +1046,29 @@ export class LayoutScene {
         x = sx + slot[0]
         y = sy + slot[1]
         rect = at(slot[0], slot[1])
-      } else if (hits(rect, placed) || (item.priority < 200 && hits(rect, chrome))) {
+      } else {
+        // regional labels stay fully on screen (their beacon still marks the exact spot)
+        if (item.nudge) {
+          const shift = Math.max(0, 6 - rect[0]) - Math.max(0, rect[2] - (w - 6))
+          x += shift
+          rect = [rect[0] + shift, rect[1], rect[2] + shift, rect[3]]
+        }
         // key pins (priority ≥ 200) may sit beside panels; everything else avoids UI and other labels
-        hide()
-        continue
+        const blocked = (r: [number, number, number, number]) => hits(r, placed) || (item.priority < 200 && hits(r, chrome))
+        if (blocked(rect)) {
+          const alts: Array<[number, number]> = item.nudge
+            ? [[size.w / 2 + 10, size.h / 2], [-(size.w / 2 + 10), size.h / 2], [0, size.h + 8]]
+            : []
+          const alt = alts.map(([ox, oy]) => [ox, oy, sx + ox - size.w / 2 - 3, sy + oy - size.h - 3, sx + ox + size.w / 2 + 3, sy + oy + 3] as const)
+            .find((a) => a[2] >= 0 && a[4] <= w && !blocked([a[2], a[3], a[4], a[5]]))
+          if (!alt) {
+            hide()
+            continue
+          }
+          x = sx + alt[0]
+          y = sy + alt[1]
+          rect = [alt[2], alt[3], alt[4], alt[5]]
+        }
       }
       placed.push(rect)
       item.el.style.visibility = 'visible'
@@ -1045,6 +1090,7 @@ export class LayoutScene {
     this.controls.dispose()
     this.traffic?.dispose()
     this.region?.dispose()
+    this.satellite?.dispose()
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
         o.geometry.dispose()

@@ -7,6 +7,7 @@ import { PageBanner } from '../../../components/ui/PageBanner'
 import { CtaSection } from '@/components/ui/CtaSection'
 import { ProjectsFilterClient, ProjectsDirectory } from '@/components/ui/ProjectsFilterClient'
 import { getSiteUrl } from '@/lib/site-url'
+import { getLayoutProject } from '@/data/projects3d/registry'
 
 export async function generateMetadata(): Promise<Metadata> {
   return generatePageMetadata('projects', 'Our Projects', 'Explore Bhuwanta projects around Hyderabad. Compare locations, request project documents and book a free site visit.')
@@ -68,7 +69,13 @@ export default async function ProjectsPage() {
     }
     if (sanityData?.overviewUrls) overviewUrls = sanityData.overviewUrls
     if (sanityData?.overviewButtonLabel) overviewButtonLabel = sanityData.overviewButtonLabel
-    if (sanityData?.projectEntries) projects = sanityData.projectEntries.map((p: ProjectEntry) => ({ ...p, description: p.description || '' }))
+    if (sanityData?.projectEntries) {
+      projects = sanityData.projectEntries.map((p: ProjectEntry) => ({
+        ...p,
+        description: p.description || '',
+        googleMapsUrl: p.googleMapsUrl || getLayoutProject(p.slug?.current ?? '')?.googleMapsUrl,
+      }))
+    }
     if (sanityData?.pageHeading) { /* pageHeading available from CMS if needed */ }
   } catch { /* fallback */ }
 

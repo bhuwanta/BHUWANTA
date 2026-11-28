@@ -151,7 +151,7 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
     page = await ProjectPage({ params: Promise.resolve({ slug: project.cmsSlug }) })
   } else {
     const { default: ProjectPage } = loadSource(`src/app/(public)/projects/${project.pageSlug}/page.tsx`)
-    const serverComponent = ProjectPage()
+    const serverComponent = await ProjectPage() // async: it 404s first when the project is switched off in Sanity
     page = await serverComponent.type(serverComponent.props)
   }
 

@@ -32,6 +32,7 @@ ap.add_argument('--fixes', default=None, help='JSON with hand-measured plot outl
 ap.add_argument('--free-mode', default='gray', help='gray: open area = bright pixels; hsv: = pale, unsaturated pixels (rendered layouts with shadows)')
 ap.add_argument('--sat-max', type=int, default=70, help='hsv mode: max saturation of plot fill')
 ap.add_argument('--ring-dark', type=int, default=150, help='circle mode: grey level below which a pixel belongs to the ring')
+ap.add_argument('--keep-sizes', action='store_true', help='keep printed sizes that disagree with the drawn area (schematic / verified layouts)')
 ap.add_argument('--ink', default='any', help='text mode: any | blue (plot numbers and sizes printed in blue; dimensions in grey are ignored)')
 a = ap.parse_args()
 
@@ -657,13 +658,15 @@ if a.label == 'text' and plots:
 if a.fixes:
     have = {p['n'] for p in plots}
     for fx in json.load(open(a.fixes))['plots']:
-        if fx['n'] in have: continue
+        if fx['n'] in have:
+            if not fx.get('override'): continue
+            plots = [p_ for p_ in plots if p_['n'] != fx['n']]    # replace a mis-traced outline
         poly = Polygon(np.array(fx['p'], float).reshape(-1, 2))
         q = next((pl for pl in plots_lbl if pl['n'] == fx['n']), None)
         lx, ly = (q['x'], q['y']) if q else (poly.representative_point().x, poly.representative_point().y)
         hh = q['h'] if q else 40.0
         plots.append(dict(n=fx['n'], p=[round(v, 1) for v in fx['p']], fixed=True, **({'size': fx['size']} if fx.get('size') else {}),
-                          label=dict(x=round(lx, 1), y=round(ly, 1), h=round(hh, 1), angle=0.0)))
+                          label=dict(x=round(lx, 1), y=round(ly, 1), h=round(hh, 1), angle=(q['angle'] if (q and fx.get('override')) else 0.0))))
         if fx['n'] in unplaced: unplaced.remove(fx['n'])
         print(f"plot {fx['n']}: hand-measured outline")
 
@@ -675,7 +678,7 @@ if ratios:
     for p in plots:
         if p.get('size'):
             r_ = p['size'] / Polygon(np.array(p['p']).reshape(-1, 2)).area
-            if abs(r_ / med_r - 1) > 0.15:
+            if abs(r_ / med_r - 1) > 0.15 and not a.keep_sizes:
                 p.pop('size'); dropped_sizes += 1
 print('sizes dropped as inconsistent with the drawn area:', dropped_sizes)
 

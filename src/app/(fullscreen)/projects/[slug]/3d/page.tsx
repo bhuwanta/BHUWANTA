@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { getLayoutProject } from '@/data/projects3d/registry'
 import { LayoutTwinViewer } from '@/components/3d/layout/LayoutTwinViewer'
 import { sanityFetch, projectBySlugQuery } from '@/lib/sanity'
+import { isProjectHidden } from '@/lib/project-visibility'
 
 // Full-bleed on notched phones; the viewer pads its controls with the safe-area insets
 export const viewport: Viewport = {
@@ -21,6 +22,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params
   const project = getLayoutProject(slug)
   if (!project) return { title: '3D Layout | Bhuwanta' }
+  if (await isProjectHidden({ slug: project.sanitySlug ?? project.slug, name: project.projectName })) {
+    return { title: 'Project Not Found', robots: { index: false, follow: false } }
+  }
   return {
     title: `${project.projectName} - Interactive 3D Layout & Plot Availability | Bhuwanta`,
     description: `Explore the interactive 3D layout of ${project.projectName}, ${project.location}. Find any plot by number and check live availability.`,
@@ -31,6 +35,8 @@ export default async function Project3DPage({ params }: PageProps) {
   const { slug } = await params
   const base = getLayoutProject(slug)
   if (!base) notFound()
+  // Switched off in Sanity ("Show on website")
+  if (await isProjectHidden({ slug: base.sanitySlug ?? base.slug, name: base.projectName })) notFound()
 
   // Live project record from Sanity: verified map pin, brochure, highlights, photos, approvals
   const sanityProject = await sanityFetch<{

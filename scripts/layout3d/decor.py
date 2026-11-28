@@ -90,6 +90,9 @@ def road_raster():
 
 
 road = road_raster()
+# vehicles drive on roads only: never on a plot (small blocks inside a road polygon, or the real highway overlapping a plot, would otherwise be skeletonised into a lane)
+road[(plots > 0)] = 0
+road = cv2.morphologyEx(road, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 # ───────────────────────── road graph ─────────────────────────
 dist = cv2.distanceTransform(road, cv2.DIST_L2, 5) / K          # distance to road edge, pt

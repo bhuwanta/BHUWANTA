@@ -152,7 +152,14 @@ export function ProjectsDirectory({
     })
   }
 
-  const sortedCategories = resolvedCategories.sort((a, b) => {
+  // A category with no (visible) projects gets no filter tab: Shankarpally Highway and Apartments
+  // stay hidden until a project is assigned to them, and a tab disappears when every project in it is
+  // switched off in Sanity. (If the project list failed to load, keep every tab.)
+  const visibleCategories = projects.length > 0
+    ? resolvedCategories.filter((c) => projects.some((p) => (p.category || 'other-projects') === c.id))
+    : resolvedCategories
+
+  const sortedCategories = visibleCategories.sort((a, b) => {
     const aOrder = orderMap.has(a.id) ? orderMap.get(a.id)! : 1000 + (a.order || 99)
     const bOrder = orderMap.has(b.id) ? orderMap.get(b.id)! : 1000 + (b.order || 99)
     if (aOrder !== bOrder) return aOrder - bOrder

@@ -29,11 +29,13 @@ export const projectsSchema = defineType({
       name: 'sectionOrder',
       type: 'array',
       title: 'Sections / Locations Order',
-      description: 'Drag and drop to set the exact display order of location sections and filter tabs on the Projects page (e.g. Warangal Highway, Mumbai Highway, Bangalore Highway, Shabad, Sharkarpally Highway, Apartments). Any categories not listed here will appear at the end.',
+      description: 'Drag and drop to set the display order of location sections and filter tabs on the Projects page. Every category is listed here so you can see and reorder them all; a category with no visible project (for example Apartments or Sharkarpally Highway until a project is assigned) simply has no tab on the website. Create, rename or delete categories under "Project Categories / Locations" in the left menu; you can also create a new one here with "Add item" then "Create new". Categories not listed appear at the end.',
       of: [
         {
           type: 'reference',
           to: [{ type: 'projectCategory' }],
+          // Weak: deleting a category in "Project Categories / Locations" is never blocked by this list
+          weak: true,
         },
       ],
     }),
@@ -45,6 +47,13 @@ export const projectsSchema = defineType({
         {
           type: 'object',
           fields: [
+            defineField({
+              name: 'isActive',
+              type: 'boolean',
+              title: 'Show on website',
+              description: 'Turn OFF to hide this project everywhere on the website (Projects page, its own page, 3D layout, gallery, home, sitemap, WhatsApp bot). Nothing is deleted: turn it back ON and it returns. Leaving it untouched keeps the project visible.',
+              initialValue: true,
+            }),
             defineField({ name: 'name', type: 'string', title: 'Project Name' }),
             defineField({
               name: 'category',
@@ -194,7 +203,14 @@ export const projectsSchema = defineType({
 
           ],
           preview: {
-            select: { title: 'name', subtitle: 'category.title' },
+            select: { title: 'name', category: 'category.title', isActive: 'isActive' },
+            prepare({ title, category, isActive }: { title?: string; category?: string; isActive?: boolean }) {
+              const hidden = isActive === false
+              return {
+                title: `${hidden ? '[HIDDEN] ' : ''}${title ?? 'Untitled project'}`,
+                subtitle: hidden ? `Not shown on website · ${category ?? ''}` : category,
+              }
+            },
           },
         },
       ],

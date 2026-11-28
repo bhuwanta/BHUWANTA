@@ -23,5 +23,120 @@
         15156425.237208
       ]
     ]
+  },
+  "region": {
+    "note": "Landmarks from the brochure's 'Location highlights'. Positions checked Nov 2026; 'src' says how.",
+    "start": [
+      17.1274888,
+      78.2973946
+    ],
+    "baseUrl": "/data/layouts/hyderabad-region-base.json",
+    "landmarks": [
+      {
+        "n": "LV Prasad Eye Centre",
+        "sub": "Opp. Natco Pharma, Kothur",
+        "k": "health",
+        "lat": 17.1355,
+        "lon": 78.2875,
+        "src": "LVPEI centre list: JP Darga Road, opposite Natco Pharma, Kothur; Natco site from Overture places + OSM industrial area"
+      },
+      {
+        "n": "P&G India plant",
+        "sub": "Penjerla, next to the J&J (now Hetero) unit",
+        "k": "industry",
+        "lat": 17.0962,
+        "lon": 78.3105,
+        "src": "satellite imagery; Overture place 'beside P & G Company, JP Dargah Road'; J&J and P&G units are adjacent (news reports)"
+      },
+      {
+        "n": "Statue of Equality",
+        "sub": "Muchintal",
+        "k": "culture",
+        "lat": 17.1858,
+        "lon": 78.3332,
+        "src": "OSM tourism=artwork"
+      },
+      {
+        "n": "Symbiosis International University",
+        "sub": "Hyderabad campus, Modallaguda",
+        "k": "education",
+        "lat": 17.1496,
+        "lon": 78.2115,
+        "src": "Overture places (Symbiosis Law School, SIBM, SCMS - Survey No. 292, Modallaguda)"
+      },
+      {
+        "n": "Kanha Shanti Vanam",
+        "sub": "Heartfulness meditation centre",
+        "k": "culture",
+        "lat": 17.1751,
+        "lon": 78.21895,
+        "src": "OSM main entrance"
+      },
+      {
+        "n": "IMT Hyderabad",
+        "sub": "Cherlaguda, Shamshabad",
+        "k": "education",
+        "lat": 17.21156,
+        "lon": 78.36667,
+        "src": "Overture places (Survey No. 38, Cherlaguda)"
+      },
+      {
+        "n": "ORR Exit 16",
+        "sub": "Shamshabad interchange",
+        "k": "transport",
+        "lat": 17.2517,
+        "lon": 78.3777,
+        "src": "OSM motorway_junction ref=16 'Shamshabad'"
+      },
+      {
+        "n": "Rajiv Gandhi Int. Airport",
+        "sub": "Shamshabad",
+        "k": "airport",
+        "lat": 17.2403,
+        "lon": 78.4294,
+        "src": "Wikipedia / OSM"
+      },
+      {
+        "n": "Gachibowli",
+        "sub": "IT corridor",
+        "k": "it",
+        "lat": 17.4436,
+        "lon": 78.352,
+        "src": "OSM place=suburb"
+      }
+    ],
+    "cities": [
+      {
+        "n": "Hyderabad",
+        "lat": 17.3616,
+        "lon": 78.4747,
+        "k": "city"
+      },
+      {
+        "n": "Shamshabad",
+        "lat": 17.2611,
+        "lon": 78.3932,
+        "k": "town"
+      },
+      {
+        "n": "Shadnagar",
+        "lat": 17.0672,
+        "lon": 78.2046,
+        "k": "town"
+      },
+      {
+        "n": "Sangareddy",
+        "lat": 17.6248,
+        "lon": 78.0866,
+        "k": "town"
+      },
+      {
+        "n": "Choutuppal",
+        "lat": 17.2512,
+        "lon": 78.8986,
+        "k": "town"
+      }
+    ],
+    "rrrFile": "scripts/layout3d/data/rrr_official.json"
   }
 }

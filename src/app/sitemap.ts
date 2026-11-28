@@ -2,7 +2,16 @@ import { MetadataRoute } from 'next'
 import { sanityFetch, blogListQuery, projectSlugsQuery, projectSlugsWithHighlightsQuery } from '@/lib/sanity'
 import { getSiteUrl } from '@/lib/site-url'
 import { canonicalProjectSlug } from '@/lib/project-links'
+import { getHiddenProjects, isHidden } from '@/lib/project-visibility'
 import { DUPLICATE_POST_CANONICALS } from '@/lib/blog-canonical'
+
+// Sanity names of the hand-authored project pages (matched by prefix, like the pages themselves)
+const STATIC_PROJECT_NAMES: Record<string, string> = {
+  'sv-kanaka-maple-homes': 'S.V.KANAKA MAPLE HOMES',
+  'tjr-township': 'TJR TownShip',
+  'vaibhav-county': 'VAIBHAV COUNTY',
+  'vian-vally': 'VIAN VALLEY',
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl()
@@ -48,7 +57,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // independent of whether the Sanity slug field has been set for these
   // projects yet (see KNOWN_PROJECT_SLUGS in ProjectsFilterClient.tsx).
   const staticProjectSlugs = ['sv-kanaka-maple-homes', 'tjr-township', 'vaibhav-county', 'vian-vally']
+  // Projects switched off in Sanity ("Show on website") stay out of the sitemap
+  const hiddenProjects = await getHiddenProjects()
   staticProjectSlugs.forEach(slug => {
+    if (isHidden(hiddenProjects, { slug, name: STATIC_PROJECT_NAMES[slug] })) return
     routes.push({
       url: `${siteUrl}/projects/${slug}`,
       changeFrequency: 'weekly',

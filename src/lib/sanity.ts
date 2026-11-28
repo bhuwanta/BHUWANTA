@@ -133,7 +133,7 @@ export const aboutQuery = `*[_type == "about"][0]{
 
 export const galleryQuery = `{
   "projectsData": *[_type == "projects"][0]{
-    projectEntries[]{
+    projectEntries[coalesce(isActive, true)]{
       name,
       "categoryTitle": category->title,
       "images": images[].asset->url,
@@ -192,7 +192,7 @@ export const projectsQuery = `*[_type == "projects"][0]{
     "label": title,
     order
   },
-  projectEntries[]{
+  projectEntries[coalesce(isActive, true)]{
     name,
     "category": category->slug.current,
     "categoryTitle": category->title,
@@ -216,12 +216,12 @@ export const projectsQuery = `*[_type == "projects"][0]{
   }
 }`
 
-export const projectSlugsQuery = `*[_type == "projects"][0].projectEntries[defined(slug.current)][].slug.current`
+export const projectSlugsQuery = `*[_type == "projects"][0].projectEntries[coalesce(isActive, true) && defined(slug.current)][].slug.current`
 
 // Looks a project up by its display name rather than its Sanity slug — used by
 // the static /projects/<name-slug> pages, which exist as hand-authored routes
 // independent of whether an editor has set the CMS slug field yet.
-export const projectByNameQuery = `*[_type == "projects"][0].projectEntries[string::startsWith(name, $name)][0]{
+export const projectByNameQuery = `*[_type == "projects"][0].projectEntries[coalesce(isActive, true) && string::startsWith(name, $name)][0]{
   name,
   "category": category->slug.current,
   "categoryTitle": category->title,
@@ -244,7 +244,7 @@ export const projectByNameQuery = `*[_type == "projects"][0].projectEntries[stri
   ${highlightCountsProjection}
 }`
 
-export const projectBySlugQuery = `*[_type == "projects"][0].projectEntries[slug.current == $slug][0]{
+export const projectBySlugQuery = `*[_type == "projects"][0].projectEntries[coalesce(isActive, true) && slug.current == $slug][0]{
   name,
   "category": category->slug.current,
   "categoryTitle": category->title,
@@ -268,7 +268,7 @@ export const projectBySlugQuery = `*[_type == "projects"][0].projectEntries[slug
 // Everything the /projects/<slug>/videos page needs. Kept separate from
 // projectBySlugQuery so the detail page doesn't pull down a video list it
 // never renders.
-export const projectVideosBySlugQuery = `*[_type == "projects"][0].projectEntries[slug.current == $slug][0]{
+export const projectVideosBySlugQuery = `*[_type == "projects"][0].projectEntries[coalesce(isActive, true) && slug.current == $slug][0]{
   name,
   slug,
   location,
@@ -301,8 +301,15 @@ export const projectVideosBySlugQuery = `*[_type == "projects"][0].projectEntrie
 
 // Slugs of projects that actually have at least one video or photo — used to
 // keep empty Project Highlights pages out of the sitemap.
-export const projectSlugsWithHighlightsQuery = `*[_type == "projects"][0].projectEntries[${videoCountExpr} + ${highlightImageCountExpr} > 0][defined(slug.current)][].slug.current`
+export const projectSlugsWithHighlightsQuery = `*[_type == "projects"][0].projectEntries[coalesce(isActive, true) && ${videoCountExpr} + ${highlightImageCountExpr} > 0][defined(slug.current)][].slug.current`
 
+
+// Projects an editor switched off ("Show on website" = false in Sanity). Used to gate the
+// hand-authored routes (static project pages, 3D layouts, sitemap) that exist in code.
+export const hiddenProjectsQuery = `*[_type == "projects"][0].projectEntries[isActive == false]{
+  name,
+  "slug": slug.current
+}`
 
 export const projectCategoriesQuery = `*[_type == "projectCategory"] | order(order asc){
   "id": slug.current,

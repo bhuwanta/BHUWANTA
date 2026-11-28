@@ -24,7 +24,20 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 cfg_path, out = sys.argv[1], sys.argv[2]
 C = json.load(open(cfg_path))
 R = json.load(open(os.path.join(os.path.dirname(cfg_path), C['raw'])))
+# connecting roads added to the drawing (layout units): used where the drawn roads stop at the site edge
+for _cn in C.get('roadConnectors', []):
+    R.setdefault('roads', []).append(dict(o=[v for xy in _cn['polygon'] for v in xy], h=[]))
 TEMPLATE = json.load(open(os.path.join(ROOT, 'public/data/layouts/vian-valley-shabad.json')))['digits']
+
+def _ring(pts): return [round(v, 3) for xy in pts for v in xy]
+# letter suffixes (plots such as 1A / 1B): simple block outlines at the digit height, y-down like the digits
+TEMPLATE.setdefault('A', [dict(
+    o=_ring([(-.95, 1.45), (-.25, -1.45), (.25, -1.45), (.95, 1.45), (.47, 1.45), (.36, .95), (-.36, .95), (-.47, 1.45)]),
+    h=[_ring([(0, -.7), (.22, .35), (-.22, .35)])])])
+TEMPLATE.setdefault('B', [dict(
+    o=_ring([(-.8, -1.45), (.35, -1.45), (.8, -1.0), (.8, -.25), (.45, 0.0), (.9, .3), (.9, 1.0), (.45, 1.45), (-.8, 1.45)]),
+    h=[_ring([(-.4, -1.1), (.25, -1.1), (.45, -.9), (.45, -.4), (.25, -.2), (-.4, -.2)]),
+       _ring([(-.4, .2), (.3, .2), (.5, .45), (.5, .9), (.3, 1.1), (-.4, 1.1)])])])
 rng = np.random.default_rng(1722)
 Z = 17
 NPX = 256 * 2 ** Z
@@ -90,40 +103,157 @@ def glyphs(text, x, y, height, angle):
     return res
 
 
-plots = []
+def _poly_of(item):
+    return Polygon(np.array(item['o']).reshape(-1, 2), [np.array(h).reshape(-1, 2) for h in item.get('h', []) if len(h) >= 6]).buffer(0)
+
+
+def _to_rings(geom, simplify_tol=0.12, min_area=20.0):
+    res = []
+    if geom.is_empty:
+        return res
+    for g in (geom.geoms if hasattr(geom, 'geoms') else [geom]):
+        if g.geom_type != 'Polygon' or g.area < min_area:
+            continue
+        g = g.simplify(simplify_tol)
+        if g.is_empty or g.geom_type != 'Polygon':
+            continue
+        res.append(dict(o=np.array(g.exterior.coords[:-1]).round(2).ravel().tolist(),
+                        h=[np.array(h.coords[:-1]).round(2).ravel().tolist() for h in g.interiors if Polygon(h).area > 4]))
+    return res
+
+
+def _fill_road_gaps(plot_polys, road_geom, green_polys, gap_m):
+    """Pave thin verges (< 2 * gap_m) between plot rows and roads while leaving wide parks open."""
+    _r = float(gap_m) / WORLD_M
+    _pl = unary_union(plot_polys)
+    _pk = unary_union(green_polys) if green_polys else Polygon()
+    _fill = unary_union([_pl, road_geom]).buffer(_r).buffer(-_r).difference(unary_union([_pl, road_geom, _pk.buffer(0.5)]))
+    return unary_union([road_geom, _fill]).difference(_pl.buffer(0.02)).buffer(0.25).buffer(-0.25)
+
+
+def _xform_xy(pts, anchor, deg_cw, shift_w):
+    a = np.asarray(pts, float).reshape(-1, 2) - anchor
+    th = math.radians(deg_cw)
+    c, s = math.cos(th), math.sin(th)
+    return np.column_stack([a[:, 0] * c - a[:, 1] * s + anchor[0] + shift_w[0],
+                            a[:, 0] * s + a[:, 1] * c + anchor[1] + shift_w[1]])
+
+
+def _xform_geom(geom, anchor, deg_cw, shift_w):
+    return shapely.transform(geom, lambda pts: _xform_xy(pts, anchor, deg_cw, shift_w))
+
+
+_types_path = os.path.join(os.path.dirname(cfg_path), C['plotTypes']) if C.get('plotTypes') else None
+PLOT_TYPES = json.load(open(_types_path)) if _types_path else {}      # {plot number: type key}, sampled from the layout's fills
+
+roads, greens, water = polys_w(R.get('roads', [])), polys_w(R.get('greens', [])), polys_w(R.get('water', []))
+if C.get('greenMinWidthM'):
+    # drop thin verge strips drawn between plots and roads: keep parks (wide green areas) only
+    def _wide(g):
+        pg = _poly_of(g)
+        return pg.area > 0 and 2 * pg.area / max(pg.length, 1e-6) * WORLD_M >= float(C['greenMinWidthM'])
+    greens = [g for g in greens if _wide(g)]
+
+raw_plot_items = []
 for p in R['plots']:
     poly_w = to_world(p['p'])
-    poly = Polygon(poly_w).buffer(0)
     lb = p['label']
     lx, ly = to_world([[lb['x'], lb['y']]])[0]
     ang = lb.get('angle', 0.0) + rot
-    # keep numbers upright-ish for the reader
-    if ang > math.pi / 2: ang -= math.pi
-    if ang < -math.pi / 2: ang += math.pi
     h_world = lb['h'] * 0.72 * lin * C.get('numberScale', 1.0)
+    raw_plot_items.append(dict(raw=p, poly_w=poly_w, lx=float(lx), ly=float(ly), ang=float(ang), h_world=float(h_world)))
+
+if C.get('blockAdjustments'):
+    # Split-parcel schematic drawings: adjust each parcel independently so neither overlaps real-world roads,
+    # and clip schematic inter-parcel road fills to each parcel's own footprint.
+    road_union = unary_union([_poly_of(r_) for r_ in roads]) if roads else Polygon()
+    green_polys = [_poly_of(g_) for g_ in greens]
+    adj_blocks = C['blockAdjustments']
+    plot_block_idx = []
+    for it in raw_plot_items:
+        num = int(''.join(ch for ch in it['raw']['n'] if ch.isdigit()))
+        bi = next((idx for idx, b in enumerate(adj_blocks) if b['plotRange'][0] <= num <= b['plotRange'][1]), None)
+        plot_block_idx.append(bi)
+    block_plot_unions = [
+        unary_union([Polygon(raw_plot_items[i]['poly_w']).buffer(0) for i, bi in enumerate(plot_block_idx) if bi == b_i])
+        for b_i in range(len(adj_blocks))
+    ]
+    green_block_idx = [
+        min(range(len(adj_blocks)), key=lambda b_i: gp.distance(block_plot_unions[b_i])) if not gp.is_empty else 0
+        for gp in green_polys
+    ]
+    new_roads, new_greens = [], []
+    for b_i, blk in enumerate(adj_blocks):
+        anchor_n = str(blk.get('anchorPlot', ''))
+        anchor_item = next((raw_plot_items[i] for i, bi in enumerate(plot_block_idx) if bi == b_i and raw_plot_items[i]['raw']['n'] == anchor_n), None)
+        if anchor_item is not None:
+            anchor = np.array(Polygon(anchor_item['poly_w']).centroid.coords[0])
+        else:
+            anchor = np.array(block_plot_unions[b_i].centroid.coords[0])
+        deg_cw = float(blk.get('rotateDeg', 0.0))
+        shift_w = np.array(blk.get('shiftM', [0.0, 0.0]), float) / WORLD_M
+        blk_plots = [Polygon(raw_plot_items[i]['poly_w']).buffer(0) for i, bi in enumerate(plot_block_idx) if bi == b_i]
+        blk_greens = [green_polys[gi] for gi, bi in enumerate(green_block_idx) if bi == b_i]
+        if blk.get('clipRoadsToBlock'):
+            clip_r = float(blk.get('roadClipRadiusM', 14.0)) / WORLD_M
+            env = block_plot_unions[b_i].buffer(clip_r, join_style=2).buffer(-clip_r, join_style=2)
+            blk_road = road_union.intersection(env)
+        else:
+            blk_road = road_union.intersection(block_plot_unions[b_i].buffer(12 / WORLD_M))
+        if C.get('roadsExact') and C.get('roadGapFillM'):
+            blk_road = _fill_road_gaps(blk_plots, blk_road, blk_greens, float(C['roadGapFillM']))
+        blk_road = _xform_geom(blk_road, anchor, deg_cw, shift_w)
+        new_roads.extend(_to_rings(blk_road, 0.12))
+        for gp in blk_greens:
+            new_greens.extend(_to_rings(_xform_geom(gp, anchor, deg_cw, shift_w), 0.1, min_area=1.0))
+        d_th = math.radians(deg_cw)
+        for i, bi in enumerate(plot_block_idx):
+            if bi != b_i:
+                continue
+            it = raw_plot_items[i]
+            it['poly_w'] = _xform_xy(it['poly_w'], anchor, deg_cw, shift_w)
+            nlxy = _xform_xy([[it['lx'], it['ly']]], anchor, deg_cw, shift_w)[0]
+            it['lx'], it['ly'] = float(nlxy[0]), float(nlxy[1])
+            it['ang'] += d_th
+    roads = new_roads
+    greens = new_greens
+else:
+    # Internal roads: where the drawing's road areas are incomplete (raster layouts), the gaps between plot
+    # blocks are the roads. Merge both so every street between plots is paved.
+    if C.get('roadsExact'):
+        # the drawing's own road polygons (traced from its road fills): keep every junction and width as drawn
+        # `roads` already holds the drawing's road polygons in world units (polys_w above)
+        if C.get('roadGapFillM'):
+            # the drawing leaves thin green verges between plot rows and between plots and roads; pave those narrow gaps so
+            # the network reads as one connected road surface (parks, being wide, are left alone)
+            _pl = [Polygon(it['poly_w']).buffer(0) for it in raw_plot_items]
+            _rd = unary_union([_poly_of(r_) for r_ in roads])
+            _pk = [_poly_of(g_) for g_ in greens]
+            roads = _to_rings(_fill_road_gaps(_pl, _rd, _pk, float(C['roadGapFillM'])), 0.12)
+    else:
+        _blocks = unary_union([Polygon(it['poly_w']).buffer(0) for it in raw_plot_items])
+        _close = 12 / WORLD_M                                            # wider than any internal road (~12 m)
+        _gaps = _blocks.buffer(_close).buffer(-_close).difference(_blocks.buffer(0.15))
+        _have = unary_union([Polygon(np.array(r['o']).reshape(-1, 2)).buffer(0) for r in roads]) if roads else Polygon()
+        roads = _to_rings(unary_union([_gaps, _have]).buffer(0.3).buffer(-0.3), 0.15)
+
+plots = []
+for it in raw_plot_items:
+    p = it['raw']
+    poly_w = it['poly_w']
+    poly = Polygon(poly_w).buffer(0)
+    ang = it['ang']
+    # keep numbers upright-ish for the reader
+    while ang > math.pi / 2: ang -= math.pi
+    while ang < -math.pi / 2: ang += math.pi
     # never larger than the plot allows
     minx, miny, maxx, maxy = poly.bounds
-    h_world = min(h_world, 0.42 * min(maxx - minx, maxy - miny))
-    item = dict(id=f"{C['key']}-{p['n']}", v=C['key'], n=p['n'], cat='standard', a=round(poly.area, 1),
-                p=poly_w.round(2).ravel().tolist(), g=glyphs(p['n'], lx, ly, h_world, ang))
+    h_world = min(it['h_world'], 0.42 * min(maxx - minx, maxy - miny))
+    item = dict(id=f"{C['key']}-{p['n']}", v=C['key'], n=p['n'], cat=PLOT_TYPES.get(str(p['n']), 'standard'), a=round(poly.area, 1),
+                p=poly_w.round(2).ravel().tolist(), g=glyphs(p['n'], it['lx'], it['ly'], h_world, ang))
     if 'size' in p: item['sz'] = p['size']
     plots.append(item)
-plots.sort(key=lambda q: int(q['n']))
-
-roads, greens, water = polys_w(R.get('roads', [])), polys_w(R.get('greens', [])), polys_w(R.get('water', []))
-# Internal roads: where the drawing's road areas are incomplete (raster layouts), the gaps between plot
-# blocks are the roads. Merge both so every street between plots is paved.
-_blocks = unary_union([Polygon(np.array(p['p']).reshape(-1, 2)).buffer(0) for p in plots])
-_close = 12 / WORLD_M                                            # wider than any internal road (~12 m)
-_gaps = _blocks.buffer(_close).buffer(-_close).difference(_blocks.buffer(0.15))
-_have = unary_union([Polygon(np.array(r['o']).reshape(-1, 2)).buffer(0) for r in roads]) if roads else Polygon()
-_all = unary_union([_gaps, _have]).buffer(0.3).buffer(-0.3)
-roads = []
-for g in (_all.geoms if hasattr(_all, 'geoms') else [_all]):
-    if g.geom_type != 'Polygon' or g.area < 20: continue
-    g = g.simplify(0.15)
-    roads.append(dict(o=np.array(g.exterior.coords[:-1]).round(2).ravel().tolist(),
-                      h=[np.array(h.coords[:-1]).round(2).ravel().tolist() for h in g.interiors if Polygon(h).area > 4]))
+plots.sort(key=lambda q: (int(''.join(ch for ch in q['n'] if ch.isdigit())), q['n']))
 
 # ───────────── surroundings (OpenStreetMap) ─────────────
 allw = np.concatenate([np.array(p['p']).reshape(-1, 2) for p in plots])
@@ -147,6 +277,10 @@ venture_zone = ventures_world.buffer(14)
 MPU = WORLD_M
 WIDTH_M = {'motorway': 30, 'trunk': 28, 'primary': 26, 'secondary': 24, 'tertiary': 14, 'unclassified': 10,
            'residential': 8, 'living_street': 7, 'service': 6}
+if C.get('contextRoadWidthM'):      # one width for every surrounding road (instead of one per road class)
+    WIDTH_M = {k: float(C['contextRoadWidthM']) for k in WIDTH_M}
+    for _k, _v in (C.get('contextRoadWidthsM') or {}).items():       # ...except the classes listed here (e.g. the highway)
+        WIDTH_M[_k] = float(_v)
 road_geoms, main_lines, seg_lines, water_geoms, landuse, places, amenities = [], [], [], [], [], [], []
 for e in OSM['elements']:
     t = e.get('tags', {}); geom = e.get('geometry')
