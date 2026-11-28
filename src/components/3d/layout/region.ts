@@ -131,7 +131,10 @@ export class RegionLayers {
       const at = toScene(lm.lat, lm.lon)
       this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k)?.strong ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k)?.strong ? 2400 : 1300] })
     }
-    for (const lk of region.links ?? []) this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
+    for (const lk of region.links ?? []) {
+      if (lk.road) this.road(this.nearby, pts(lk.l), '#f97316', '#9a3412')
+      else this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
+    }
     // A short beacon over the project, visible from every regional view
     this.line(this.nearby, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 2600] })
     this.line(this.rings, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 6000] })
