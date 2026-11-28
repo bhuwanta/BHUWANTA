@@ -143,7 +143,7 @@ export class RegionLayers {
     // Nearby: the driving route to each landmark (older files: an arc through the air)
     for (const lm of region.landmarks) {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
-      else this.addArc(proj, lm)
+      else if (!/orr exit|nh-44 & orr|330 ft road|^parigi$/i.test(lm.n)) this.addArc(proj, lm) // no air arc from the project to ORR exits and the 330 ft road
       const at = toScene(lm.lat, lm.lon)
       this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k)?.strong ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k)?.strong ? 2400 : 1300] })
     }
