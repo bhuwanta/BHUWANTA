@@ -132,7 +132,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const [colorMode, setColorMode] = useState<ColorMode>('status')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   /** plot-type group filter (Available / Mortgage / Commercial) for projects that define `plotTypes` */
-  const [groupFilter, setGroupFilter] = useState<'all' | 'Available' | 'Mortgage' | 'Commercial'>('all')
+  const [groupFilter, setGroupFilter] = useState<'all' | 'Available' | 'Mortgage' | 'Commercial' | 'Sold'>('all')
   const [venture, setVenture] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -506,7 +506,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           group: r.group,
         }))
       : colorMode === 'status'
-      ? activeStatuses.map((k) => ({ key: k, label: STATUS_LABELS[k], color: STATUS_COLORS[k] }))
+      ? activeStatuses.map((k) => ({ key: k, label: `${STATUS_LABELS[k]} (${counts[k]})`, color: STATUS_COLORS[k] }))
       : (Object.keys(CATEGORY_COLORS) as PlotCategory[]).map((k) => ({ key: k, label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k] }))
 
   /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
@@ -752,8 +752,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
           {project.plotTypes && (
             <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
-              {(['Available', 'Mortgage', 'Commercial'] as const).map((g) => {
-                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#a55fc4' }[g]
+              {(['Available', 'Mortgage', 'Commercial', 'Sold'] as const).map((g) => {
+                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#15803d', Sold: '#ef4444' }[g]
                 const n = project.plotTypes!.filter((t) => t.group === g).reduce((a, t) => a + (typeCounts.get(t.key) ?? 0), 0)
                 return (
                   <button

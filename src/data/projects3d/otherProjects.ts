@@ -87,6 +87,7 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
       { key: 'mort', label: 'Mortgage plots', color: '#f2d21b', group: 'Mortgage' },
       { key: 'sold', label: 'Sold', color: '#ef4444', group: 'Sold' },
       { key: 'other', label: 'Other sizes', color: '#22c55e', group: 'Available' },
+      { key: 'comm', label: 'Commercial plots (front rows, plots 1A-39)', color: '#15803d', group: 'Commercial' },
     ],
     ventures: [{ key: 'CC', name: 'Collaborate County', shortName: 'Collaborate' }],
     annotations: [{ id: 'cc', label: 'Collaborate County', sublabel: '296 plots', kind: 'venture', venture: 'CC' }, ...COLLABORATE_ROAD_LABELS],
