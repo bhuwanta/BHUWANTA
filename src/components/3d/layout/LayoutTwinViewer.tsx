@@ -622,7 +622,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                       type="button"
                       onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
                       className="pointer-events-auto relative flex min-h-[44px] max-w-[210px] touch-manipulation cursor-pointer items-center gap-2 rounded-[18px] border-2 px-2 py-1.5 text-left transition hover:brightness-105 desk:max-w-[250px] desk:gap-2.5 desk:px-2.5 desk:py-2"
-                      style={{ borderColor: hue, background: `linear-gradient(180deg,#ffffff,${hue}22)`, boxShadow: `0 0 0 2px ${hue}33, 0 0 18px ${hue}77` }}
+                      style={{ borderColor: hue, background: `linear-gradient(180deg,#ffffff,${hue}22)`, boxShadow: `0 0 0 3px ${hue}44, 0 0 22px ${hue}aa, 0 0 48px ${hue}66` }}
                       aria-label={`${l.n}: show details`}
                     >
                       <span

@@ -147,6 +147,7 @@ export class RegionLayers {
       const at = toScene(lm.lat, lm.lon)
       // one thin red pin per place (the colour of each kind lives on its label)
       this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
+      this.addGlow(at, landmarkHue(lm.n, lm.k))
     }
     for (const lk of region.links ?? []) {
       if (lk.gold) {
@@ -212,6 +213,33 @@ export class RegionLayers {
     this.line(group, pts, overGround(core, 0.32), 12, ORDER.halo)
     this.line(group, pts, casing, 6, ORDER.casing)
     this.line(group, pts, core, 3.4, ORDER.core)
+  }
+
+  private glowTex?: THREE.CanvasTexture
+  /** A soft, static pool of light on the ground under a location, in the colour of its label */
+  private addGlow(at: P2, hex: string) {
+    if (!this.glowTex) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 128
+      const g = c.getContext('2d')!
+      const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)')
+      grad.addColorStop(0.25, 'rgba(255,255,255,0.55)')
+      grad.addColorStop(0.6, 'rgba(255,255,255,0.18)')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 128, 128)
+      this.glowTex = new THREE.CanvasTexture(c)
+    }
+    const geo = new THREE.PlaneGeometry(1, 1)
+    geo.rotateX(-Math.PI / 2)
+    const mat = new THREE.MeshBasicMaterial({ map: this.glowTex, color: hex, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false })
+    const m = new THREE.Mesh(geo, mat)
+    m.scale.setScalar(2600)
+    m.position.set(at.X, this.y + 0.2, at.Z)
+    m.renderOrder = ORDER.baseFill + 7
+    m.frustumCulled = false
+    this.nearby.add(m)
   }
 
   private addRoute(pts: P2[]) {
