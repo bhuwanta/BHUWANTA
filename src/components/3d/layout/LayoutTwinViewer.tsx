@@ -389,6 +389,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true })
       }
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
+      if (sceneMode === 'nearby') region.labels?.forEach((b, i) => pin(`r:lbl:${i}`, b.lat, b.lon, 190, 0))
       if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 1300))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
@@ -644,6 +645,14 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                     </button>
                   )
                 })()}
+              </div>
+            ))}
+            {region.labels?.map((b, i) => (
+              <div key={b.text} ref={setRef(`r:lbl:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                <div className="pointer-events-none rounded-2xl border-2 border-amber-300 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl ring-2 ring-amber-300/40">
+                  <div className="whitespace-nowrap text-[13px] font-black tracking-wide text-amber-300 desk:text-base">{b.text}</div>
+                  {b.sub && <div className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-widest text-white/80 desk:text-[10px]">{b.sub}</div>}
+                </div>
               </div>
             ))}
             {region.cities.map((c, i) => (

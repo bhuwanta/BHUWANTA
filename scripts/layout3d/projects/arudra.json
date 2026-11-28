@@ -2080,6 +2080,14 @@
           "HMDA approved (000206/LO/PLG/HMDA/2022), TS RERA P02400006918, R1 zone"
         ]
       }
+    ],
+    "labels": [
+      {
+        "text": "3,600 ACRES SEZ",
+        "sub": "Sitarampur \u00b7 Chandanvelly \u00b7 Hayathabad",
+        "lat": 17.20604,
+        "lon": 78.15533
+      }
     ]
   },
   "roadsExact": true,

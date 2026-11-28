@@ -159,6 +159,8 @@ export type RingRoadStatus = 'proposed' | 'construction' | 'open'
  */
 export interface RegionDataset {
   /** Indicative straight links between places (e.g. the three SEZs), drawn in the Nearby view */
+  /** Free-standing map captions, e.g. "3,600 acres SEZ" */
+  labels?: Array<{ text: string; sub?: string; lat: number; lon: number }>
   links?: Array<{ n: string; l: [number, number][]; /** a real road: drawn solid, not dashed */ road?: boolean; /** highlight text for a notable road, e.g. "330 ft road" */ hl?: string; /** thick red line with a gold edge */ gold?: boolean }>
   attribution: string
   project: { name: string; lat: number; lon: number }

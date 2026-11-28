@@ -2526,6 +2526,14 @@
           "All details are from listing portals and developer pages; confirm RERA number, HMDA approval and price with the developer. No positions verified, so none are pinned"
         ]
       }
+    ],
+    "labels": [
+      {
+        "text": "3,600 ACRES SEZ",
+        "sub": "Sitarampur \u00b7 Chandanvelly \u00b7 Hayathabad",
+        "lat": 17.20604,
+        "lon": 78.15533
+      }
     ]
   },
   "roadsExact": true,
