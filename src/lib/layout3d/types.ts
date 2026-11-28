@@ -32,12 +32,15 @@ export interface LayoutPlot {
   v: string
   /** Plot number as printed */
   n: string
-  cat: PlotCategory
+  /** Legend category (PlotCategory, or a project-specific key listed in the project's `plotTypes`) */
+  cat: PlotCategory | (string & {})
   /** Polygon area in world units² (relative size only) */
   a: number
   /** Plot boundary ring */
   p: Ring
   g: GlyphPlacement[]
+  /** Plot size in sq. yds, when the layout PDF prints it */
+  sz?: number
 }
 
 /** 0 = shrub, 1 = palm, 2 = broadleaf shade tree, 3 = ashoka (slender avenue tree) */
@@ -131,17 +134,67 @@ export interface RegionPoint {
   sub?: string
   km?: number
   min?: number
+  /** Driving route from the project to this point, [lat, lon] (scripts/layout3d/generic/region.py) */
+  route?: [number, number][]
+  /** Travel time as printed in the project brochure (minutes); shown in preference to the estimate */
+  bmin?: number
+  /** Details shown in the pop-up when the highlight is opened */
+  points?: string[]
 }
 
-/** /public/data/layouts/*-region.json – ring roads and landmarks (see scripts/layout3d/region.py). */
+/** A location highlight with no verified map position: listed with its details, but not pinned or routed. */
+export interface UnpinnedHighlight {
+  n: string
+  sub?: string
+  k: string
+  bmin?: number
+  points?: string[]
+}
+
+export type RingRoadStatus = 'proposed' | 'construction' | 'open'
+
+/**
+ * /public/data/layouts/*-region.json – ring roads and landmarks
+ * (scripts/layout3d/generic/region.py; Vian Valley's older file: scripts/layout3d/region.py).
+ */
 export interface RegionDataset {
+  /** Indicative straight links between places (e.g. the three SEZs), drawn in the Nearby view */
+  links?: Array<{ n: string; l: [number, number][] }>
   attribution: string
   project: { name: string; lat: number; lon: number }
-  orr: { name: string; lines: [number, number][][]; aerialKm: number }
-  /** north = mapped proposed alignment; southIndicative = not final, always shown as indicative */
-  rrr: { name: string; north: [number, number][][]; southIndicative: [number, number][] }
+  /** nearest = point of the ORR closest to the project (aerialKm is measured to it) */
+  orr: { name: string; lines: [number, number][][]; aerialKm: number; nearest?: [number, number] }
+  /**
+   * lines = alignments as mapped on OpenStreetMap.
+   * Older files: north = mapped proposed alignment; southIndicative = not final, always shown as indicative.
+   */
+  rrr: {
+    name: string
+    /** One-line description for the ORR & RRR panel */
+    sub?: string
+    lines?: Array<{ status: RingRoadStatus; l: [number, number][] }>
+    north?: [number, number][][]
+    southIndicative?: [number, number][]
+    /** Where the alignment comes from (shown in the panel), e.g. the HMDA government order */
+    source?: string
+    /** Distance from the project to the nearest point of the alignment (km) */
+    nearestKm?: number
+    /** Whether the project lies inside the ring formed by the northern and southern parts */
+    projectInside?: boolean
+  }
   cities: RegionPoint[]
   landmarks: RegionPoint[]
+  /** Highlights from the brochure that have no verified position */
+  unpinned?: UnpinnedHighlight[]
+  /** Shared backdrop of highways and lakes (RegionBase) */
+  baseUrl?: string
+}
+
+/** Highways and lakes behind the regional views; coordinates are flat [lat, lon, lat, lon, …] lists. */
+export interface RegionBase {
+  attribution: string
+  roads: { motorway: number[][]; trunk: number[][]; primary: number[][] }
+  water: number[][]
 }
 
 export type PlotStatus = 'available' | 'booked' | 'sold'
@@ -156,7 +209,7 @@ export interface LayoutAnnotation {
   id: string
   label: string
   sublabel?: string
-  kind: 'venture' | 'direction' | 'amenity' | 'landmark'
+  kind: 'venture' | 'direction' | 'amenity' | 'landmark' | 'road'
   /** Venture key – the label is anchored above that venture's plots */
   venture?: string
   /** Real-world position (used when `venture` is not set) */
@@ -166,7 +219,7 @@ export interface LayoutAnnotation {
 
 /** Sales details for a plot that is open for booking (from the site team's plot sheet). */
 export interface PlotDetails {
-  facing: 'East' | 'West' | 'North' | 'South'
+  facing: 'East' | 'West' | 'North' | 'South' | 'North-East' | 'North-West' | 'South-East' | 'South-West'
   /** Width of the road the plot faces, e.g. "30 ft" */
   road?: string
   sizeSqYds: number
@@ -182,18 +235,31 @@ export interface LayoutProjectConfig {
   datasetUrl: string
   /** Ring roads + nearby landmarks for the regional views */
   regionUrl?: string
+  /** Show only the layout: no OSM surroundings, traffic or outside trees in the site view (regional views stay) */
+  layoutOnly?: boolean
+  /** Project-specific plot types (legend + colours), keyed by LayoutPlot.cat; shown as the default colouring */
+  plotTypes?: Array<{ key: string; label: string; color: string; group: 'Available' | 'Mortgage' | 'Commercial' | 'Sold' }>
+  /** Drape satellite imagery (Esri World Imagery, aligned via the geo reference) on the ground */
+  satelliteGround?: boolean
   pdfLayoutUrl: string
   googleMapsUrl: string
   whatsappNumber: string
   ventures: VentureConfig[]
-  /** Plot ids per status. Plots not listed fall back to `defaultStatus`. */
-  inventory: {
+  /** Sanity slug of the project record (brochure, highlights, photos) when it differs from `slug` */
+  sanitySlug?: string
+  /**
+   * Plot ids per status. Plots not listed fall back to `defaultStatus`.
+   * Leave out to show no Sold / Booked / Available status at all (every plot: "ask availability").
+   */
+  inventory?: {
     available: string[]
     booked: string[]
     defaultStatus: PlotStatus
   }
   /** Details shown for available plots, keyed by plot id */
   plotDetails?: Record<string, PlotDetails>
+  /** Road width(s) a plot fronts, for plots without full details, keyed by plot id */
+  plotRoads?: Record<string, string>
   annotations: LayoutAnnotation[]
   /** Filled from Sanity on the server */
   brochureUrls?: string[]
@@ -212,6 +278,9 @@ export const CATEGORY_LABELS: Record<PlotCategory, string> = {
 }
 
 /** Brochure legend colours (sampled from the PDF fills). */
+/** Plot colour when a project shows no availability status */
+export const NEUTRAL_PLOT_COLOR = '#f1e3c2'
+
 export const CATEGORY_COLORS: Record<PlotCategory, string> = {
   eastNorth: '#e6bf66',
   corner: '#9c6e0d',
@@ -233,7 +302,7 @@ export const STATUS_LABELS: Record<PlotStatus, string> = {
   sold: 'Sold',
 }
 
-export function resolvePlotStatus(id: string, inventory: LayoutProjectConfig['inventory']): PlotStatus {
+export function resolvePlotStatus(id: string, inventory: NonNullable<LayoutProjectConfig['inventory']>): PlotStatus {
   if (inventory.available.includes(id)) return 'available'
   if (inventory.booked.includes(id)) return 'booked'
   return inventory.defaultStatus

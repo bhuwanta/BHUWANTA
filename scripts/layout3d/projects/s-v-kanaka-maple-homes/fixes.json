@@ -1,0 +1,8 @@
+{
+  "_comment": "Plots the automatic tracing cannot close (their sides are the dash-dot site boundary, which has gaps by design). Corners measured on the layout image (MAPLE HOMES LAYOUT.pdf embedded image, 4788 x 7089 px) and checked against the printed plot sizes.",
+  "plots": [
+    { "n": "6", "size": 208, "p": [4098, 1446, 4221, 1711, 4098, 1711] },
+    { "n": "7", "size": 187, "p": [4098, 1711, 4221, 1711, 4270, 1816, 4098, 1816] },
+    { "n": "259", "size": 2030, "p": [1630, 5250, 2003, 5250, 2001, 5550, 1960, 5568, 1723, 5747, 1623, 5695] }
+  ]
+}

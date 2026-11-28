@@ -7,6 +7,7 @@ import { MapPin, Download, ClipboardList, Play, Box } from 'lucide-react'
 import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import dynamic from 'next/dynamic'
 import { trackWhatsAppClick } from '@/lib/gtag'
+import { layout3dHref } from '@/data/projects3d/registry'
 
 // Opens only after a click, so its code (and framer-motion) loads then.
 const DownloadPopup = dynamic(
@@ -52,7 +53,9 @@ export function ProjectDetailActions({
 }: ProjectDetailActionsProps) {
   const [downloadQueue, setDownloadQueue] = useState<{ urls: string[]; documentType: string } | null>(null)
   const showHighlights = (highlightCount ?? videoCount ?? 0) > 0 && Boolean(slug)
-  const isShabadProject = slug === 'vian-vally' || slug === 'vian-valley' || name.toLowerCase().includes('vian')
+  // every project with a 3D layout gets the View 3D button (Vian Valley may arrive without a slug)
+  const href3d = layout3dHref(slug) ?? (name.toLowerCase().includes('vian') ? '/projects/vian-vally/3d' : null)
+  const isShabadProject = Boolean(href3d)
   // Mobile grid is 2 columns; three buttons here are conditional, so whether the
   // last one must span both columns to sit flush depends on the count.
   const buttonCount = 6 + (isShabadProject ? 1 : 0) + (googleMapsUrl ? 1 : 0) + (showHighlights ? 1 : 0)
@@ -82,7 +85,7 @@ export function ProjectDetailActions({
         </a>
         {isShabadProject && (
           <Link
-            href="/projects/vian-vally/3d"
+            href={href3d!}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full col-span-1 px-2 py-2.5 min-h-11 md:px-5 md:w-auto bg-brand-primary text-white font-semibold rounded-lg hover:border-brand-gold hover:shadow-md transition-all text-xs sm:text-sm text-center flex items-center justify-center md:justify-start gap-1 md:gap-2 cursor-pointer border border-brand-gold/60 shadow-sm"

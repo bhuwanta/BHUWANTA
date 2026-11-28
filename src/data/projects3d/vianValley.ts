@@ -12,6 +12,7 @@ import type { LayoutProjectConfig } from '@/lib/layout3d/types'
  */
 export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
   slug: 'vian-vally',
+  sanitySlug: 'vian-valley',
   projectName: 'Vian Valley',
   location: 'Shabad, South-West Hyderabad',
   district: 'Ranga Reddy',
@@ -27,14 +28,16 @@ export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
   ],
   inventory: {
     // Plots currently open for sale. Everything not listed is treated as sold.
-    available: ['VV1-496', 'VV1-698', 'VV1-1245', 'VV1-1246', 'VV1-1247', 'VV1-1253', 'VV1-1284', 'VV1-1301', 'VV1-1309'],
+    available: ['VV1-8', 'VV1-496', 'VV1-503', 'VV1-698', 'VV1-1245', 'VV1-1246', 'VV1-1247', 'VV1-1253', 'VV1-1284', 'VV1-1301', 'VV1-1309'],
     booked: [],
     defaultStatus: 'sold',
   },
   // From the site team's plot sheet (Nov 2026). Neighbouring plot numbers on the sheet were
   // cross-checked against the layout. Sizes in square yards; dimensions in feet.
   plotDetails: {
+    'VV1-8': { facing: 'South-East', road: '60 ft', sizeSqYds: 494.7, dimensions: "60' × 74.25'" },
     'VV1-496': { facing: 'East', road: '30 ft', sizeSqYds: 183.33, dimensions: "30' × 55'" },
+    'VV1-503': { facing: 'East', sizeSqYds: 183.33, dimensions: "30' × 55'" },
     'VV1-698': { facing: 'East', road: '30 ft', sizeSqYds: 207.83, dimensions: "30' × 62'" },
     'VV1-1245': { facing: 'West', road: '30 ft', sizeSqYds: 200, dimensions: "30' × 60'" },
     'VV1-1246': { facing: 'West', sizeSqYds: 200, dimensions: "30' × 60'" },
@@ -56,14 +59,4 @@ export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
     { id: 'sez', label: 'Towards Chandanvelly SEZ', kind: 'direction', lat: 17.179518, lon: 78.151232 },
     { id: 'shadnagar', label: 'Towards Shadnagar', kind: 'direction', lat: 17.145578, lon: 78.134869 },
   ],
-}
-
-const LAYOUTS: Record<string, LayoutProjectConfig> = {
-  'vian-vally': VIAN_VALLEY_LAYOUT,
-  'vian-valley': VIAN_VALLEY_LAYOUT,
-  'shabad-open-plots': VIAN_VALLEY_LAYOUT,
-}
-
-export function getLayoutProject(slug: string): LayoutProjectConfig | null {
-  return LAYOUTS[slug.toLowerCase().trim()] ?? null
 }

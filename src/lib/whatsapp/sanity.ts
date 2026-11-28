@@ -4,7 +4,7 @@ import { client } from '@/lib/sanity'
 export async function getActiveAreas(): Promise<string[]> {
   const query = `
     *[_type == "projects"][0] {
-      "areas": projectEntries[].category->title
+      "areas": projectEntries[coalesce(isActive, true)].category->title
     }
   `
   const result = await client.fetch(query)
@@ -16,7 +16,7 @@ export async function getActiveAreas(): Promise<string[]> {
 
 export async function getProjectsByArea(areaName: string) {
   const query = `
-    *[_type == "projects"][0].projectEntries[category->title == $areaName] {
+    *[_type == "projects"][0].projectEntries[coalesce(isActive, true) && category->title == $areaName] {
       name,
       location,
       "brochureUrl": brochure[0].asset->url,
@@ -30,7 +30,7 @@ export async function getProjectsByArea(areaName: string) {
 
 export async function getProjectDetails(projectName: string) {
   const query = `
-    *[_type == "projects"][0].projectEntries[name == $projectName][0] {
+    *[_type == "projects"][0].projectEntries[coalesce(isActive, true) && name == $projectName][0] {
       name,
       location,
       "brochureUrl": brochure[0].asset->url,

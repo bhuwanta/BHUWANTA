@@ -1,0 +1,46 @@
+{
+ "_comment": "Plots 50, 51 and 55 sit on the site's diagonal edge, where the drawing has no closing line, so tracing leaks into the road. Corners measured on the layout PDF (7x render), units PDF points.",
+ "plots": [
+  {
+   "n": "50",
+   "p": [
+    965.49,
+    449.56,
+    1009.2,
+    449.56,
+    1021.63,
+    468.13,
+    965.49,
+    468.13
+   ]
+  },
+  {
+   "n": "51",
+   "p": [
+    965.49,
+    468.13,
+    1021.63,
+    468.13,
+    1027.63,
+    486.7,
+    965.49,
+    486.7
+   ]
+  },
+  {
+   "n": "55",
+   "p": [
+    1060.49,
+    553.56,
+    1080.77,
+    553.56,
+    1083.77,
+    557.7,
+    1092.63,
+    590.7,
+    1060.49,
+    590.7
+   ]
+  }
+ ]
+}

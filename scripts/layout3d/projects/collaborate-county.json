@@ -1,0 +1,493 @@
+{
+  "slug": "collaborate-county",
+  "key": "CC",
+  "name": "Collaborate County",
+  "raw": "collaborate-county/layout_raw.json",
+  "osm": "collaborate-county/osm.json",
+  "source": "Collaborate County layout PDF ('original (1).pdf', vector, live text). Plot numbers and sizes are the PDF's own text labels (number over size); 1A and 1B are the two halves of plot 1",
+  "extract": "extract_vector.py --num-color 444545 --stacked --zoom 12 --fixes collaborate-county/fixes.json (plots 50, 51 and 55 hand-measured; hatch strokes inside the mortgage blocks ignored; roads traced from the drawing's grey road fills)",
+  "georef": {
+    "note": "Fitted by eye on zoom-17 satellite imagery (Esri World Imagery, measurement only, never shipped), Nov 2026: scale from the printed plot areas (0.4984 m per PDF point), north up per the layout compass, position from the graded site beside the Hayathabad road (diagonal highway on the NW edge, canal strip on the SW edge, graded roads under the plot columns). Expected accuracy about +-20 m; refine with a Google Maps pin if one is supplied. Then moved 22 m perpendicular to the Hayathabad road so the real highway line (OpenStreetMap) runs along the layout's drawn 100 ft road, about 15 m from the plot rows, instead of through them.",
+    "zoom": 17,
+    "rotationDeg": 0.0,
+    "affine": [
+      [
+        0.436768,
+        0.0,
+        24060886.465933
+      ],
+      [
+        0.0,
+        0.436768,
+        15151555.786339
+      ]
+    ]
+  },
+  "contextRoadWidthM": 9,
+  "region": {
+    "note": "Landmarks from the Collaborate County brochure's 'Location Highlights'. Positions checked Nov 2026; 'src' says how. Esha Foundation is pinned at Regadidoswada village (approximate; the campus is reported across Regadi Doswada and Tallapalli). SEZ points are the centres of their villages; the industrial park spreads across all three.",
+    "start": [
+      17.176036,
+      78.149123
+    ],
+    "baseUrl": "/data/layouts/hyderabad-region-base.json",
+    "landmarks": [
+      {
+        "n": "Shabad Mandal HQ",
+        "sub": "Shabad village, 2 min",
+        "k": "culture",
+        "lat": 17.16193,
+        "lon": 78.13177,
+        "src": "OSM place=village Shabad (node 2733917843)",
+        "bmin": 2,
+        "points": [
+          "Shabad Mandal Headquarters is just 2 mins from the project in the brochure (~3.2 km / 4 min by road)",
+          "Collaborate County itself lies in Shabad mandal, Ranga Reddy district - Southwest Hyderabad's growth corridor",
+          "Houses mandal revenue & administrative offices, sub-registrar services, banks, daily markets and healthcare centres",
+          "Connected by regular TSRTC bus services along the Shabad-Chevella and Shabad-Shamshabad routes"
+        ]
+      },
+      {
+        "n": "Chandanvelly SEZ",
+        "sub": "TSIIC industrial park, ~1,570 acres, over Rs 18,000 Cr of investment recorded",
+        "k": "industry",
+        "lat": 17.23272,
+        "lon": 78.17126,
+        "src": "Wikipedia coordinates of Chandanvelly village",
+        "bmin": 5,
+        "points": [
+          "Park area: ~1,570 acres across Chandanvelly, Hayathabad and Manchanpally villages (TSIIC); over Rs 18,000 Cr of investments recorded (press reports)",
+          "1. Amazon (data centre): 33.9 acres, Rs 5,821 Cr. Jobs: not published",
+          "2. Microsoft (data centre): ~52 acres. Investment and jobs: not published",
+          "3. CtrlS (data centre): 40 acres, Rs 650 Cr. Jobs: not published",
+          "4. Nxtra by Airtel (data centre): ~40.7 acres. Investment and jobs: not published",
+          "5. Welspun Flooring: ~200 acres (reported), Rs 1,114 Cr facility, ~1,600 employed; 12,000 direct and indirect jobs announced for the wider Welspun plan",
+          "6. Ester Filmtech: Rs 1,350 Cr polyester-film plant. Acres and jobs: not published",
+          "7. Kundana Techno Tex (PET recycling): ~36 acres, ~Rs 200 Cr (listing-site figure). Jobs: not published",
+          "8. Daifuku (intralogistics): Plot 6/A, ~33 acres; with Nicomac, Rs 575 Cr and 1,600 direct jobs committed",
+          "9. Nicomac Taikisha (paint-shop systems): Plots 6/B and 6/C, ~10 acres; counted in the Rs 575 Cr / 1,600 jobs above",
+          "10. Kitex Garments: reported as allotted; acres, investment and jobs not confirmed",
+          "11. Adani (Chandenvalle Infra Park, data centre): 38.36 acres, Rs 6,330 Cr (social-media report)",
+          "12. Astral Poly Technik: Rs 153 Cr unit, construction started. Acres and jobs not published",
+          "13. Ashirvad Pipes (Aliaxis): greenfield plant reported. Acres, amount and jobs not published",
+          "Figures come from press reports and listing sites, not TSIIC allotment orders, and sources conflict on some numbers"
+        ]
+      },
+      {
+        "n": "Hayathabad SEZ",
+        "sub": "Adjoins Chandanvelly park, linked to it by the planned 4-lane road",
+        "k": "industry",
+        "lat": 17.22413,
+        "lon": 78.19939,
+        "src": "OSM place=village Hayatabad",
+        "bmin": 5,
+        "points": [
+          "Part of the same TSIIC Shabad-mandal industrial belt; the Chandanvelly park (10 companies on that card) reaches into Hayathabad village",
+          "No separate, verified company list for Hayathabad is published, so none is shown",
+          "Planned 4-lane link to Chandanvelly and double-line access toward the Shamshabad ORR"
+        ]
+      },
+      {
+        "n": "Sitarampur SEZ",
+        "sub": "TSIIC park, ~1,150 acres acquired, EV and clean-mobility focus",
+        "k": "industry",
+        "lat": 17.21214,
+        "lon": 78.12985,
+        "src": "OSM place=village Seetarampur",
+        "bmin": 5,
+        "points": [
+          "Seetharampur TSIIC industrial park, Shabad mandal: ~970 to 1,090 acres depending on source (about 826 acres allotted)",
+          "1. Olectra Greentech (EV buses): 150 acres allotted by TSIIC, Nov 2021. Amount and jobs for this plant not confirmed here",
+          "2. Premier Energies (5.6 GW solar modules): 75 acres, Rs 3,342 Cr, 3,000+ jobs expected; inaugurated 2026",
+          "3. Drillmec International: listed under Seetharampur in the TSIIC annual report 2022-23 (3,000 appears in its employment column; labels unclear, unconfirmed)",
+          "4. Kitex Apparel Parks: listed under Seetharampur in the same report (11,233 appears in its employment column; labels unclear, unconfirmed)",
+          "Only 4 companies could be found online. The full allottee list with acres, amount and jobs is in TSIIC records"
+        ]
+      },
+      {
+        "n": "Organo Kandawada villas",
+        "sub": "Villas near Chevella, Rs 6.25 - 10.5 Cr",
+        "k": "culture",
+        "lat": 17.2764,
+        "lon": 78.17776,
+        "src": "OSM place=village Kandawada (node 5599981770)",
+        "bmin": 15,
+        "points": [
+          "Sustainable 'rurban' eco-habitat and net-zero villa community (Organo Kandawada) near Chevella",
+          "Premium low-density residential pricing benchmark in the corridor (Rs 6.25 - 10.5 Cr budget range)",
+          "Designed around collective organic farming clusters, water-positive landscaping and community earth living",
+          "Signals active affluent residential demand expanding south-west along the Chevella-Shabad stretch",
+          "Approx. 24 km (~32 min drive by road; ~15 min brochure reference) north of Collaborate County"
+        ]
+      },
+      {
+        "n": "Kanha Shantivanam",
+        "sub": "Heartfulness world HQ, 1,400-acre campus",
+        "k": "culture",
+        "lat": 17.1751,
+        "lon": 78.21895,
+        "src": "OSM main entrance (node 10542083605)",
+        "bmin": 20,
+        "points": [
+          "Heartfulness world headquarters (Shri Ram Chandra Mission) near Chegur village",
+          "Expansive 1,400-acre green campus with dense tree plantations and tranquil avenues",
+          "Features the world's largest meditation campus - a pillar-free hall accommodating up to 100,000 people",
+          "Includes wellness retreat centres, organic nurseries and residential community facilities",
+          "Approx. 12 km (~18 min drive by road; ~20 min brochure reference) east of Collaborate County"
+        ]
+      },
+      {
+        "n": "Vardhaman College of Engineering",
+        "sub": "Kacharam, Shamshabad",
+        "k": "education",
+        "lat": 17.25455,
+        "lon": 78.30704,
+        "src": "OSM amenity=college (node 5877747598)",
+        "bmin": 25,
+        "points": [
+          "UGC Autonomous engineering institution in Kacharam village, Shamshabad mandal, affiliated to JNTUH",
+          "NAAC A++ accredited (CGPA 3.58/4.00) with NBA (Tier-I) accredited B.Tech and MBA programmes",
+          "Major technical higher-education campus serving Shamshabad, Shabad and South Hyderabad families",
+          "Positioned right along the Shamshabad-Shabad approach corridor en route to the Outer Ring Road",
+          "Approx. 23 km (~25 min drive by road; ~25 min brochure reference) east of Collaborate County"
+        ]
+      },
+      {
+        "n": "NATCO Company",
+        "sub": "NATCO Pharma, Kothur",
+        "k": "industry",
+        "lat": 17.1355,
+        "lon": 78.2875,
+        "src": "NATCO site from Overture places + OSM industrial area (opposite LV Prasad Eye Centre)",
+        "bmin": 30,
+        "points": [
+          "Major API and formulation manufacturing complex of NATCO Pharma Limited at Kothur",
+          "Anchors an established pharmaceutical and life-sciences employment cluster along JP Dargah Road / NH-44",
+          "Directly opposite the LV Prasad Eye Institute - NATCO Eye Centre providing regional ophthalmic care",
+          "Key listed corporate employer supporting housing and rental demand across Kothur and Shabad",
+          "Approx. 24 km (~26 min drive by road; ~30 min brochure reference) south-east of Collaborate County"
+        ]
+      },
+      {
+        "n": "NH-44 & ORR",
+        "sub": "Shamshabad ORR junction (Hyderabad-Bangalore Highway)",
+        "k": "transport",
+        "lat": 17.25554,
+        "lon": 78.37584,
+        "src": "OSM motorway_junction Shamshabad (node 701133156)",
+        "bmin": 30,
+        "points": [
+          "Shamshabad Outer Ring Road junction directly connecting the Hyderabad-Bengaluru Highway (NH-44) to the 8-lane ORR",
+          "Signal-free high-speed corridor linking to Financial District, Gachibowli, HITEC City and East Hyderabad",
+          "Strategically connects Shabad's residential & industrial corridor to the airport and metropolitan employment centres",
+          "Approx. 50 km via routed road network (~44 min drive; ~30 min brochure reference) east of Collaborate County"
+        ]
+      },
+      {
+        "n": "Rajiv Gandhi Int. Airport",
+        "sub": "Shamshabad",
+        "k": "airport",
+        "lat": 17.2403,
+        "lon": 78.4294,
+        "src": "Wikipedia / OSM",
+        "bmin": 30,
+        "points": [
+          "Hyderabad's primary international and domestic airport at Shamshabad (handling 27M-31M annual passengers across 100 destinations)",
+          "Anchors GMR Aerocity, aerospace SEZs, air cargo logistics parks and airport hospitality hubs",
+          "Seamless connectivity toward Gachibowli and central Hyderabad via the ORR and PVNR Expressway",
+          "Approx. 40 km (~43 min drive by road; ~30 min brochure reference) east of Collaborate County"
+        ]
+      },
+      {
+        "n": "Esha Foundation",
+        "sub": "Isha Yoga, Adiyogi & Educational Project \u00b7 300 acres, Rs 900 Cr budget",
+        "k": "culture",
+        "lat": 17.21807,
+        "lon": 78.08469,
+        "bmin": 10,
+        "src": "Nominatim / OSM: Regadidoswada village sub-centre, Shabad mandal. Press reports (Telangana Tribune, Hyderabad Mail, Dec 2025) place the campus in Regadi Doswada and Tallapalli villages of Shabad mandal; the pin is at Regadidoswada, so it is approximate",
+        "points": [
+          "Proposed 300-acre Isha Foundation (Esha) yoga, wellness and spiritual campus announced for Shabad mandal (approx. Rs 900 crore budget)",
+          "Planned as an integrated 'Abode of Yoga, Educational Institutions and International Yoga Centre' featuring an Adiyogi statue and agroforestry",
+          "Reported around Regadi Doswada and Tallapalli villages, Shabad mandal (pin placed near Regadidoswada, approximate)",
+          "Positioned to drive wellness tourism, schools and hospitality infrastructure upgrades in western Shabad",
+          "Approx. 16 km (~18 min drive by road; ~10 min brochure reference) west of Collaborate County"
+        ]
+      },
+      {
+        "n": "Chevella",
+        "sub": "Town, bus depot and Chevella-Shabad highway",
+        "k": "town",
+        "lat": 17.3062,
+        "lon": 78.137,
+        "src": "Vian Valley region file (town centre)",
+        "points": [
+          "Mandal HQ town on the Hyderabad-Bijapur highway (NH-163 corridor) and the proposed RRR route",
+          "Bus depot, hospitals, colleges, banks and daily markets",
+          "Highlighted growth node: Organo Kandawada villas and the Shabad industrial belt sit between it and the project"
+        ],
+        "km": 18.9,
+        "min": 25
+      },
+      {
+        "n": "ORR Exit 13 \u00b7 Raviryal",
+        "sub": "Outer Ring Road interchange (Raviryal), exit 13",
+        "k": "transport",
+        "lat": 17.2121,
+        "lon": 78.5277,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 52.5,
+        "min": 70
+      },
+      {
+        "n": "ORR Exit 14 \u00b7 Tukkuguda",
+        "sub": "Outer Ring Road interchange (Tukkuguda), exit 14",
+        "k": "transport",
+        "lat": 17.2039,
+        "lon": 78.4762,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 45.4,
+        "min": 60
+      },
+      {
+        "n": "ORR Exit 15 \u00b7 Pedda Golconda",
+        "sub": "Outer Ring Road interchange (Pedda Golkonda), exit 15",
+        "k": "transport",
+        "lat": 17.2036,
+        "lon": 78.3985,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 34.7,
+        "min": 46
+      },
+      {
+        "n": "ORR Exit 17 \u00b7 Rajendranagar",
+        "sub": "Outer Ring Road interchange (Rajendra Nagar), exit 17",
+        "k": "transport",
+        "lat": 17.3153,
+        "lon": 78.3762,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 37.3,
+        "min": 50
+      },
+      {
+        "n": "ORR Exit 18 \u00b7 APPA",
+        "sub": "Outer Ring Road interchange (APPA), exit 18",
+        "k": "transport",
+        "lat": 17.3493,
+        "lon": 78.3602,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 38.5,
+        "min": 51
+      },
+      {
+        "n": "ORR Exit 19 \u00b7 Narsingi",
+        "sub": "Outer Ring Road interchange (Narsingi), exit 19",
+        "k": "transport",
+        "lat": 17.395,
+        "lon": 78.351,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 42.1,
+        "min": 56
+      },
+      {
+        "n": "ORR Exit 16 \u00b7 Shamshabad",
+        "sub": "Outer Ring Road interchange with NH-44 (Hyderabad-Bangalore Highway), exit 16",
+        "k": "transport",
+        "lat": 17.2517,
+        "lon": 78.3777,
+        "src": "OpenStreetMap highway=motorway_junction ref 16"
+      },
+      {
+        "n": "Dhyanahita High School (school)",
+        "sub": "School, Shabad area",
+        "k": "education",
+        "lat": 17.16369,
+        "lon": 78.14092,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "Co-educational school at Shabad with a pre-primary section, running up to Class X (per school directories)",
+          "Medium: English (one directory listing); board listed differently across directories, so confirm with the school",
+          "Phone listed: 08417 279033"
+        ]
+      },
+      {
+        "n": "Holy Spirit High School (school)",
+        "sub": "School, Shabad village",
+        "k": "education",
+        "lat": 17.15916,
+        "lon": 78.13603,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "High school in Shabad village",
+          "Board, medium and fees: confirm with the school"
+        ]
+      },
+      {
+        "n": "PRRM Engineering College",
+        "sub": "Engineering college, Shabad",
+        "k": "education",
+        "lat": 17.15866,
+        "lon": 78.13284,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "Engineering college at Shabad, one of the closest higher-education campuses to the project"
+        ]
+      },
+      {
+        "n": "Kanha Coaching Centre (school)",
+        "sub": "Coaching and school campus at Kanha Shanti Vanam",
+        "k": "education",
+        "lat": 17.18611,
+        "lon": 78.21754,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "Coaching and school campus at the Heartfulness Kanha Shanti Vanam"
+        ]
+      }
+    ],
+    "cities": [
+      {
+        "n": "Hyderabad",
+        "lat": 17.3616,
+        "lon": 78.4747,
+        "k": "city"
+      },
+      {
+        "n": "Shamshabad",
+        "lat": 17.2611,
+        "lon": 78.3932,
+        "k": "town"
+      },
+      {
+        "n": "Shadnagar",
+        "lat": 17.0672,
+        "lon": 78.2046,
+        "k": "town"
+      },
+      {
+        "n": "Sangareddy",
+        "lat": 17.6248,
+        "lon": 78.0866,
+        "k": "town"
+      },
+      {
+        "n": "Choutuppal",
+        "lat": 17.2512,
+        "lon": 78.8986,
+        "k": "town"
+      }
+    ],
+    "rrrFile": "scripts/layout3d/data/rrr_official.json",
+    "links": [
+      {
+        "n": "Sitarampur - Chandanvelly",
+        "l": [
+          [
+            17.21214,
+            78.12985
+          ],
+          [
+            17.23272,
+            78.17126
+          ]
+        ]
+      },
+      {
+        "n": "Chandanvelly - Hayathabad",
+        "l": [
+          [
+            17.23272,
+            78.17126
+          ],
+          [
+            17.22413,
+            78.19939
+          ]
+        ]
+      },
+      {
+        "n": "Hayathabad - Sitarampur",
+        "l": [
+          [
+            17.22413,
+            78.19939
+          ],
+          [
+            17.21214,
+            78.12985
+          ]
+        ]
+      }
+    ],
+    "unpinned": [
+      {
+        "n": "Road widths (layout drawing)",
+        "sub": "As printed on the approved layout",
+        "k": "transport",
+        "bmin": 0,
+        "points": [
+          "Hayathabad road on the north-west edge: existing 66 ft, proposed 100 ft wide",
+          "Main internal roads: proposed 60 ft wide",
+          "Internal roads: proposed 40 ft wide",
+          "Plot-access roads: proposed 33 ft wide",
+          "30 ft wide bridge over the canal strip on the south-west edge"
+        ]
+      },
+      {
+        "n": "Villa projects near Kandawada & Chevella",
+        "sub": "Villas and villa plots around the area, 16 projects",
+        "k": "culture",
+        "bmin": 15,
+        "points": [
+          "CHEVELLA / KANDAWADA",
+          "Organo Kandawada (Organo Eco Habitats): farm-villa community, RERA P02400005476, possession Dec 2026; listings quote 51 to 125 villas and Rs 6.25 - 10.5 Cr, confirm on RERA",
+          "Organo Damaragidda: RERA-registered villa community, about 70% green area",
+          "Lansum Evana: RERA-registered villas of ~3,515 to 5,525 sq ft, about Rs 3 - 3.4 Cr",
+          "Cluster Woods Kandawada HMDA Villas (N Square Projects): 2 and 3 BHK villas, about Rs 1.0 - 1.6 Cr",
+          "Suvarna Garden City: villas and plots",
+          "West Woods (Kshethra Group): farm plots from 605 sq yd with a 1BHK farm house, ~Rs 7,899 per sq yd (Phase 3)",
+          "SHABAD / KOTHUR / SHADNAGAR",
+          "HMDA villa plots at Kothur beside the industrial park: ~Rs 10,500 - 11,500 per sq yd (listings)",
+          "Shadnagar villa plots near NH-44 and the RRR: ~Rs 6,000 - 11,000 per sq yd depending on approval (listings)",
+          "Eco Retreat Heights (Shadnagar): farm and villa plots, rates quoted Rs 4,000 - 8,000 per sq yd",
+          "SHANKARPALLY / MOKILA",
+          "Konak (Shankarpally): villa community on 900 sq yd plots",
+          "Praneeth Pranav Venetia (Shankarpally): RERA-registered, under construction",
+          "Sunny 32 Springs (Shankarpally): possession Dec 2027",
+          "Urban Trilla farm villas and IQON West (Mokila)",
+          "All details are from listing portals and developer pages; confirm RERA number, HMDA approval and price with the developer. No positions verified, so none are pinned"
+        ]
+      }
+    ]
+  },
+  "roadsExact": true,
+  "contextRoadWidthsM": {
+    "secondary": 30,
+    "primary": 30,
+    "tertiary": 12
+  },
+  "roadConnectors": [
+    {
+      "name": "South boundary road (not in the approved drawing): joins the four road ends that stop at the south edge; 13 m like the 40' road",
+      "polygon": [
+        [
+          768,
+          783
+        ],
+        [
+          1064,
+          786.3
+        ],
+        [
+          1064,
+          812.3
+        ],
+        [
+          768,
+          809
+        ]
+      ]
+    }
+  ],
+  "plotTypes": "collaborate-county/plot_types.json"
+}

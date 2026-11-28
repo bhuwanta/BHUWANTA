@@ -1,0 +1,546 @@
+{
+  "slug": "arudra",
+  "key": "ARD",
+  "name": "Arudra Exotica",
+  "raw": "arudra/layout_raw.json",
+  "osm": "arudra/osm.json",
+  "source": "Arudra layout PDF (Sanity layout PDF, raster master plan, native 3308x2339). Plot numbers and sizes read from the printed labels",
+  "extract": "extract_raster.py --label circle --oval-area 20,70 --ring-dark 150 --free-min 200 --max-plot 400 --roads gray --keep-sizes --ocr-cache arudra/ocr_verified.json --fixes arudra/fixes.json  (the circle readings in arudra/ocr_verified.json were checked by eye against the layout image; the dataset test confirms numbers 1-154 are complete) ; roads traced from the drawing: dark road grey (HSV V 48-95, saturation < 50), closed/opened with a 9 px kernel, plots subtracted (see build roadsExact)",
+  "georef": {
+    "note": "Fitted to zoom-18 satellite imagery (Esri World Imagery, measurement only, never shipped), Nov 2026: scale from the printed plot areas, rotation from the drawing (its plot/road grid sits at 31 deg, as does the compass), position by aligning the layout roads with the graded roads of the two built blocks (road-line score 0.21; the site is only partly built in that image). Expected accuracy ~ +-15 m. Because the schematic drawing places the two parcels across a vertical 100 ft road while the real road bends between them, `blockAdjustments` shifts/rotates the west (1-41) and east (42-154) parcels independently onto their real sides of OSM way 284971272 (>=12 m clear of centerline) and clips internal roads to each parcel so neither the brochure wedge nor the real road interferes with plots.",
+    "zoom": 17,
+    "score": 0.21,
+    "rotationDeg": -31.25,
+    "affine": [
+      [
+        0.132101,
+        0.080161,
+        24070810.346492
+      ],
+      [
+        -0.080161,
+        0.132101,
+        15155479.083455
+      ]
+    ]
+  },
+  "region": {
+    "note": "Landmarks from the Arudra brochure's 'Location highlights' (page 5) plus nearby stations and the JIMS hospital. Positions checked Nov 2026; 'src' says how. Not drawn because no verified position was found: Microsoft data centre, Adani, Pokarna, the proposed metro station.",
+    "start": [
+      17.1380125,
+      78.2552344
+    ],
+    "baseUrl": "/data/layouts/hyderabad-region-base.json",
+    "landmarks": [
+      {
+        "n": "Timmapur Railway Station",
+        "sub": "Thimmapur rail hub, Kothur",
+        "k": "transport",
+        "lat": 17.16914,
+        "lon": 78.28898,
+        "src": "OSM railway=station ref=TMX (node 2962334046)",
+        "points": [
+          "Active railway station (station code: TMX) on the South Central Railway Secunderabad-Mahabubnagar line",
+          "Provides daily MEMU, DEMU and passenger rail connectivity linking the Kothur corridor to Hyderabad/Kacheguda and Shadnagar",
+          "Sits on the doubled and electrified southern railway corridor serving commuters and Kothur industrial estates",
+          "Approx. 9.7 km (~15 min drive) north-east of Arudra Exotica via the Kothur-NH-44 stretch"
+        ]
+      },
+      {
+        "n": "HBL Nagar Railway Station",
+        "sub": "HBL Nagar halt, Kothur",
+        "k": "transport",
+        "lat": 17.13409,
+        "lon": 78.27413,
+        "src": "OSM railway=halt ref=HBLN (node 2962334042)",
+        "points": [
+          "Nearest railway halt (station code: HBLN) serving Kothur mandal and surrounding industrial residential hubs",
+          "Positioned between Umdanagar and Shadnagar on the South Central Railway Secunderabad-Mahabubnagar commuter section",
+          "Served by select local passenger, DEMU and MEMU trains for daily regional travel toward Hyderabad and Shadnagar",
+          "Just ~4.5 km (~8 min drive) east of Arudra Exotica off the NH-44 Kothur stretch"
+        ]
+      },
+      {
+        "n": "Statue of Equality",
+        "sub": "Muchintal (with JIMS)",
+        "k": "culture",
+        "lat": 17.1858,
+        "lon": 78.3332,
+        "src": "OSM tourism=artwork",
+        "points": [
+          "Iconic 216-foot monument to 11th-century philosopher Sri Ramanujacharya at Muchintal (Sri Ramanagaram)",
+          "Set across a 45-acre spiritual and heritage complex featuring replicas of the 108 Divya Desams",
+          "Located beside the Jeeyar Integrated Vedic Academy (JIVA) and JIMS Hospital campus just off NH-44",
+          "Approx. 17 km (~19 min drive) north-east of Arudra Exotica along the NH-44 Shamshabad corridor"
+        ]
+      },
+      {
+        "n": "Kanha Santhivanam",
+        "sub": "Heartfulness meditation centre",
+        "k": "culture",
+        "lat": 17.1751,
+        "lon": 78.21895,
+        "src": "OSM main entrance",
+        "points": [
+          "Global headquarters of the Heartfulness Institute (Shri Ram Chandra Mission) near Chegur village",
+          "Expansive 1,400-acre eco-conscious campus with dense green plantations, organic nurseries and serene walking avenues",
+          "Home to the world's largest meditation centre - a pillar-free hall accommodating up to 100,000 practitioners",
+          "Just ~6.6 km (~14 min drive) north-west of Arudra Exotica via the Chegur-Theegapur link road"
+        ]
+      },
+      {
+        "n": "P&G / Johnson & Johnson",
+        "sub": "Penjerla, next to the J&J (now Hetero) unit",
+        "k": "industry",
+        "lat": 17.0962,
+        "lon": 78.3105,
+        "src": "satellite imagery; Overture place 'beside P & G Company, JP Dargah Road'; J&J and P&G units are adjacent (news reports)",
+        "points": [
+          "Procter & Gamble (P&G) operates a large-scale manufacturing facility and distribution hub at Penjerla in Kothur mandal",
+          "Sits directly adjacent to Hetero's 55-acre sterile pharmaceutical and biologics plant (formerly Johnson & Johnson)",
+          "Anchors a major blue-chip FMCG and life-sciences employment cluster along JP Dargah Road off NH-44",
+          "Approx. 14 km (~20 min drive) south-east of Arudra Exotica via Kothur and JP Dargah Road"
+        ]
+      },
+      {
+        "n": "NATCO / LV Prasad Hospital",
+        "sub": "LV Prasad Eye Centre, opp. Natco Pharma, Kothur",
+        "k": "health",
+        "lat": 17.1355,
+        "lon": 78.2875,
+        "src": "LVPEI centre list: JP Darga Road, opposite Natco Pharma, Kothur; Natco site from Overture places + OSM industrial area",
+        "points": [
+          "LV Prasad Eye Institute (LVPEI) - NATCO Eye Centre on JP Dargah Road delivering secondary eye care for the Kothur belt",
+          "Located directly opposite NATCO Pharma's established API and formulation manufacturing campus in Kothur",
+          "Combines accessible specialist healthcare with one of NH-44's major listed pharmaceutical employers",
+          "Approx. 7.6 km (~11 min drive) east of Arudra Exotica via the Kothur approach road"
+        ]
+      },
+      {
+        "n": "Symbiosis International University",
+        "sub": "Hyderabad campus, Modallaguda",
+        "k": "education",
+        "lat": 17.1496,
+        "lon": 78.2115,
+        "src": "Overture places (Symbiosis Law School, SIBM, SCMS - Survey No. 292, Modallaguda)",
+        "points": [
+          "Hyderabad residential off-campus of Symbiosis International University at Survey No. 292, Modallaguda (Nandigama mandal)",
+          "Houses Symbiosis Institute of Business Management (SIBM), Symbiosis Law School (SLS), SIT and SCMS",
+          "Major university anchor generating academic talent and steady long-term housing demand west of NH-44",
+          "Approx. 11 km (~15 min drive) west of Arudra Exotica via Kothur-Nandigama roads"
+        ]
+      },
+      {
+        "n": "Tata Institute of Social Sciences (TISS)",
+        "sub": "TISS Hyderabad campus",
+        "k": "education",
+        "lat": 17.31783,
+        "lon": 78.4031,
+        "src": "OSM way 357040909 Tata Institute of Social Sciences (+ TISS hostel node)",
+        "points": [
+          "Hyderabad off-campus centre of TISS (functioning in the Rajendranagar institutional corridor)",
+          "Nationally recognised institution for public policy, social sciences and rural-development studies",
+          "Reachable straight north via NH-44 through Shamshabad without entering core city traffic congestion",
+          "Approx. 34 km (~33 min drive) north of Arudra Exotica along the NH-44 expressway corridor"
+        ]
+      },
+      {
+        "n": "ORR Exit 16",
+        "sub": "Shamshabad interchange",
+        "k": "transport",
+        "lat": 17.2517,
+        "lon": 78.3777,
+        "src": "OSM motorway_junction ref=16 'Shamshabad'",
+        "points": [
+          "Major Outer Ring Road interchange at Shamshabad directly joining NH-44 (Bengaluru Highway) to the 8-lane ORR",
+          "Provides fast signal-free expressway access to Gachibowli, Financial District, HITEC City and Adibhatla",
+          "Acts as the primary commuter and logistics gateway connecting Kothur-Theegapur to West Hyderabad",
+          "Approx. 22 km (~21 min drive) north of Arudra Exotica along NH-44"
+        ]
+      },
+      {
+        "n": "Rajiv Gandhi Int. Airport",
+        "sub": "Shamshabad",
+        "k": "airport",
+        "lat": 17.2403,
+        "lon": 78.4294,
+        "src": "Wikipedia / OSM",
+        "points": [
+          "Hyderabad's primary international and domestic airport at Shamshabad (handling 27M-31M annual passengers across 100 destinations)",
+          "Anchors GMR Aerocity, aerospace SEZs, air cargo terminals and major business hospitality hubs",
+          "Direct highway approach via NH-44 and Shamshabad ORR without crossing inner-city bottlenecks",
+          "Approx. 30 km (~28 min drive) north-east of Arudra Exotica"
+        ]
+      },
+      {
+        "n": "Shadnagar Railway Station",
+        "sub": "Shadnagar town",
+        "k": "transport",
+        "lat": 17.06486,
+        "lon": 78.21301,
+        "src": "OSM railway=station (node 2429781812)",
+        "points": [
+          "Primary railway station serving Shadnagar town (station code: SHNR) on the South Central Railway main line",
+          "Served by daily passenger/MEMU trains as well as express services between Hyderabad, Kurnool and Bengaluru",
+          "Surrounded by Shadnagar town civic amenities including markets, hospitals, banks and schools along NH-44",
+          "Approx. 11 km (~14 min drive) south-west of Arudra Exotica"
+        ]
+      },
+      {
+        "n": "JIMS Hospital",
+        "sub": "Muchintal, near the Statue of Equality",
+        "k": "health",
+        "lat": 17.18677,
+        "lon": 78.32818,
+        "src": "OSM amenity=hospital (node 6811749052); JIMS Medical College node 6847914797 beside it",
+        "points": [
+          "Multi-specialty JIMS Hospital and JIVA Homoeopathy Medical College inside the Muchintal Sri Ramanagaram campus",
+          "Offers emergency care, out-patient consultations, inpatient wards and integrative medicine beside the Statue of Equality",
+          "Serves families across Theegapur, Kothur, Palmakole and Shamshabad right off the NH-44 corridor",
+          "Approx. 16 km (~16 min drive) north-east of Arudra Exotica"
+        ]
+      },
+      {
+        "n": "Esha Foundation",
+        "sub": "Isha Yoga, Adiyogi & Educational Project \u00b7 300 acres, Rs 900 Cr (Shabad)",
+        "k": "culture",
+        "lat": 17.21807,
+        "lon": 78.08469,
+        "src": "Nominatim / OSM: Regadidoswada village sub-centre, Shabad mandal. Press reports (Telangana Tribune, Hyderabad Mail, Dec 2025) place the campus in Regadi Doswada and Tallapalli villages of Shabad mandal; the pin is at Regadidoswada, so it is approximate",
+        "points": [
+          "Proposed 300-acre Isha Foundation (Esha) mega campus with an estimated Rs 900 crore investment in Shabad mandal",
+          "Planned as an integrated 'Abode of Yoga, Educational Institutions and International Yoga Centre' featuring an Adiyogi statue",
+          "Covers spiritual wellness centres, schools (Isha Home School / Vidya model) and agroforestry initiatives",
+          "Reported across Regadi Doswada and Tallapalli villages in Shabad mandal (pin placed near Regadidoswada, approximate)",
+          "Approx. 27 km (~39 min drive) north-west of Arudra Exotica across the Kanha-Shabad corridor"
+        ]
+      },
+      {
+        "n": "Chandanvelly SEZ",
+        "sub": "TSIIC industrial park, ~1,570 acres, over Rs 18,000 Cr of investment recorded",
+        "lat": 17.23272,
+        "lon": 78.17126,
+        "src": "Wikipedia coordinates of Chandanvelly village",
+        "points": [
+          "Park area: ~1,570 acres across Chandanvelly, Hayathabad and Manchanpally villages (TSIIC); over Rs 18,000 Cr of investments recorded (press reports)",
+          "1. Amazon (data centre): 33.9 acres, Rs 5,821 Cr. Jobs: not published",
+          "2. Microsoft (data centre): ~52 acres. Investment and jobs: not published",
+          "3. CtrlS (data centre): 40 acres, Rs 650 Cr. Jobs: not published",
+          "4. Nxtra by Airtel (data centre): ~40.7 acres. Investment and jobs: not published",
+          "5. Welspun Flooring: ~200 acres (reported), Rs 1,114 Cr facility, ~1,600 employed; 12,000 direct and indirect jobs announced for the wider Welspun plan",
+          "6. Ester Filmtech: Rs 1,350 Cr polyester-film plant. Acres and jobs: not published",
+          "7. Kundana Techno Tex (PET recycling): ~36 acres, ~Rs 200 Cr (listing-site figure). Jobs: not published",
+          "8. Daifuku (intralogistics): Plot 6/A, ~33 acres; with Nicomac, Rs 575 Cr and 1,600 direct jobs committed",
+          "9. Nicomac Taikisha (paint-shop systems): Plots 6/B and 6/C, ~10 acres; counted in the Rs 575 Cr / 1,600 jobs above",
+          "10. Kitex Garments: reported as allotted; acres, investment and jobs not confirmed",
+          "11. Adani (Chandenvalle Infra Park, data centre): 38.36 acres, Rs 6,330 Cr (social-media report)",
+          "12. Astral Poly Technik: Rs 153 Cr unit, construction started. Acres and jobs not published",
+          "13. Ashirvad Pipes (Aliaxis): greenfield plant reported. Acres, amount and jobs not published",
+          "Figures come from press reports and listing sites, not TSIIC allotment orders, and sources conflict on some numbers"
+        ],
+        "k": "industry",
+        "km": 17.9,
+        "min": 24
+      },
+      {
+        "n": "Hayathabad SEZ",
+        "sub": "Adjoins Chandanvelly park, linked to it by the planned 4-lane road",
+        "lat": 17.22413,
+        "lon": 78.19939,
+        "src": "OSM place=village Hayatabad",
+        "points": [
+          "Part of the same TSIIC Shabad-mandal industrial belt; the Chandanvelly park (10 companies on that card) reaches into Hayathabad village",
+          "No separate, verified company list for Hayathabad is published, so none is shown",
+          "Planned 4-lane link to Chandanvelly and double-line access toward the Shamshabad ORR"
+        ],
+        "k": "industry",
+        "km": 14.7,
+        "min": 20
+      },
+      {
+        "n": "Sitarampur SEZ",
+        "sub": "TSIIC park, ~1,150 acres acquired, EV and clean-mobility focus",
+        "lat": 17.21214,
+        "lon": 78.12985,
+        "src": "OSM place=village Seetarampur",
+        "points": [
+          "Seetharampur TSIIC industrial park, Shabad mandal: ~970 to 1,090 acres depending on source (about 826 acres allotted)",
+          "1. Olectra Greentech (EV buses): 150 acres allotted by TSIIC, Nov 2021. Amount and jobs for this plant not confirmed here",
+          "2. Premier Energies (5.6 GW solar modules): 75 acres, Rs 3,342 Cr, 3,000+ jobs expected; inaugurated 2026",
+          "3. Drillmec International: listed under Seetharampur in the TSIIC annual report 2022-23 (3,000 appears in its employment column; labels unclear, unconfirmed)",
+          "4. Kitex Apparel Parks: listed under Seetharampur in the same report (11,233 appears in its employment column; labels unclear, unconfirmed)",
+          "Only 4 companies could be found online. The full allottee list with acres, amount and jobs is in TSIIC records"
+        ],
+        "k": "industry",
+        "km": 20.4,
+        "min": 27
+      },
+      {
+        "n": "Chevella",
+        "sub": "Town, bus depot and Chevella-Shabad highway",
+        "k": "town",
+        "lat": 17.3062,
+        "lon": 78.137,
+        "src": "Vian Valley region file (town centre)",
+        "points": [
+          "Mandal HQ town on the Hyderabad-Bijapur highway (NH-163 corridor) and the proposed RRR route",
+          "Bus depot, hospitals, colleges, banks and daily markets",
+          "Highlighted growth node: Organo Kandawada villas and the Shabad industrial belt sit between it and the project"
+        ],
+        "km": 29.2,
+        "min": 39
+      },
+      {
+        "n": "ORR Exit 13 \u00b7 Raviryal",
+        "sub": "Outer Ring Road interchange (Raviryal), exit 13",
+        "k": "transport",
+        "lat": 17.2121,
+        "lon": 78.5277,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 39.1,
+        "min": 52
+      },
+      {
+        "n": "ORR Exit 14 \u00b7 Tukkuguda",
+        "sub": "Outer Ring Road interchange (Tukkuguda), exit 14",
+        "k": "transport",
+        "lat": 17.2039,
+        "lon": 78.4762,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 32.0,
+        "min": 43
+      },
+      {
+        "n": "ORR Exit 15 \u00b7 Pedda Golconda",
+        "sub": "Outer Ring Road interchange (Pedda Golkonda), exit 15",
+        "k": "transport",
+        "lat": 17.2036,
+        "lon": 78.3985,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 22.0,
+        "min": 29
+      },
+      {
+        "n": "ORR Exit 17 \u00b7 Rajendranagar",
+        "sub": "Outer Ring Road interchange (Rajendra Nagar), exit 17",
+        "k": "transport",
+        "lat": 17.3153,
+        "lon": 78.3762,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 30.6,
+        "min": 41
+      },
+      {
+        "n": "ORR Exit 18 \u00b7 APPA",
+        "sub": "Outer Ring Road interchange (APPA), exit 18",
+        "k": "transport",
+        "lat": 17.3493,
+        "lon": 78.3602,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 33.8,
+        "min": 45
+      },
+      {
+        "n": "ORR Exit 19 \u00b7 Narsingi",
+        "sub": "Outer Ring Road interchange (Narsingi), exit 19",
+        "k": "transport",
+        "lat": 17.395,
+        "lon": 78.351,
+        "src": "OpenStreetMap highway=motorway_junction (ORR exit ref)",
+        "km": 39.4,
+        "min": 53
+      },
+      {
+        "n": "Kanha Coaching Centre (school)",
+        "sub": "Coaching and school campus at Kanha Shanti Vanam",
+        "k": "education",
+        "lat": 17.18611,
+        "lon": 78.21754,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "Coaching and school campus at the Heartfulness Kanha Shanti Vanam"
+        ]
+      },
+      {
+        "n": "Venkateshwara High School (school)",
+        "sub": "High school, Kothur-Shadnagar side",
+        "k": "education",
+        "lat": 17.08569,
+        "lon": 78.29809,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "High school on the Kothur-Shadnagar side",
+          "Board, medium and fees: confirm with the school"
+        ]
+      },
+      {
+        "n": "Medha High School, Shadnagar (school)",
+        "sub": "High school, Shadnagar",
+        "k": "education",
+        "lat": 17.07933,
+        "lon": 78.21462,
+        "src": "OpenStreetMap amenity=school/college",
+        "points": [
+          "School in Shadnagar; a CBSE co-educational Medha International School (Nursery to Class X) is listed in Shadnagar",
+          "Board and fees: confirm with the school"
+        ]
+      }
+    ],
+    "cities": [
+      {
+        "n": "Hyderabad",
+        "lat": 17.3616,
+        "lon": 78.4747,
+        "k": "city"
+      },
+      {
+        "n": "Shamshabad",
+        "lat": 17.2611,
+        "lon": 78.3932,
+        "k": "town"
+      },
+      {
+        "n": "Shadnagar",
+        "lat": 17.0672,
+        "lon": 78.2046,
+        "k": "town"
+      },
+      {
+        "n": "Sangareddy",
+        "lat": 17.6248,
+        "lon": 78.0866,
+        "k": "town"
+      },
+      {
+        "n": "Choutuppal",
+        "lat": 17.2512,
+        "lon": 78.8986,
+        "k": "town"
+      }
+    ],
+    "rrrFile": "scripts/layout3d/data/rrr_official.json",
+    "links": [
+      {
+        "n": "Sitarampur - Chandanvelly",
+        "l": [
+          [
+            17.21214,
+            78.12985
+          ],
+          [
+            17.23272,
+            78.17126
+          ]
+        ]
+      },
+      {
+        "n": "Chandanvelly - Hayathabad",
+        "l": [
+          [
+            17.23272,
+            78.17126
+          ],
+          [
+            17.22413,
+            78.19939
+          ]
+        ]
+      },
+      {
+        "n": "Hayathabad - Sitarampur",
+        "l": [
+          [
+            17.22413,
+            78.19939
+          ],
+          [
+            17.21214,
+            78.12985
+          ]
+        ]
+      }
+    ],
+    "unpinned": [
+      {
+        "n": "Villa projects near Kandawada & Chevella",
+        "sub": "Villas and villa plots around the area, 16 projects",
+        "k": "culture",
+        "bmin": 15,
+        "points": [
+          "CHEVELLA / KANDAWADA",
+          "Organo Kandawada (Organo Eco Habitats): farm-villa community, RERA P02400005476, possession Dec 2026; listings quote 51 to 125 villas and Rs 6.25 - 10.5 Cr, confirm on RERA",
+          "Organo Damaragidda: RERA-registered villa community, about 70% green area",
+          "Lansum Evana: RERA-registered villas of ~3,515 to 5,525 sq ft, about Rs 3 - 3.4 Cr",
+          "Cluster Woods Kandawada HMDA Villas (N Square Projects): 2 and 3 BHK villas, about Rs 1.0 - 1.6 Cr",
+          "Suvarna Garden City: villas and plots",
+          "West Woods (Kshethra Group): farm plots from 605 sq yd with a 1BHK farm house, ~Rs 7,899 per sq yd (Phase 3)",
+          "SHABAD / KOTHUR / SHADNAGAR",
+          "HMDA villa plots at Kothur beside the industrial park: ~Rs 10,500 - 11,500 per sq yd (listings)",
+          "Shadnagar villa plots near NH-44 and the RRR: ~Rs 6,000 - 11,000 per sq yd depending on approval (listings)",
+          "Eco Retreat Heights (Shadnagar): farm and villa plots, rates quoted Rs 4,000 - 8,000 per sq yd",
+          "SHANKARPALLY / MOKILA",
+          "Konak (Shankarpally): villa community on 900 sq yd plots",
+          "Praneeth Pranav Venetia (Shankarpally): RERA-registered, under construction",
+          "Sunny 32 Springs (Shankarpally): possession Dec 2027",
+          "Urban Trilla farm villas and IQON West (Mokila)",
+          "All details are from listing portals and developer pages; confirm RERA number, HMDA approval and price with the developer. No positions verified, so none are pinned"
+        ]
+      },
+      {
+        "n": "Road widths (layout plan)",
+        "sub": "As printed on the approved layout",
+        "k": "transport",
+        "bmin": 0,
+        "points": [
+          "Main spine road through the venture: proposed 100 ft wide (existing 30 ft road, widened to 100 ft)",
+          "All internal roads: proposed 30 ft wide",
+          "CC roads with kerb stones, underground drainage and electricity, street lights and avenue plantation",
+          "HMDA approved (000206/LO/PLG/HMDA/2022), TS RERA P02400006918, R1 zone"
+        ]
+      }
+    ]
+  },
+  "roadsExact": true,
+  "contextRoadWidthM": 7,
+  "contextRoadWidthsM": {
+    "primary": 30,
+    "secondary": 30,
+    "trunk": 30,
+    "tertiary": 12,
+    "unclassified": 11
+  },
+  "greenMinWidthM": 4,
+  "roadGapFillM": 4.0,
+  "blockAdjustments": [
+    {
+      "name": "West parcel (plots 1-41)",
+      "plotRange": [
+        1,
+        41
+      ],
+      "anchorPlot": "1",
+      "rotateDeg": 4.5,
+      "shiftM": [
+        -8.0,
+        -72.0
+      ],
+      "clipRoadsToBlock": true,
+      "roadClipRadiusM": 14.0
+    },
+    {
+      "name": "East parcel (plots 42-154)",
+      "plotRange": [
+        42,
+        154
+      ],
+      "anchorPlot": "96",
+      "rotateDeg": -1.0,
+      "shiftM": [
+        34.0,
+        -16.0
+      ],
+      "clipRoadsToBlock": true,
+      "roadClipRadiusM": 14.0
+    }
+  ]
+}

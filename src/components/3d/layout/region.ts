@@ -2,15 +2,22 @@ import * as THREE from 'three'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import type { RegionDataset, RegionPoint } from '@/lib/layout3d/types'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
+import type { RegionBase, RegionDataset, RegionPoint } from '@/lib/layout3d/types'
 
 /**
- * Regional layers for the "Nearby locations" and "ORR & RRR" views: ring roads
- * and connection arcs drawn with screen-space (pixel-width) lines so they stay
- * crisp whether the camera is 5 km or 100 km away.
+ * Regional layers for the "Nearby locations" and "ORR & RRR" views: a light map backdrop (highways,
+ * lakes), the ring roads, and the driving route to each landmark. Lines are screen-space (pixel
+ * width) so they stay crisp whether the camera is 5 km or 100 km away.
+ *
+ * Every line is opaque and drawn in a fixed order without depth testing: wide semi-transparent
+ * lines darken where their segments overlap, which shows up as beads along the road.
  */
 
 type ToScene = (lat: number, lon: number) => { X: number; Z: number }
+type P2 = { X: number; Z: number }
+export type RegionMode = 'site' | 'nearby' | 'rings'
 
 export const LANDMARK_COLORS: Record<string, string> = {
   airport: '#38bdf8',
@@ -19,94 +26,218 @@ export const LANDMARK_COLORS: Record<string, string> = {
   culture: '#f472b6',
   transport: '#34d399',
   town: '#fbbf24',
+  health: '#f43f5e',
+  education: '#6366f1',
+}
+
+/** An emoji-style icon for a location, from its name first and its kind second */
+export function landmarkIcon(name: string, kind: string): string {
+  const n = name.toLowerCase()
+  if (/\borr\b.*exit|exit \d/.test(n)) return '🛣️'
+  if (/airport/.test(n)) return '✈️'
+  if (/railway|station/.test(n)) return '🚆'
+  if (/school|college|university|institute|tiss/.test(n)) return '🎓'
+  if (/hospital|jims|eye centre|health/.test(n)) return '🏥'
+  if (/sez|industrial|industry|pharma|natco|factory|p&g/.test(n)) return '🏭'
+  if (/data cent/.test(n)) return '🏢'
+  if (/statue/.test(n)) return '🗿'
+  if (/kanha|shanti|santhi|esha|isha|foundation/.test(n)) return '🧘'
+  if (/villa/.test(n)) return '🏡'
+  if (/chevella|town|mandal/.test(n)) return '🏘️'
+  return ({ airport: '✈️', it: '💻', industry: '🏭', culture: '🛕', transport: '🛣️', town: '🏘️', health: '🏥', education: '🎓' } as Record<string, string>)[kind] ?? '📍'
+}
+
+/** Locations drawn as bold badges on the Nearby map: schools, SEZs and ORR exits */
+export function landmarkHighlight(name: string, kind: string): { cls: string; sub: string; tag: string } | null {
+  const n = name.toLowerCase()
+  if (/orr exit/.test(n)) return { cls: 'bg-cyan-600 text-white ring-2 ring-white hover:bg-cyan-500', sub: 'text-cyan-100', tag: 'ORR EXIT · ' }
+  if (/\bsez\b/.test(n)) return { cls: 'bg-amber-500 text-slate-900 ring-2 ring-white hover:bg-amber-400', sub: 'text-amber-950', tag: 'SEZ · ' }
+  if (kind === 'education') return { cls: 'bg-indigo-600 text-white ring-2 ring-white hover:bg-indigo-500', sub: 'text-indigo-100', tag: 'SCHOOL · ' }
+  return null
+}
+
+const GROUND = new THREE.Color('#e8e4d6')
+const ROUTE = '#7c3aed'
+const ROUTE_FLOW = '#ede9fe'
+/** later = drawn on top */
+const ORDER = { water: 1, baseCase: 2, baseFill: 3, halo: 4, casing: 5, core: 6, routeCase: 7, routeCore: 8, routeFlow: 9, beacon: 10 }
+
+/** An opaque colour that looks like `hex` laid over the ground at `alpha` (a glow without overlap beads). */
+function overGround(hex: string, alpha: number) {
+  return GROUND.clone().lerp(new THREE.Color(hex), alpha)
 }
 
 export class RegionLayers {
+  /** ORR & RRR view */
   readonly rings = new THREE.Group()
+  /** Nearby view: routes / arcs to the landmarks */
   readonly nearby = new THREE.Group()
+  /** Shared by both regional views: ground, lakes, highways */
   readonly base = new THREE.Group()
+  /** Minor roads of the backdrop: too dense for the far-out ORR & RRR view */
+  private readonly baseMinor = new THREE.Group()
+  /** Ring roads, also shown faintly in the Nearby view for orientation */
+  private readonly ringRoads = new THREE.Group()
   private materials: LineMaterial[] = []
   private flowing: LineMaterial[] = []
+  private hasBase = false
 
-  constructor(region: RegionDataset, private toScene: ToScene, y: number) {
+  constructor(region: RegionDataset, private toScene: ToScene, private y: number) {
     this.rings.name = 'region-rings'
     this.nearby.name = 'region-nearby'
     this.base.name = 'region-base'
     this.rings.visible = this.nearby.visible = this.base.visible = false
+    this.base.add(this.baseMinor, this.ringRoads)
 
     // Large plain ground so the camera never sees the edge at regional scale
-    const g = new THREE.PlaneGeometry(400000, 400000)
+    const g = new THREE.PlaneGeometry(2400000, 2400000)
     g.rotateX(-Math.PI / 2)
-    const ground = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#e4e0cc', fog: false }))
+    const ground = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: GROUND, fog: false }))
     ground.position.y = -0.6
     this.base.add(ground)
 
     const proj = toScene(region.project.lat, region.project.lon)
+    const pts = (line: [number, number][]) => line.map(([la, lo]) => toScene(la, lo))
 
-    // ORR – glowing cyan ring
-    for (const line of region.orr.lines) {
-      this.addLine(this.rings, line, '#22d3ee', 9, 0.25, y + 2)
-      this.addLine(this.rings, line, '#0e7490', 3.2, 1, y + 3)
+    // ORR – cyan
+    for (const line of region.orr.lines) this.road(this.ringRoads, pts(line), '#22d3ee', '#0e7490')
+    // RRR – orange, only where its alignment is mapped
+    const rrr = region.rrr.lines ?? (region.rrr.north ?? []).map((l) => ({ status: 'proposed' as const, l }))
+    for (const { l } of rrr) this.road(this.ringRoads, pts(l), '#fb923c', '#c2410c')
+    // older files: the southern arc is not final and is drawn dashed as indicative
+    if (region.rrr.southIndicative?.length) {
+      const south = this.smooth(pts(region.rrr.southIndicative), 14)
+      this.line(this.rings, south, '#ea580c', 3, ORDER.core, { dashed: true, dash: 1400, gap: 900 })
     }
-    // RRR – orange: mapped northern alignment solid, southern arc dashed (indicative)
-    for (const line of region.rrr.north) {
-      this.addLine(this.rings, line, '#fb923c', 9, 0.25, y + 2)
-      this.addLine(this.rings, line, '#ea580c', 3.2, 1, y + 3)
-    }
-    const south = this.smooth(region.rrr.southIndicative.map(([la, lo]) => toScene(la, lo)), 14)
-    this.addPoints(this.rings, south, '#ea580c', 3, 0.95, y + 3, { dashed: true, dash: 1400, gap: 900 })
 
-    // Connection arcs from the project to every landmark (animated flow)
-    for (const lm of region.landmarks) this.addArc(proj, lm)
+    // Nearby: the driving route to each landmark (older files: an arc through the air)
+    for (const lm of region.landmarks) {
+      if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
+      else this.addArc(proj, lm)
+      const at = toScene(lm.lat, lm.lon)
+      this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k) ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k) ? 2400 : 1300] })
+    }
+    for (const lk of region.links ?? []) this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
     // A short beacon over the project, visible from every regional view
-    this.addPoints(this.nearby, [proj, proj], '#facc15', 5, 1, 0, { heights: [0, 2600] })
-    this.addPoints(this.rings, [proj, proj], '#facc15', 5, 1, 0, { heights: [0, 6000] })
+    this.line(this.nearby, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 2600] })
+    this.line(this.rings, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 6000] })
   }
 
-  private smooth(pts: Array<{ X: number; Z: number }>, steps: number) {
+  /** Highways and lakes behind the regional views (loaded after the region file). */
+  addBase(base: RegionBase) {
+    if (this.hasBase) return
+    this.hasBase = true
+    const flat = (a: number[]) => {
+      const out: P2[] = []
+      for (let i = 0; i + 1 < a.length; i += 2) out.push(this.toScene(a[i], a[i + 1]))
+      return out
+    }
+    for (const ring of base.water) {
+      const p = flat(ring)
+      if (p.length < 3) continue
+      const shape = new THREE.Shape(p.map((q) => new THREE.Vector2(q.X, -q.Z)))
+      const geo = new THREE.ShapeGeometry(shape)
+      geo.rotateX(-Math.PI / 2)
+      const mat = new THREE.MeshBasicMaterial({ color: '#a9cfe6', fog: false, depthTest: false, depthWrite: false })
+      const mesh = new THREE.Mesh(geo, mat)
+      mesh.position.y = this.y
+      mesh.renderOrder = ORDER.water
+      mesh.frustumCulled = false
+      this.base.add(mesh)
+    }
+    const classes: Array<[keyof RegionBase['roads'], THREE.Group, string, number, string, number]> = [
+      ['primary', this.baseMinor, '#d6cdb6', 3, '#fbfaf6', 1.5],
+      ['trunk', this.base, '#c7b994', 4.4, '#ffffff', 2.4],
+      ['motorway', this.base, '#c2b089', 5, '#fff8e6', 2.8],
+    ]
+    for (const [key, group, caseColor, caseW, fillColor, fillW] of classes) {
+      const seg: number[] = []
+      for (const line of base.roads[key] ?? []) {
+        const p = flat(line)
+        for (let i = 0; i + 1 < p.length; i++) seg.push(p[i].X, this.y, p[i].Z, p[i + 1].X, this.y, p[i + 1].Z)
+      }
+      if (!seg.length) continue
+      this.segments(group, seg, caseColor, caseW, ORDER.baseCase)
+      this.segments(group, seg, fillColor, fillW, ORDER.baseFill)
+    }
+  }
+
+  /** Show the layers of one view. */
+  setMode(mode: RegionMode) {
+    const regional = mode !== 'site'
+    this.base.visible = regional
+    this.rings.visible = mode === 'rings'
+    this.nearby.visible = mode === 'nearby'
+    this.baseMinor.visible = mode === 'nearby'
+  }
+
+  private road(group: THREE.Group, pts: P2[], core: string, casing: string) {
+    this.line(group, pts, overGround(core, 0.32), 12, ORDER.halo)
+    this.line(group, pts, casing, 6, ORDER.casing)
+    this.line(group, pts, core, 3.4, ORDER.core)
+  }
+
+  private addRoute(pts: P2[]) {
+    this.line(this.nearby, pts, '#ffffff', 7, ORDER.routeCase)
+    this.line(this.nearby, pts, ROUTE, 3.6, ORDER.routeCore)
+    // routes share their first kilometres, and their dashes line up there because every route
+    // starts at the project
+    this.flowing.push(this.line(this.nearby, pts, ROUTE_FLOW, 1.6, ORDER.routeFlow, { dashed: true, dash: 350, gap: 650 }))
+  }
+
+  private smooth(pts: P2[], steps: number) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.X, 0, p.Z)), false, 'centripetal')
     return curve.getPoints(pts.length * steps).map((v) => ({ X: v.x, Z: v.z }))
   }
 
-  private addLine(group: THREE.Group, line: [number, number][], color: string, width: number, opacity: number, y: number) {
-    this.addPoints(group, line.map(([la, lo]) => this.toScene(la, lo)), color, width, opacity, y)
-  }
-
-  private addPoints(
-    group: THREE.Group,
-    pts: Array<{ X: number; Z: number }>,
-    color: string,
-    width: number,
-    opacity: number,
-    y: number,
-    o: { dashed?: boolean; dash?: number; gap?: number; heights?: number[] } = {}
-  ) {
-    const pos: number[] = []
-    pts.forEach((p, i) => pos.push(p.X, o.heights ? o.heights[i] : y, p.Z))
-    const geo = new LineGeometry()
-    geo.setPositions(pos)
+  private material(color: string | THREE.Color, width: number, o: { dashed?: boolean; dash?: number; gap?: number } = {}) {
     const mat = new LineMaterial({
       color,
       linewidth: width,
-      transparent: opacity < 1,
-      opacity,
       dashed: !!o.dashed,
       dashSize: o.dash ?? 1,
       gapSize: o.gap ?? 1,
       worldUnits: false,
       fog: false,
     })
-    mat.depthWrite = opacity >= 1
-    const line = new Line2(geo, mat)
-    if (o.dashed) line.computeLineDistances()
-    line.frustumCulled = false
-    line.renderOrder = 5
-    group.add(line)
+    mat.depthTest = false
+    mat.depthWrite = false
     this.materials.push(mat)
     return mat
   }
 
-  private addArc(from: { X: number; Z: number }, lm: RegionPoint) {
+  private line(
+    group: THREE.Group,
+    pts: P2[],
+    color: string | THREE.Color,
+    width: number,
+    order: number,
+    o: { dashed?: boolean; dash?: number; gap?: number; heights?: number[] } = {}
+  ) {
+    const pos: number[] = []
+    pts.forEach((p, i) => pos.push(p.X, o.heights ? o.heights[i] : this.y, p.Z))
+    const geo = new LineGeometry()
+    geo.setPositions(pos)
+    const mat = this.material(color, width, o)
+    const line = new Line2(geo, mat)
+    if (o.dashed) line.computeLineDistances()
+    line.frustumCulled = false
+    line.renderOrder = order
+    group.add(line)
+    return mat
+  }
+
+  /** Many separate polylines in one draw call (the map backdrop). */
+  private segments(group: THREE.Group, positions: number[], color: string, width: number, order: number) {
+    const geo = new LineSegmentsGeometry()
+    geo.setPositions(positions)
+    const line = new LineSegments2(geo, this.material(color, width))
+    line.frustumCulled = false
+    line.renderOrder = order
+    group.add(line)
+  }
+
+  private addArc(from: P2, lm: RegionPoint) {
     const to = this.toScene(lm.lat, lm.lon)
     const a = new THREE.Vector3(from.X, 0, from.Z)
     const b = new THREE.Vector3(to.X, 0, to.Z)
@@ -115,34 +246,10 @@ export class RegionLayers {
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b)
     const pts = curve.getPoints(64)
     const color = LANDMARK_COLORS[lm.k] ?? '#fbbf24'
-    const pos = pts.flatMap((p) => [p.x, p.y + 4, p.z])
-    const mk = (width: number, opacity: number, dashed: boolean) => {
-      const geo = new LineGeometry()
-      geo.setPositions(pos)
-      const mat = new LineMaterial({
-        color,
-        linewidth: width,
-        transparent: true,
-        opacity,
-        dashed,
-        dashSize: 700,
-        gapSize: 500,
-        worldUnits: false,
-        fog: false,
-      })
-      mat.depthWrite = false
-      const line = new Line2(geo, mat)
-      if (dashed) line.computeLineDistances()
-      line.frustumCulled = false
-      line.renderOrder = 6
-      this.nearby.add(line)
-      this.materials.push(mat)
-      return mat
-    }
-    mk(7, 0.22, false)
-    this.flowing.push(mk(2.6, 1, true))
-    // ground beacon at the landmark
-    this.addPoints(this.nearby, [to, to], color, 4, 1, 0, { heights: [0, 1300] })
+    const flat = pts.map((p) => ({ X: p.x, Z: p.z }))
+    const heights = pts.map((p) => p.y + 4)
+    this.line(this.nearby, flat, overGround(color, 0.35), 7, ORDER.routeCase, { heights })
+    this.flowing.push(this.line(this.nearby, flat, color, 2.6, ORDER.routeCore, { heights, dashed: true, dash: 700, gap: 500 }))
   }
 
   setResolution(w: number, h: number) {
@@ -157,7 +264,7 @@ export class RegionLayers {
   dispose() {
     for (const g of [this.rings, this.nearby, this.base]) {
       g.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof Line2) {
+        if (o instanceof THREE.Mesh || o instanceof Line2 || o instanceof LineSegments2) {
           o.geometry.dispose()
           ;(o.material as THREE.Material).dispose()
         }

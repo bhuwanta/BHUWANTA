@@ -1,0 +1,27 @@
+{
+  "slug": "s-v-kanaka-maple-homes",
+  "key": "MH",
+  "name": "S.V. Kanaka Maple Homes",
+  "raw": "s-v-kanaka-maple-homes/layout_raw.json",
+  "osm": "s-v-kanaka-maple-homes/osm.json",
+  "source": "MAPLE HOMES LAYOUT.pdf (Sanity layout PDF, raster)",
+  "extract": "extract_raster.py --label oval --free-min 200 --oval-area 800,12000 --max-plot 400 --fixes s-v-kanaka-maple-homes/fixes.json",
+  "georef": {
+    "note": "register_site.py vs zoom-18 satellite imagery (dark roads, road grid from plot gaps), Nov 2026",
+    "zoom": 17,
+    "score": 0.138,
+    "rotationDeg": 4.7,
+    "affine": [
+      [
+        0.091935,
+        0.007558,
+        24131261.564312
+      ],
+      [
+        -0.007558,
+        0.091935,
+        15107504.160044
+      ]
+    ]
+  }
+}

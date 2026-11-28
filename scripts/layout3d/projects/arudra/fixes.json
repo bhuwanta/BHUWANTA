@@ -1,0 +1,20 @@
+{
+  "_comment": "Plot 4 sits in a tree's shadow, which broke the automatic outline (it swallowed the green strips either side, 1.5x its printed size). Corners measured by eye on the 3308x2339 layout image, grown 4 px to match the other plots' outlines (area within 4% of the printed 150 sq.yd). 'override' replaces the traced outline.",
+  "plots": [
+    {
+      "n": "4",
+      "size": 150,
+      "override": true,
+      "p": [
+        1000.1,
+        1856.5,
+        1036.0,
+        1903.7,
+        1093.8,
+        1858.0,
+        1059.1,
+        1811.7
+      ]
+    }
+  ]
+}

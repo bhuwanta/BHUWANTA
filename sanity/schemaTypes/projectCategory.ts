@@ -32,6 +32,10 @@ export const projectCategorySchema = defineType({
       description: 'Image shown on the homepage for this category.'
     })
   ],
+  orderings: [
+    { title: 'Display order', name: 'orderAsc', by: [{ field: 'order', direction: 'asc' }] },
+    { title: 'Title A–Z', name: 'titleAsc', by: [{ field: 'title', direction: 'asc' }] },
+  ],
   preview: {
     select: {
       title: 'title',

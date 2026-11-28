@@ -8,6 +8,7 @@ import { MapPin, Crown, Check, Download, Play, Box } from 'lucide-react'
 import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import dynamic from 'next/dynamic'
 import { canonicalProjectSlug } from '@/lib/project-links'
+import { layout3dHref } from '@/data/projects3d/registry'
 import { OverviewDownloadButton } from '@/components/ui/OverviewDownloadButton'
 
 // Opens only after a click, so its code (and framer-motion) loads then.
@@ -151,7 +152,14 @@ export function ProjectsDirectory({
     })
   }
 
-  const sortedCategories = resolvedCategories.sort((a, b) => {
+  // A category with no (visible) projects gets no filter tab: Shankarpally Highway and Apartments
+  // stay hidden until a project is assigned to them, and a tab disappears when every project in it is
+  // switched off in Sanity. (If the project list failed to load, keep every tab.)
+  const visibleCategories = projects.length > 0
+    ? resolvedCategories.filter((c) => projects.some((p) => (p.category || 'other-projects') === c.id))
+    : resolvedCategories
+
+  const sortedCategories = visibleCategories.sort((a, b) => {
     const aOrder = orderMap.has(a.id) ? orderMap.get(a.id)! : 1000 + (a.order || 99)
     const bOrder = orderMap.has(b.id) ? orderMap.get(b.id)! : 1000 + (b.order || 99)
     if (aOrder !== bOrder) return aOrder - bOrder
@@ -272,9 +280,9 @@ export function ProjectsDirectory({
                               <button type="button" disabled={!project.googleMapsUrl} onClick={() => project.googleMapsUrl && window.open(project.googleMapsUrl, '_blank')} className="w-full col-span-1 px-2 py-2 min-h-11 md:px-5 md:w-auto bg-white border border-brand-border text-brand-primary font-semibold rounded-lg hover:border-brand-gold hover:shadow-md transition-all text-xs sm:text-sm text-center flex items-center justify-center md:justify-start gap-1 md:gap-2 cursor-pointer">
                                 <MapPin className="w-3 h-3 sm:w-4 sm:h-4 text-brand-accent flex-shrink-0" /> <span className="truncate">View Location</span>
                               </button>
-                              {projectSlug && canonicalProjectSlug(projectSlug) === 'vian-vally' && (
+                              {layout3dHref(projectSlug ? canonicalProjectSlug(projectSlug) : null) && (
                                 <Link
-                                  href="/projects/vian-vally/3d"
+                                  href={layout3dHref(canonicalProjectSlug(projectSlug!))!}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="w-full col-span-1 px-2 py-2 min-h-11 md:px-5 md:w-auto bg-brand-primary text-white font-semibold rounded-lg hover:border-brand-gold hover:shadow-md transition-all text-xs sm:text-sm text-center flex items-center justify-center md:justify-start gap-1 md:gap-2 cursor-pointer border border-brand-gold/60 shadow-sm"
