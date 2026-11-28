@@ -34,6 +34,7 @@ export const LANDMARK_COLORS: Record<string, string> = {
 export function landmarkIcon(name: string, kind: string): string {
   const n = name.toLowerCase()
   if (/\borr\b.*exit|exit \d/.test(n)) return '🛣️'
+  if (/330 ft road/.test(n)) return '🛣️'
   if (/airport/.test(n)) return '✈️'
   if (/railway|station/.test(n)) return '🚆'
   if (/school|college|university|institute|tiss/.test(n)) return '🎓'
@@ -56,6 +57,7 @@ export function landmarkHighlight(name: string, kind: string): { cls: string; su
     tag,
     strong,
   })
+  if (/330 ft road/.test(n)) return B('bg-red-600 hover:bg-red-500', 'text-red-100', '', true)
   if (/orr exit|nh-44 & orr/.test(n)) return B('bg-cyan-600 hover:bg-cyan-500', 'text-cyan-100', 'ORR EXIT · ', true)
   if (/\bsez\b/.test(n)) return B('bg-amber-500 hover:bg-amber-400', 'text-amber-950', 'SEZ · ', true, true)
   if (kind === 'education') return B('bg-indigo-600 hover:bg-indigo-500', 'text-indigo-100', 'SCHOOL · ', true)
@@ -132,7 +134,7 @@ export class RegionLayers {
       this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k)?.strong ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k)?.strong ? 2400 : 1300] })
     }
     for (const lk of region.links ?? []) {
-      if (lk.road) this.road(this.nearby, pts(lk.l), '#f97316', '#9a3412')
+      if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
       else this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
     }
     // A short beacon over the project, visible from every regional view
