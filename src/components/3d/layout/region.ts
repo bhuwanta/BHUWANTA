@@ -290,9 +290,9 @@ export class RegionLayers {
     for (const m of this.materials) m.resolution.set(w, h)
   }
 
-  update(dt: number) {
-    if (!this.nearby.visible) return
-    for (const m of this.flowing) m.dashOffset -= dt * 1500
+  /** Routes used to animate a moving dash ("signal"); they are now static */
+  update(_dt: number) {
+    void this.flowing
   }
 
   dispose() {
