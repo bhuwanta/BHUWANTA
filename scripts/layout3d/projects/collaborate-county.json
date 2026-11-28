@@ -75,16 +75,27 @@
       },
       {
         "n": "Hayathabad SEZ",
-        "sub": "Adjoins Chandanvelly park, linked to it by the planned 4-lane road",
+        "sub": "Park spans Hayathabad village; 10 companies listed, with acres, amount and jobs",
         "k": "industry",
         "lat": 17.22413,
         "lon": 78.19939,
         "src": "OSM place=village Hayatabad",
         "bmin": 5,
         "points": [
-          "Part of the same TSIIC Shabad-mandal industrial belt; the Chandanvelly park (10 companies on that card) reaches into Hayathabad village",
-          "No separate, verified company list for Hayathabad is published, so none is shown",
-          "Planned 4-lane link to Chandanvelly and double-line access toward the Shamshabad ORR"
+          "The Chandanvelly industrial park (~1,570 acres) spans Chandanvelly, Hayathabad (Hythabad) and Manchanpally villages; its tenants are listed as the companies of the Hayathabad area. Which village each plot sits in is not published",
+          "1. Amazon / AWS (data centre): ~34 acres built at Chandanvelly, Rs 5,821 Cr; state allotted 300 acres in total (98 at Chandanvelly, 202 in Future City)",
+          "2. Microsoft (data centre): ~52 acres; investment not officially published",
+          "3. CtrlS (data centre): 40 acres, Rs 650 Cr",
+          "4. Nxtra by Airtel (data centre): ~40.7 acres",
+          "5. Adani (Chandenvalle Infra Park, data centre): 38.36 acres, Rs 6,330 Cr (report)",
+          "6. Welspun Flooring: ~200 acres (reported), Rs 1,114 Cr, ~1,600 employed; 12,000 jobs announced for the wider plan",
+          "7. Daifuku Intralogistics: ~33 acres; with Nicomac, Rs 575 Cr and 1,600 direct jobs committed",
+          "8. Nicomac Taikisha: ~10 acres; counted in the Rs 575 Cr / 1,600 jobs above",
+          "9. Katerra (construction tech): listed among the park's nearby occupants; acres, amount and jobs not published",
+          "10. Ester Filmtech: Rs 1,350 Cr polyester-film plant; acres and jobs not published",
+          "Also: Kundana Techno Tex (36 acres), Astral Poly Technik (Rs 153 Cr), Ashirvad Pipes, Kitex Garments",
+          "Planned 4-lane link to Chandanvelly and double-line access toward the Shamshabad ORR",
+          "Figures are from press reports and listing pages, not TSIIC allotment orders"
         ]
       },
       {
