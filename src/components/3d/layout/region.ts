@@ -145,7 +145,8 @@ export class RegionLayers {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
       else if (!/orr exit|nh-44 & orr|330 ft road|^parigi$/i.test(lm.n)) this.addArc(proj, lm) // no air arc from the project to ORR exits and the 330 ft road
       const at = toScene(lm.lat, lm.lon)
-      this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k)?.strong ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k)?.strong ? 2400 : 1300] })
+      // one thin red pin per place (the colour of each kind lives on its label)
+      this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
     }
     for (const lk of region.links ?? []) {
       if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
