@@ -20,7 +20,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { LayoutScene, type OverlayItem, type PlotVisual, type Quality, type SceneMode } from './LayoutScene'
-import { LANDMARK_COLORS, landmarkIcon, landmarkHighlight } from './region'
+import { LANDMARK_COLORS, landmarkIcon, landmarkHue } from './region'
 import { SATELLITE_CREDIT } from './satellite'
 import {
   CATEGORY_COLORS,
@@ -613,16 +613,37 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             </div>
             {region.landmarks.map((l, i) => (
               <div key={l.n} ref={setRef(`r:lm:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-                <button
-                  type="button"
-                  onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
-                  className={`pointer-events-auto flex min-h-[40px] cursor-pointer touch-manipulation flex-col justify-center whitespace-nowrap rounded-xl px-3 py-1 text-left shadow-lg transition hover:shadow-xl ${landmarkHighlight(l.n, l.k)?.cls ?? 'bg-white/95 text-slate-900 hover:bg-white'}`}
-                  style={{ borderLeft: `4px solid ${LANDMARK_COLORS[l.k] ?? '#fbbf24'}` }}
-                  aria-label={`${l.n}: show details`}
-                >
-                  <div className="text-[11px] font-extrabold"><span className="mr-1 text-[14px] leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>{l.n}</div>
-                  {l.km != null && <div className={`text-[10px] font-semibold ${landmarkHighlight(l.n, l.k)?.sub ?? 'text-slate-500'}`}>{landmarkHighlight(l.n, l.k)?.tag ?? ''}~{l.bmin ?? l.min} min</div>}
-                </button>
+                {(() => {
+                  const hue = landmarkHue(l.n, l.k)
+                  const when = l.km != null ? `${l.bmin ?? l.min} MIN` : null
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
+                      className="pointer-events-auto relative flex min-h-[44px] max-w-[210px] touch-manipulation cursor-pointer items-center gap-2 rounded-[18px] border-2 px-2 py-1.5 text-left transition hover:brightness-105 desk:max-w-[250px] desk:gap-2.5 desk:px-2.5 desk:py-2"
+                      style={{ borderColor: hue, background: `linear-gradient(180deg,#ffffff,${hue}22)`, boxShadow: `0 0 0 2px ${hue}33, 0 0 18px ${hue}77` }}
+                      aria-label={`${l.n}: show details`}
+                    >
+                      <span
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[17px] leading-none shadow-inner desk:h-10 desk:w-10 desk:text-xl"
+                        style={{ background: `linear-gradient(145deg,${hue}55,${hue}bb)` }}
+                        aria-hidden
+                      >
+                        {landmarkIcon(l.n, l.k)}
+                      </span>
+                      <span className="h-8 w-px shrink-0 desk:h-9" style={{ background: `${hue}66` }} />
+                      <span className="min-w-0">
+                        <span className="block whitespace-normal text-[10.5px] font-black uppercase leading-[1.15] tracking-wide text-slate-900 desk:text-[12.5px]">{l.n}</span>
+                        {when && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold text-slate-800 desk:text-[11px]" style={{ background: `${hue}30` }}>
+                            <span aria-hidden>⏱</span> {when}
+                          </span>
+                        )}
+                      </span>
+                      <span className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2" style={{ borderColor: hue, background: '#f6f6f6' }} aria-hidden />
+                    </button>
+                  )
+                })()}
               </div>
             ))}
             {region.cities.map((c, i) => (

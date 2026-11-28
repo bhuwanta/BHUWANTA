@@ -72,6 +72,20 @@ export function landmarkHighlight(name: string, kind: string): { cls: string; su
   return null
 }
 
+/** The base colour of a location's pill: border, glow, pastel fill and icon tile are all derived from it */
+export function landmarkHue(name: string, kind: string): string {
+  const n = name.toLowerCase()
+  if (/330 ft road/.test(n)) return '#ef4444'
+  if (/orr exit|nh-44 & orr/.test(n)) return '#06b6d4'
+  if (/\bsez\b/.test(n)) return '#f59e0b'
+  if (/kanha|shanti|santhi/.test(n)) return '#34d399'
+  if (/villa/.test(n)) return '#14b8a6'
+  return (
+    ({ education: '#84cc16', airport: '#f87171', transport: '#3b82f6', health: '#f43f5e', culture: '#fb923c', industry: '#a78bfa', it: '#6366f1', town: '#eab308' } as Record<string, string>)[kind] ??
+    '#fbbf24'
+  )
+}
+
 const GROUND = new THREE.Color('#e8e4d6')
 const ROUTE = '#7c3aed'
 const ROUTE_FLOW = '#ede9fe'
