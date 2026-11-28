@@ -20,7 +20,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { LayoutScene, type OverlayItem, type PlotVisual, type Quality, type SceneMode } from './LayoutScene'
-import { LANDMARK_COLORS, landmarkIcon, landmarkHighlight } from './region'
+import { LANDMARK_COLORS, landmarkIcon, landmarkHue } from './region'
 import { SATELLITE_CREDIT } from './satellite'
 import {
   CATEGORY_COLORS,
@@ -132,7 +132,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const [colorMode, setColorMode] = useState<ColorMode>('status')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   /** plot-type group filter (Available / Mortgage / Commercial) for projects that define `plotTypes` */
-  const [groupFilter, setGroupFilter] = useState<'all' | 'Available' | 'Mortgage' | 'Commercial'>('all')
+  const [groupFilter, setGroupFilter] = useState<'all' | 'Available' | 'Mortgage' | 'Commercial' | 'Sold'>('all')
   const [venture, setVenture] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -389,6 +389,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true })
       }
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
+      if (sceneMode === 'nearby') region.labels?.forEach((b, i) => pin(`r:lbl:${i}`, b.lat, b.lon, 190, 0))
       if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 1300))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
@@ -506,7 +507,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           group: r.group,
         }))
       : colorMode === 'status'
-      ? activeStatuses.map((k) => ({ key: k, label: STATUS_LABELS[k], color: STATUS_COLORS[k] }))
+      ? activeStatuses.map((k) => ({ key: k, label: `${STATUS_LABELS[k]} (${counts[k]})`, color: STATUS_COLORS[k] }))
       : (Object.keys(CATEGORY_COLORS) as PlotCategory[]).map((k) => ({ key: k, label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k] }))
 
   /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
@@ -551,12 +552,18 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 <div className="h-2 w-2 rounded-full bg-amber-300 ring-4 ring-amber-300/30" />
               </div>
             ) : a.kind === 'road' ? (
-              <div
-                className="pointer-events-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-black desk:px-2.5 desk:py-1 desk:text-[13px] tracking-wide text-white shadow-xl ring-2 ring-white"
-                style={{ background: /^100/.test(a.label) ? '#dc2626' : /^60/.test(a.label) ? '#ea580c' : /^40/.test(a.label) ? '#7c3aed' : /bridge/.test(a.label) ? '#0f766e' : '#2563eb' }}
-              >
-                🛣️ {a.label}
-              </div>
+              /^100/.test(a.label) ? (
+                <div className="pointer-events-none whitespace-nowrap rounded-xl border-[3px] border-slate-900 bg-white px-3 py-1.5 text-[13px] font-black tracking-wide text-slate-900 shadow-2xl desk:text-[16px]">
+                  🛣️ 100 FT ROAD <span className="text-[10px] font-bold text-slate-600 desk:text-[11px]">(existing 66 ft)</span>
+                </div>
+              ) : (
+                <div
+                  className="pointer-events-none whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] font-black desk:px-2.5 desk:py-1 desk:text-[13px] tracking-wide text-white shadow-xl ring-2 ring-white"
+                  style={{ background: /^60/.test(a.label) ? '#ea580c' : /^40/.test(a.label) ? '#7c3aed' : /bridge/.test(a.label) ? '#0f766e' : '#2563eb' }}
+                >
+                  🛣️ {a.label}
+                </div>
+              )
             ) : (
               <div className="flex flex-col items-center">
                 <div
@@ -613,16 +620,45 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             </div>
             {region.landmarks.map((l, i) => (
               <div key={l.n} ref={setRef(`r:lm:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-                <button
-                  type="button"
-                  onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
-                  className={`pointer-events-auto flex min-h-[40px] cursor-pointer touch-manipulation flex-col justify-center whitespace-nowrap rounded-xl px-3 py-1 text-left shadow-lg transition hover:shadow-xl ${landmarkHighlight(l.n, l.k)?.cls ?? 'bg-white/95 text-slate-900 hover:bg-white'}`}
-                  style={{ borderLeft: `4px solid ${LANDMARK_COLORS[l.k] ?? '#fbbf24'}` }}
-                  aria-label={`${l.n}: show details`}
-                >
-                  <div className="text-[11px] font-extrabold"><span className="mr-1 text-[14px] leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>{l.n}</div>
-                  {l.km != null && <div className={`text-[10px] font-semibold ${landmarkHighlight(l.n, l.k)?.sub ?? 'text-slate-500'}`}>{landmarkHighlight(l.n, l.k)?.tag ?? ''}~{l.bmin ?? l.min} min</div>}
-                </button>
+                {(() => {
+                  const hue = landmarkHue(l.n, l.k)
+                  const when = l.km != null ? `${l.bmin ?? l.min} MIN` : null
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
+                      className="pointer-events-auto relative flex min-h-[44px] max-w-[210px] touch-manipulation cursor-pointer items-center gap-2 rounded-[18px] border-2 px-2 py-1.5 text-left transition hover:brightness-105 desk:max-w-[250px] desk:gap-2.5 desk:px-2.5 desk:py-2"
+                      style={{ borderColor: hue, background: `linear-gradient(180deg,#ffffff,${hue}22)`, boxShadow: `0 0 0 3px ${hue}44, 0 0 22px ${hue}aa, 0 0 48px ${hue}66` }}
+                      aria-label={`${l.n}: show details`}
+                    >
+                      <span
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[17px] leading-none shadow-inner desk:h-10 desk:w-10 desk:text-xl"
+                        style={{ background: `linear-gradient(145deg,${hue}55,${hue}bb)` }}
+                        aria-hidden
+                      >
+                        {landmarkIcon(l.n, l.k)}
+                      </span>
+                      <span className="h-8 w-px shrink-0 desk:h-9" style={{ background: `${hue}66` }} />
+                      <span className="min-w-0">
+                        <span className="block whitespace-normal text-[10.5px] font-black uppercase leading-[1.15] tracking-wide text-slate-900 desk:text-[12.5px]">{l.n}</span>
+                        {when && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold text-slate-800 desk:text-[11px]" style={{ background: `${hue}30` }}>
+                            <span aria-hidden>⏱</span> {when}
+                          </span>
+                        )}
+                      </span>
+                      <span className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2" style={{ borderColor: hue, background: '#f6f6f6' }} aria-hidden />
+                    </button>
+                  )
+                })()}
+              </div>
+            ))}
+            {region.labels?.map((b, i) => (
+              <div key={b.text} ref={setRef(`r:lbl:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                <div className="pointer-events-none rounded-2xl border-2 border-amber-300 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl ring-2 ring-amber-300/40">
+                  <div className="whitespace-nowrap text-[13px] font-black tracking-wide text-amber-300 desk:text-base">{b.text}</div>
+                  {b.sub && <div className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-widest text-white/80 desk:text-[10px]">{b.sub}</div>}
+                </div>
               </div>
             ))}
             {region.cities.map((c, i) => (
@@ -752,8 +788,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
           {project.plotTypes && (
             <div data-ui-chrome className={`pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 ${GLASS}`}>
-              {(['Available', 'Mortgage', 'Commercial'] as const).map((g) => {
-                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#a55fc4' }[g]
+              {(['Available', 'Mortgage', 'Commercial', 'Sold'] as const).map((g) => {
+                const color = { Available: '#10b981', Mortgage: '#f2d21b', Commercial: '#a55fc4', Sold: '#ef4444' }[g]
                 const n = project.plotTypes!.filter((t) => t.group === g).reduce((a, t) => a + (typeCounts.get(t.key) ?? 0), 0)
                 return (
                   <button

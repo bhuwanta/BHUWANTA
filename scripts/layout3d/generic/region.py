@@ -187,6 +187,7 @@ region = dict(
     cities=G.get('cities', []),
     landmarks=landmarks,
     links=G.get('links', []),
+    labels=G.get('labels', []),
     **({'unpinned': G['unpinned']} if G.get('unpinned') else {}),
 )
 if G.get('baseUrl'):

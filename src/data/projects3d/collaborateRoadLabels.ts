@@ -132,8 +132,8 @@ export const COLLABORATE_ROAD_LABELS: LayoutAnnotation[] = [
   "id": "road18",
   "label": "100 ft road (existing 66 ft)",
   "kind": "road",
-  "lat": 17.17576,
-  "lon": 78.147388
+  "lat": 17.176836,
+  "lon": 78.147483
  },
  {
   "id": "road19",

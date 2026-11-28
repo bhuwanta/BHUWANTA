@@ -20,20 +20,22 @@ type P2 = { X: number; Z: number }
 export type RegionMode = 'site' | 'nearby' | 'rings'
 
 export const LANDMARK_COLORS: Record<string, string> = {
-  airport: '#38bdf8',
-  it: '#a78bfa',
-  industry: '#f59e0b',
-  culture: '#f472b6',
-  transport: '#34d399',
-  town: '#fbbf24',
-  health: '#f43f5e',
-  education: '#6366f1',
+  airport: '#0ea5e9',
+  it: '#7c3aed',
+  industry: '#ea580c',
+  culture: '#c026d3',
+  transport: '#059669',
+  town: '#facc15',
+  health: '#e11d48',
+  education: '#4f46e5',
 }
 
 /** An emoji-style icon for a location, from its name first and its kind second */
 export function landmarkIcon(name: string, kind: string): string {
   const n = name.toLowerCase()
   if (/\borr\b.*exit|exit \d/.test(n)) return '🛣️'
+  if (/330 ft road/.test(n)) return '🛣️'
+  if (/junction/.test(n)) return '🔀'
   if (/airport/.test(n)) return '✈️'
   if (/railway|station/.test(n)) return '🚆'
   if (/school|college|university|institute|tiss/.test(n)) return '🎓'
@@ -47,18 +49,46 @@ export function landmarkIcon(name: string, kind: string): string {
   return ({ airport: '✈️', it: '💻', industry: '🏭', culture: '🛕', transport: '🛣️', town: '🏘️', health: '🏥', education: '🎓' } as Record<string, string>)[kind] ?? '📍'
 }
 
-/** Locations drawn as bold badges on the Nearby map: schools, SEZs and ORR exits */
-export function landmarkHighlight(name: string, kind: string): { cls: string; sub: string; tag: string } | null {
+/** Badge colours: every kind of location has its own colour; schools, SEZs and ORR exits also get a taller beacon */
+export function landmarkHighlight(name: string, kind: string): { cls: string; sub: string; tag: string; strong: boolean } | null {
   const n = name.toLowerCase()
-  if (/orr exit/.test(n)) return { cls: 'bg-cyan-600 text-white ring-2 ring-white hover:bg-cyan-500', sub: 'text-cyan-100', tag: 'ORR EXIT · ' }
-  if (/\bsez\b/.test(n)) return { cls: 'bg-amber-500 text-slate-900 ring-2 ring-white hover:bg-amber-400', sub: 'text-amber-950', tag: 'SEZ · ' }
-  if (kind === 'education') return { cls: 'bg-indigo-600 text-white ring-2 ring-white hover:bg-indigo-500', sub: 'text-indigo-100', tag: 'SCHOOL · ' }
+  const B = (bg: string, sub: string, tag: string, strong = false, dark = false) => ({
+    cls: `${bg} ${dark ? 'text-slate-900' : 'text-white'} ring-2 ring-white`,
+    sub,
+    tag,
+    strong,
+  })
+  if (/330 ft road/.test(n)) return B('bg-red-600 hover:bg-red-500', 'text-red-100', '', true)
+  if (/orr exit|nh-44 & orr/.test(n)) return B('bg-cyan-600 hover:bg-cyan-500', 'text-cyan-100', 'ORR EXIT · ', true)
+  if (/\bsez\b/.test(n)) return B('bg-amber-500 hover:bg-amber-400', 'text-amber-950', 'SEZ · ', true, true)
+  if (kind === 'education') return B('bg-indigo-600 hover:bg-indigo-500', 'text-indigo-100', 'SCHOOL · ', true)
+  if (/villa/.test(n)) return B('bg-teal-600 hover:bg-teal-500', 'text-teal-100', '')
+  if (kind === 'airport') return B('bg-sky-500 hover:bg-sky-400', 'text-sky-100', '')
+  if (kind === 'transport') return B('bg-emerald-600 hover:bg-emerald-500', 'text-emerald-100', '')
+  if (kind === 'health') return B('bg-rose-600 hover:bg-rose-500', 'text-rose-100', '')
+  if (kind === 'culture') return B('bg-fuchsia-600 hover:bg-fuchsia-500', 'text-fuchsia-100', '')
+  if (kind === 'industry') return B('bg-orange-600 hover:bg-orange-500', 'text-orange-100', '')
+  if (kind === 'it') return B('bg-violet-600 hover:bg-violet-500', 'text-violet-100', '')
+  if (kind === 'town') return B('bg-yellow-400 hover:bg-yellow-300', 'text-yellow-900', '', false, true)
   return null
 }
 
+/** The base colour of a location's pill: border, glow, pastel fill and icon tile are all derived from it */
+export function landmarkHue(name: string, kind: string): string {
+  const n = name.toLowerCase()
+  if (/330 ft road/.test(n)) return '#ef4444'
+  if (/orr exit|nh-44 & orr/.test(n)) return '#06b6d4'
+  if (/\bsez\b/.test(n)) return '#f59e0b'
+  if (/kanha|shanti|santhi/.test(n)) return '#34d399'
+  if (/villa/.test(n)) return '#14b8a6'
+  return (
+    ({ education: '#84cc16', airport: '#f87171', transport: '#3b82f6', health: '#f43f5e', culture: '#fb923c', industry: '#a78bfa', it: '#6366f1', town: '#eab308' } as Record<string, string>)[kind] ??
+    '#fbbf24'
+  )
+}
+
 const GROUND = new THREE.Color('#e8e4d6')
-const ROUTE = '#7c3aed'
-const ROUTE_FLOW = '#ede9fe'
+const ROUTE = '#dc2626'
 /** later = drawn on top */
 const ORDER = { water: 1, baseCase: 2, baseFill: 3, halo: 4, casing: 5, core: 6, routeCase: 7, routeCore: 8, routeFlow: 9, beacon: 10 }
 
@@ -113,11 +143,19 @@ export class RegionLayers {
     // Nearby: the driving route to each landmark (older files: an arc through the air)
     for (const lm of region.landmarks) {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
-      else this.addArc(proj, lm)
+      else if (!/orr exit|nh-44 & orr|330 ft road|^parigi$/i.test(lm.n)) this.addArc(proj, lm) // no air arc from the project to ORR exits and the 330 ft road
       const at = toScene(lm.lat, lm.lon)
-      this.line(this.nearby, [at, at], LANDMARK_COLORS[lm.k] ?? '#fbbf24', landmarkHighlight(lm.n, lm.k) ? 7 : 4, ORDER.beacon, { heights: [0, landmarkHighlight(lm.n, lm.k) ? 2400 : 1300] })
+      // one thin red pin per place (the colour of each kind lives on its label)
+      this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
+      this.addGlow(at, landmarkHue(lm.n, lm.k))
     }
-    for (const lk of region.links ?? []) this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
+    for (const lk of region.links ?? []) {
+      if (lk.gold) {
+        this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
+        this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)
+      } else if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
+      else this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
+    }
     // A short beacon over the project, visible from every regional view
     this.line(this.nearby, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 2600] })
     this.line(this.rings, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 6000] })
@@ -177,12 +215,36 @@ export class RegionLayers {
     this.line(group, pts, core, 3.4, ORDER.core)
   }
 
+  private glowTex?: THREE.CanvasTexture
+  /** A soft, static pool of light on the ground under a location, in the colour of its label */
+  private addGlow(at: P2, hex: string) {
+    if (!this.glowTex) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 128
+      const g = c.getContext('2d')!
+      const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)')
+      grad.addColorStop(0.25, 'rgba(255,255,255,0.55)')
+      grad.addColorStop(0.6, 'rgba(255,255,255,0.18)')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 128, 128)
+      this.glowTex = new THREE.CanvasTexture(c)
+    }
+    const geo = new THREE.PlaneGeometry(1, 1)
+    geo.rotateX(-Math.PI / 2)
+    const mat = new THREE.MeshBasicMaterial({ map: this.glowTex, color: hex, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false })
+    const m = new THREE.Mesh(geo, mat)
+    m.scale.setScalar(2600)
+    m.position.set(at.X, this.y + 0.2, at.Z)
+    m.renderOrder = ORDER.baseFill + 7
+    m.frustumCulled = false
+    this.nearby.add(m)
+  }
+
   private addRoute(pts: P2[]) {
     this.line(this.nearby, pts, '#ffffff', 7, ORDER.routeCase)
     this.line(this.nearby, pts, ROUTE, 3.6, ORDER.routeCore)
-    // routes share their first kilometres, and their dashes line up there because every route
-    // starts at the project
-    this.flowing.push(this.line(this.nearby, pts, ROUTE_FLOW, 1.6, ORDER.routeFlow, { dashed: true, dash: 350, gap: 650 }))
   }
 
   private smooth(pts: P2[], steps: number) {
@@ -256,9 +318,9 @@ export class RegionLayers {
     for (const m of this.materials) m.resolution.set(w, h)
   }
 
-  update(dt: number) {
-    if (!this.nearby.visible) return
-    for (const m of this.flowing) m.dashOffset -= dt * 1500
+  /** Routes used to animate a moving dash ("signal"); they are now static */
+  update(_dt: number) {
+    void this.flowing
   }
 
   dispose() {
