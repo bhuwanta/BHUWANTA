@@ -11,6 +11,7 @@ import { ProjectEnquirySection } from '@/components/ui/ProjectEnquirySection'
 import { getSiteUrl } from '@/lib/site-url'
 import { displayProjectName, displayProjectPlace, projectPageTitle } from '@/lib/project-links'
 import { getLayoutProject } from '@/data/projects3d/registry'
+import { contactButtonsOff } from '@/lib/project-contact-visibility'
 
 interface ProjectDetail {
   name: string
@@ -198,10 +199,10 @@ export default async function ProjectDetailPage({
       answer: `The indicative rate is ${arudraRate} per sq. yd., with a minimum plot size of ${ARUDRA_MINIMUM_SQUARE_YARDS} sq. yd. The indicative base plot value is ${arudraBaseValue}. Prices shown are masked. Contact Bhuwanta for an exact personalised written quote, including registration and any other applicable charges.`,
     }] : []),
     ...(PROJECT_FAQ_DATA[slug] || []),
-    {
+    ...(contactButtonsOff(slug) ? [] : [    {
       question: `How do I book a site visit to ${project.name}?`,
       answer: `You can book a free site visit to ${project.name} by filling out the enquiry form on this page, or via WhatsApp, and our team will arrange a convenient time.`,
-    },
+    },]),
   ]
 
   const faqSchema = buildFaqSchema(faqItems)
@@ -217,9 +218,11 @@ export default async function ProjectDetailPage({
           <>
             {isArudra && <span className="text-sm text-white/85">Villa plots from {ARUDRA_MINIMUM_SQUARE_YARDS} sq. yd.</span>}
             <div className="flex w-full flex-col items-center gap-3 sm:flex-row sm:justify-center">
+              {!contactButtonsOff(slug) && (
               <Link href="#book-visit" className="btn-solid inline-flex min-h-12 w-full items-center justify-center px-6 py-3 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 sm:w-auto">
                 Request a Quote / Site Visit
               </Link>
+              )}
               {googleMapsUrl && (
                 <a
                   id="project-location"
@@ -265,6 +268,7 @@ export default async function ProjectDetailPage({
               </section>
             )}
 
+            {!contactButtonsOff(slug) && (
             <ProjectEnquirySection
               name={project.name}
               displayName={projectDisplayName}
@@ -274,6 +278,7 @@ export default async function ProjectDetailPage({
                 ? `Arudra villa plots from ${ARUDRA_MINIMUM_SQUARE_YARDS} sq. yd. Indicative rate: ${arudraRate} per sq. yd. Request your personalised quote with exact pricing, layout details or a site visit.`
                 : undefined}
             />
+            )}
 
             <ProjectDetailActions
               name={project.name}
@@ -327,6 +332,7 @@ export default async function ProjectDetailPage({
       <CtaSection
         primaryButtonLink="#book-visit"
         primaryButtonText="Request a Quote / Site Visit"
+        hideButton={contactButtonsOff(slug)}
       />
     </>
   )

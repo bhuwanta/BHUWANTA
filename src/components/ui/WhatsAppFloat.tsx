@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { attributedWhatsAppUrl } from '@/lib/lead-attribution'
 import { trackWhatsAppClick } from '@/lib/gtag'
+import { contactButtonsOffForPath } from '@/lib/project-contact-visibility'
 
 const WHATSAPP_NUMBER = '919666504405'
 
@@ -30,6 +31,7 @@ function WhatsAppIcon({ className }: { className?: string }) {
 
 export function WhatsAppFloat() {
   const pathname = usePathname()
+  if (contactButtonsOffForPath(pathname)) return null
   const context = PAGE_CONTEXT[pathname] || 'your projects'
   const message = `Hi Bhuwanta, I'm interested in investor pricing for ${context}. Please share details.`
   const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`

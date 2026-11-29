@@ -19,7 +19,7 @@ export const VIAN_VALLEY_LAYOUT: LayoutProjectConfig = {
   datasetUrl: '/data/layouts/vian-valley-shabad.json',
   regionUrl: '/data/layouts/vian-valley-region.json',
   pdfLayoutUrl: '/documents/vian_valley_shabad_layout.pdf',
-  googleMapsUrl: 'https://maps.app.goo.gl/PxP6owF57ouPdg966',
+  googleMapsUrl: 'https://share.google/Q54VI4RLaeZfIb5gZ',
   whatsappNumber: '919666504405',
   ventures: [
     { key: 'VV1', name: 'Vian Valley-1', shortName: 'Valley 1' },

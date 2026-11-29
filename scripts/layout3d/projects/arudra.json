@@ -413,18 +413,6 @@
         ]
       },
       {
-        "n": "330 ft road \u00b7 Chevella - Parigi",
-        "sub": "330 ft wide road, about 39 km",
-        "k": "transport",
-        "lat": 17.28134,
-        "lon": 77.98175,
-        "src": "route",
-        "points": [
-          "330 ft road corridor: Appa Junction (ORR Exit 18) - Chevella - Parigi",
-          "NH-163 between Appa Junction and Manneguda is being widened from two lanes to four, with bypasses planned at Moinabad and Chevella (NHAI)"
-        ]
-      },
-      {
         "n": "Parigi",
         "sub": "Town at the end of the 330 ft road",
         "k": "transport",

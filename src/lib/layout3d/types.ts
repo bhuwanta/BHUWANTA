@@ -161,7 +161,7 @@ export interface RegionDataset {
   /** Indicative straight links between places (e.g. the three SEZs), drawn in the Nearby view */
   /** Free-standing map captions, e.g. "3,600 acres SEZ" */
   labels?: Array<{ text: string; sub?: string; lat: number; lon: number }>
-  links?: Array<{ n: string; l: [number, number][]; /** a real road: drawn solid, not dashed */ road?: boolean; /** highlight text for a notable road, e.g. "330 ft road" */ hl?: string; /** thick red line with a gold edge */ gold?: boolean }>
+  links?: Array<{ n: string; l: [number, number][]; /** a real road: drawn solid, not dashed */ road?: boolean; /** highlight text for a notable road, e.g. "330 ft road" */ hl?: string; /** thick red line with a gold edge */ gold?: boolean; /** also drawn in the ORR & RRR view */ ring?: boolean; /** drawn only in the ORR & RRR view */ ringOnly?: boolean; /** 'red' keeps a ring-only road red like the loop */ tone?: 'red' }>
   attribution: string
   project: { name: string; lat: number; lon: number }
   /** nearest = point of the ORR closest to the project (aerialKm is measured to it) */
