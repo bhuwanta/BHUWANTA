@@ -8,6 +8,7 @@ import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import dynamic from 'next/dynamic'
 import { trackWhatsAppClick } from '@/lib/gtag'
 import { layout3dHref } from '@/data/projects3d/registry'
+import { contactButtonsOff } from '@/lib/project-contact-visibility'
 
 // Opens only after a click, so its code (and framer-motion) loads then.
 const DownloadPopup = dynamic(
@@ -58,7 +59,8 @@ export function ProjectDetailActions({
   const isShabadProject = Boolean(href3d)
   // Mobile grid is 2 columns; three buttons here are conditional, so whether the
   // last one must span both columns to sit flush depends on the count.
-  const buttonCount = 6 + (isShabadProject ? 1 : 0) + (googleMapsUrl ? 1 : 0) + (showHighlights ? 1 : 0)
+  const hideContact = contactButtonsOff(slug)
+  const buttonCount = 6 - (hideContact ? 2 : 0) + (isShabadProject ? 1 : 0) + (googleMapsUrl ? 1 : 0) + (showHighlights ? 1 : 0)
   const lastButtonSpan = buttonCount % 2 === 0 ? 'col-span-1' : 'col-span-2'
 
   return (
@@ -68,6 +70,8 @@ export function ProjectDetailActions({
       </div>
 
       <div id="project-documents" className="scroll-mt-28 grid grid-cols-2 md:flex md:flex-wrap items-center gap-2 md:gap-3 mt-6">
+        {!hideContact && (
+          <>
         <Link
           href={enquiryLink || enquiryHref(name)}
           className="w-full col-span-1 px-2 py-2.5 min-h-11 md:px-6 md:w-auto rounded-lg text-xs sm:text-sm text-center flex items-center justify-center md:justify-start btn-outline"
@@ -83,6 +87,8 @@ export function ProjectDetailActions({
         >
           WhatsApp
         </a>
+          </>
+        )}
         {isShabadProject && (
           <Link
             href={href3d!}

@@ -150,6 +150,8 @@ export class RegionLayers {
       this.addGlow(at, landmarkHue(lm.n, lm.k))
     }
     for (const lk of region.links ?? []) {
+      if (lk.ring) this.road(this.rings, pts(lk.l), lk.ringOnly && lk.tone !== 'red' ? '#f59e0b' : '#ef4444', lk.ringOnly && lk.tone !== 'red' ? '#78350f' : '#7f1d1d')
+      if (lk.ringOnly) continue
       if (lk.gold) {
         this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
         this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)

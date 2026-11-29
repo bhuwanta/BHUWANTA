@@ -5,6 +5,8 @@ interface CtaSectionProps {
   description?: string
   primaryButtonText?: string
   primaryButtonLink?: string
+  /** Hides the button (the text stays) */
+  hideButton?: boolean
 }
 export function CtaSection({
   title = (
@@ -17,6 +19,7 @@ export function CtaSection({
   description = 'Visit the project, explore available plots, and ask our team about pricing and documentation.',
   primaryButtonText = 'Book a Free Site Visit',
   primaryButtonLink = '/#book-visit',
+  hideButton = false,
 }: CtaSectionProps = {}) {
   return (
     <section className="editorial-cta">
@@ -28,10 +31,12 @@ export function CtaSection({
           <h2>{title}</h2>
           <p>{description}</p>
         </div>
-        <Link href={primaryButtonLink} className="site-button btn-outline">
-          {primaryButtonText}
-          <ArrowUpRight size={18} />
-        </Link>
+        {!hideButton && (
+          <Link href={primaryButtonLink} className="site-button btn-outline">
+            {primaryButtonText}
+            <ArrowUpRight size={18} />
+          </Link>
+        )}
       </div>
     </section>
   )

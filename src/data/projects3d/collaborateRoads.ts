@@ -252,7 +252,6 @@ export const COLLABORATE_PLOT_ROADS: Record<string, string> = {
  "CC-49": "33 ft",
  "CC-10": "33 ft & 100 ft",
  "CC-8": "60 ft & 100 ft",
- "CC-1B": "33 ft",
  "CC-3": "33 ft",
  "CC-4": "33 ft & 100 ft",
  "CC-5": "100 ft & 33 ft",
@@ -297,7 +296,7 @@ export const COLLABORATE_PLOT_ROADS: Record<string, string> = {
  "CC-40": "40 ft",
  "CC-2": "33 ft",
  "CC-283": "33 ft",
- "CC-1A": "33 ft",
+ "CC-1": "33 ft",
  "CC-50": "33 ft",
  "CC-51": "33 ft",
  "CC-55": "40 ft & 33 ft"

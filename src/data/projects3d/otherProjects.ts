@@ -1,5 +1,5 @@
-import { COLLABORATE_ROAD_LABELS } from './collaborateRoadLabels'
-import { COLLABORATE_PLOT_ROADS } from './collaborateRoads'
+import { COLLABORATE_ROAD_LABELS } from '@/data/projects3d/collaborateRoadLabels'
+import { COLLABORATE_PLOT_ROADS } from '@/data/projects3d/collaborateRoads'
 import type { LayoutProjectConfig } from '@/lib/layout3d/types'
 
 /**
@@ -74,7 +74,7 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
     datasetUrl: '/data/layouts/collaborate-county.json',
     regionUrl: '/data/layouts/collaborate-county-region.json',
     satelliteGround: true,
-    pdfLayoutUrl: 'https://cdn.sanity.io/files/dx02e75g/production/c03ea620a615cca779d926047abf7c3470abe93b.pdf',
+    pdfLayoutUrl: 'https://cdn.sanity.io/files/dx02e75g/production/3bebae3b767d7fc247fa8511bb1d833adb08336c.pdf',
     googleMapsUrl: 'https://maps.app.goo.gl/AMEVD9psdRcqU1iy7',
     whatsappNumber: WHATSAPP,
     // From the brochure legend: the four residential sizes are the plots on sale (all shown green), yellow plots are
@@ -87,7 +87,7 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
       { key: 'mort', label: 'Mortgage plots', color: '#f2d21b', group: 'Mortgage' },
       { key: 'sold', label: 'Sold', color: '#ef4444', group: 'Sold' },
       { key: 'other', label: 'Other sizes', color: '#22c55e', group: 'Available' },
-      { key: 'comm', label: 'Commercial plots (plots 1A-39)', color: '#a55fc4', group: 'Commercial' },
+      { key: 'comm', label: 'Commercial plots (plots 1-39)', color: '#a55fc4', group: 'Commercial' },
     ],
     ventures: [{ key: 'CC', name: 'Collaborate County', shortName: 'Collaborate' }],
     annotations: [{ id: 'cc', label: 'Collaborate County', sublabel: '296 plots', kind: 'venture', venture: 'CC' }, ...COLLABORATE_ROAD_LABELS],
