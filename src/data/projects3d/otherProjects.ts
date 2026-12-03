@@ -74,7 +74,7 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
     datasetUrl: '/data/layouts/collaborate-county.json',
     regionUrl: '/data/layouts/collaborate-county-region.json',
     satelliteGround: true,
-    pdfLayoutUrl: 'https://cdn.sanity.io/files/dx02e75g/production/3bebae3b767d7fc247fa8511bb1d833adb08336c.pdf',
+    pdfLayoutUrl: '/documents/collaborate_county_layout.pdf',
     googleMapsUrl: 'https://maps.app.goo.gl/AMEVD9psdRcqU1iy7',
     whatsappNumber: WHATSAPP,
     // From the brochure legend: the four residential sizes are the plots on sale (all shown green), yellow plots are
