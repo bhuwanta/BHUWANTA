@@ -157,9 +157,8 @@ test('Arudra UAE download verifies the full number before saving and opening the
   assert.equal(calls.leads[0].enquiryType, 'Document Download: Brochure')
   assert.equal(calls.leads[0].attribution.utm_id, '123456')
   assert.deepEqual(calls.downloads, ['offline-document-lead'])
-  const documentUrl = new URL(container.querySelector('a').href)
-  assert.equal(documentUrl.origin, 'https://docs.google.com')
-  assert.equal(documentUrl.searchParams.get('url'), props.urls[0])
+  // PDFs link directly: the Google Docs viewer rejects large files.
+  assert.equal(container.querySelector('a').href, props.urls[0])
 })
 
 test('international paste selects its country and malformed numbers never request OTP', async () => {
