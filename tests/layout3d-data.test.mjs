@@ -306,3 +306,18 @@ test('every 3D layout project configures its own Google Maps project link', () =
     assert.ok(slice.includes(`googleMapsUrl: '${url}'`), `${slug} points to ${url}`)
   }
 })
+
+// The 3D viewer draws each plot label one character at a time from the dataset's glyph set,
+// so a label entry must be a single character that the glyph set has, and spell the plot number.
+for (const file of ['vian-valley-shabad.json', ...GENERIC.map((p) => p.file)]) {
+  test(`${file}: every plot label is drawable and spells its plot number`, () => {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/layouts/${file}`, import.meta.url), 'utf8'))
+    const bad = []
+    for (const p of d.plots) {
+      const chars = p.g.map((g) => g[0])
+      if (chars.some((c) => c.length !== 1 || !d.digits[c])) bad.push(`${p.n}: ${chars.join(',')}`)
+      else if (chars.join('').replace(/^0+(?=.)/, '') !== p.n.replace(/^0+(?=.)/, '')) bad.push(`${p.n} spelled ${chars.join('')}`)
+    }
+    assert.deepEqual(bad, [])
+  })
+}
