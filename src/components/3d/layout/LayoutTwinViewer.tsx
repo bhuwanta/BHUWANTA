@@ -452,11 +452,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   }
 
   const results = useMemo(() => {
-    const q = query.trim().replace(/^0+(?=\d)/, '')
+    const q = query.trim().toUpperCase().replace(/^0+(?=\d)/, '')
     if (!q || !data) return []
     return data.plots
-      .filter((p) => (venture === 'all' || p.v === venture) && p.n.replace(/^0+(?=\d)/, '').startsWith(q))
-      .sort((a, b) => a.n.length - b.n.length || Number(a.n) - Number(b.n))
+      .filter((p) => (venture === 'all' || p.v === venture) && p.n.toUpperCase().replace(/^0+(?=\d)/, '').startsWith(q))
+      .sort((a, b) => a.n.length - b.n.length || a.n.localeCompare(b.n, undefined, { numeric: true }))
       .slice(0, 8)
   }, [query, data, venture])
 
@@ -1043,10 +1043,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 <Row k="Plot size">{details.sizeSqYds.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq. yds</Row>
                 <Row k="Dimensions">{details.dimensions}</Row>
                 <Row k="Facing">{details.facing}</Row>
-                {details.road && <Row k="Road">{details.road}</Row>}
+                {(project.plotRoads?.[selected.id] ?? details.road) && <Row k="Road">{project.plotRoads?.[selected.id] ?? details.road}</Row>}
               </>
             )}
-            {project.plotRoads?.[selected.id] && <Row k="Road width">{project.plotRoads[selected.id]}</Row>}
+            {!details?.road && project.plotRoads?.[selected.id] && <Row k="Road width">{project.plotRoads[selected.id]}</Row>}
             {!details && selected.sz != null && <Row k="Plot size">{selected.sz.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sq. yds</Row>}
             <Row k="Venture">{ventureName(selected.v)}</Row>
             {project.approvalBadge && <Row k="Approvals">{project.approvalBadge}</Row>}

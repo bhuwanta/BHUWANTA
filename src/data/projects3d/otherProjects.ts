@@ -1,5 +1,6 @@
 import { COLLABORATE_ROAD_LABELS } from '@/data/projects3d/collaborateRoadLabels'
 import { COLLABORATE_PLOT_ROADS } from '@/data/projects3d/collaborateRoads'
+import { COLLABORATE_PLOT_DETAILS } from '@/data/projects3d/collaborateDetails'
 import type { LayoutProjectConfig } from '@/lib/layout3d/types'
 
 /**
@@ -68,6 +69,7 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
   {
     slug: 'collaborate-county',
     plotRoads: COLLABORATE_PLOT_ROADS,
+    plotDetails: COLLABORATE_PLOT_DETAILS,
     projectName: 'Collaborate County',
     location: 'Shabad, near Shamshabad ORR',
     district: 'Ranga Reddy',
