@@ -7,19 +7,19 @@
   "source": "Collaborate County layout PDF ('original (1).pdf', vector, live text). Plot numbers and sizes are the PDF's own text labels (number over size); 1A and 1B are the two halves of plot 1",
   "extract": "extract_vector.py --num-color 444545 --stacked --zoom 12 --fixes collaborate-county/fixes.json (plots 50, 51 and 55 hand-measured; hatch strokes inside the mortgage blocks ignored; roads traced from the drawing's grey road fills)",
   "georef": {
-    "note": "Fitted by eye on zoom-17 satellite imagery (Esri World Imagery, measurement only, never shipped), Nov 2026: scale from the printed plot areas (0.4984 m per PDF point), north up per the layout compass, position from the graded site beside the Hayathabad road (diagonal highway on the NW edge, canal strip on the SW edge, graded roads under the plot columns). Expected accuracy about +-20 m; refine with a Google Maps pin if one is supplied. Then moved 22 m perpendicular to the Hayathabad road so the real highway line (OpenStreetMap) runs along the layout's drawn 100 ft road, about 15 m from the plot rows, instead of through them.",
+    "note": "Refitted Dec 2026 on zoom-17 satellite imagery (Esri World Imagery, measurement only, never shipped). Scale kept from the printed plot areas (0.4984 m per PDF point). Rotation 13.2 deg clockwise from the layout compass: the drawing's north arrow is not true north. At 13.2 deg the layout's road-side plot row runs parallel to the real Hayathabad road (OpenStreetMap way, which matches the imagery) and the plot columns sit on the graded roads on the ground. Position: the 40 ft cross road placed on the graded cross road, then moved perpendicular to the highway so the nearest road-side plot corner is 15.2 m (half of the 100 ft road) from the highway centreline. Previous fit (north up, 0 deg) left the highway crossing the layout's road edge.",
     "zoom": 17,
-    "rotationDeg": 0.0,
+    "rotationDeg": -13.2,
     "affine": [
       [
-        0.436768,
-        0.0,
-        24060886.465933
+        0.425228,
+        -0.099736,
+        24060904.486595
       ],
       [
-        0.0,
-        0.436768,
-        15151555.786339
+        0.099736,
+        0.425228,
+        15151474.502355
       ]
     ]
   },
