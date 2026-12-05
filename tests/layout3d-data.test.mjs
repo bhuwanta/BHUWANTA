@@ -94,7 +94,7 @@ const GENERIC = [
   // Arudra's brochure is a schematic illustration: the big corner / mortgage plots are drawn up to ~25% over their printed size
   { file: 'arudra.json', key: 'ARD', count: 154, tol: 0.27 },
   // Collaborate County: the layout prints plot 1 as 01/A and 01/B; the brochure counts it once, so it is one plot (1..296)
-  { file: 'collaborate-county.json', key: 'CC', count: 296, tol: 0.2 },
+  { file: 'collaborate-county.json', key: 'CC', count: 296, tol: 0.2, suffixed: ['1A', '1B'] },
 ]
 for (const proj of GENERIC) {
   test(`${proj.key}: complete numbering, numbers inside their plots, plausible sizes`, () => {
