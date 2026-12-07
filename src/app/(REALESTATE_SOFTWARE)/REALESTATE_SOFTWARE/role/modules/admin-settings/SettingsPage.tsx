@@ -1,5 +1,6 @@
 'use client';
 
+import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import React, { useState } from 'react';
 import { ShieldAlert, KeyRound, Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { resetPasswordByEmailAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/admin-settings/actions';
@@ -68,7 +69,7 @@ export default function SettingsPage() {
         <p className="text-[#5a6a82] text-sm mt-1">Manage system security, roles, and access controls.</p>
       </div>
 
-      <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 flex-1">
+      <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6">
         <h2 className="text-lg font-bold text-[#0f1d33] mb-4">Security Actions</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -86,6 +87,10 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mt-6 max-w-md">
+        <SidebarOrderCard />
       </div>
 
       {isResetModalOpen && (

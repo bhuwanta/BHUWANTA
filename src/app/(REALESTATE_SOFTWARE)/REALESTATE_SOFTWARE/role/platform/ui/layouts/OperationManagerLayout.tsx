@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, ClipboardList, Landmark, Map, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
@@ -18,6 +19,8 @@ const NAV_ITEMS = [
 ];
 
 export default function OperationManagerLayout({ children }: { children: React.ReactNode }) {
+  // Per-user order from Settings (migration 017); none saved = role default.
+  const { orderedItems, context: sidebarOrder } = useSidebarOrder(NAV_ITEMS);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -79,7 +82,7 @@ export default function OperationManagerLayout({ children }: { children: React.R
         </div>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {NAV_ITEMS.map((item) => {
+          {orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${BASE_PATH}${item.path}`;
             const active = isActive(item.path, item.exact);
@@ -124,7 +127,9 @@ export default function OperationManagerLayout({ children }: { children: React.R
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">{children}</main>
+      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
+        <SidebarOrderContext.Provider value={sidebarOrder}>{children}</SidebarOrderContext.Provider>
+      </main>
     </div>
   );
 }

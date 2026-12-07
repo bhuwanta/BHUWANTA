@@ -1,6 +1,7 @@
 'use server'
 
 import { createServiceClient } from '@/lib/supabase/server'
+import { syncAreasProjectsFromSanity, getSanityId, rememberSanityDeletion } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/areas-projects/sanity-sync'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { isAdminPeer } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
@@ -72,6 +73,7 @@ export async function deleteAreaAction(id: string) {
   if (denied) return denied
   try {
     const supabaseAdmin = createServiceClient()
+    const sanityId = await getSanityId('s_areas', id)
     const { error } = await supabaseAdmin
       .from('s_areas')
       .delete()
@@ -85,6 +87,8 @@ export async function deleteAreaAction(id: string) {
       }
       throw error
     }
+    // Keep it deleted: otherwise the next Sanity sync re-imports it.
+    if (sanityId) await rememberSanityDeletion(sanityId, 'area')
     return { success: true, message: 'Area deleted successfully.' }
   } catch (error: any) {
     console.error('Error deleting area:', error)
@@ -98,6 +102,8 @@ export async function getAreasAction() {
     // is the data behind it.
     const _m = await requirePageModule('areas_projects')
     if (!_m.ok) return { success: false, data: [] as any[], error: _m.error }
+    // Pull any Sanity edits in first (throttled; never throws).
+    await syncAreasProjectsFromSanity()
     const supabaseAdmin = createServiceClient()
     const { data, error } = await supabaseAdmin
       .from('s_areas')
@@ -303,6 +309,7 @@ export async function deleteProjectAction(id: string) {
   if (denied) return denied
   try {
     const supabaseAdmin = createServiceClient()
+    const sanityId = await getSanityId('s_projects', id)
     const { error } = await supabaseAdmin
       .from('s_projects')
       .delete()
@@ -314,6 +321,7 @@ export async function deleteProjectAction(id: string) {
       }
       throw error
     }
+    if (sanityId) await rememberSanityDeletion(sanityId, 'project')
     return { success: true, message: 'Project deleted successfully.' }
   } catch (error: any) {
     console.error('Error deleting project:', error)
@@ -327,6 +335,8 @@ export async function getProjectsAction() {
     // is the data behind it.
     const _m = await requirePageModule('areas_projects')
     if (!_m.ok) return { success: false, data: [] as any[], error: _m.error }
+    // Pull any Sanity edits in first (throttled; never throws).
+    await syncAreasProjectsFromSanity()
     const supabaseAdmin = createServiceClient()
 
     const { data, error } = await supabaseAdmin
@@ -396,14 +406,30 @@ export async function uploadDocumentAction(formData: FormData) {
     else if (docType === 'linkdocument') bucketName = 's_linkdocuments'
     else return { success: false, error: 'Invalid document type' }
 
-    const fileExt = file.name.split('.').pop()
+    // These buckets are public, so only document/image types are allowed
+    // (an uploaded .html or .svg would be served as a live page), with a
+    // size cap. The content type is derived from the checked extension,
+    // never taken from the browser.
+    const ALLOWED_TYPES: Record<string, string> = {
+      pdf: 'application/pdf',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+    }
+    const MAX_BYTES = 25 * 1024 * 1024
+    const fileExt = (file.name.split('.').pop() || '').toLowerCase()
+    const contentType = ALLOWED_TYPES[fileExt]
+    if (!contentType) return { success: false, error: 'Only PDF, JPG, PNG or WEBP files can be uploaded.' }
+    if (file.size > MAX_BYTES) return { success: false, error: 'File is too large (max 25 MB).' }
+    if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { success: false, error: 'Invalid project.' }
     const fileName = `${projectId}-${Date.now()}.${fileExt}`
 
     const arrayBuffer = await file.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
 
     const { error: uploadError } = await supabaseAdmin.storage.from(bucketName).upload(fileName, buffer, {
-      contentType: file.type,
+      contentType,
       upsert: false
     })
 

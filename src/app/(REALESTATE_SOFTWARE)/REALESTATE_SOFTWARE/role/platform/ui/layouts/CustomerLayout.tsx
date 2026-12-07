@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules';
@@ -29,6 +30,8 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   }, []);
 
   const navItems = NAV_ITEMS.filter((i) => !i.moduleKey || pageModules[i.moduleKey] !== false);
+  // Per-user order from Settings (migration 017); none saved = role default.
+  const { orderedItems, context: sidebarOrder } = useSidebarOrder(navItems);
   const basePath = '/REALESTATE_SOFTWARE/role/Customer';
 
   const isActive = (path: string, exact?: boolean) => {
@@ -77,7 +80,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         </div>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {navItems.map((item) => {
+          {orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${basePath}${item.path}`;
             const active = isActive(item.path, item.exact);
@@ -106,7 +109,9 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">{children}</main>
+      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
+        <SidebarOrderContext.Provider value={sidebarOrder}>{children}</SidebarOrderContext.Provider>
+      </main>
     </div>
   );
 }

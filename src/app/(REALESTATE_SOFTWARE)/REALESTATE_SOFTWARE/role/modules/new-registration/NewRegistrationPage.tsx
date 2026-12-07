@@ -90,6 +90,10 @@ export default function NewRegistrationPage() {
       setMessage({ type: 'error', text: 'Search for the old customer and select them before submitting.' });
       return;
     }
+    if (customerMode === 'new' && customerPhone.length !== 10) {
+      setMessage({ type: 'error', text: 'Customer phone number must be exactly 10 digits.' });
+      return;
+    }
     if (customerMode === 'new' && (!customerName.trim() || !customerPhone.trim() || !customerEmail.trim())) {
       setMessage({ type: 'error', text: 'Customer name, phone, and email are required.' });
       return;
@@ -260,9 +264,19 @@ export default function NewRegistrationPage() {
                       type="tel"
                       required
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      // Digits only, capped at 10 — same rule as the Add
+                      // User form; the server re-checks (validatePhone).
+                      onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="e.g. 9876543210"
                       className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 text-[#0f1d33] text-sm focus:outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f]"
                     />
+                    {customerPhone.length > 0 && customerPhone.length < 10 && (
+                      <p className="text-xs text-amber-600 mt-1">
+                        {10 - customerPhone.length} more digit{10 - customerPhone.length === 1 ? '' : 's'} needed.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-[#0f1d33] mb-2">

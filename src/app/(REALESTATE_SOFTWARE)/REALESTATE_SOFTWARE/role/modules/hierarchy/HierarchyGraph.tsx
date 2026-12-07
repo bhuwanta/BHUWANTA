@@ -345,6 +345,9 @@ interface HierarchyGraphProps {
    * resolves, so at mount both cases look identical. This is an
    * explicit flag instead, set once per page and never ambiguous. */
   autoExpandAll?: boolean;
+  /** After expandPath opens, also open this person's whole team below
+   * them (the focused user on the Reporting Line view). */
+  expandBelowId?: string;
   /** The one person who actually made this sale — needed to know where
    * to attach the customer card (one edge, seller -> customer). Omit
    * outside the payout-visualize view. */
@@ -361,7 +364,7 @@ interface HierarchyGraphProps {
   rootId?: string | null;
 }
 
-export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll, sellerId, financials, rootId }: HierarchyGraphProps) {
+export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll, expandBelowId, sellerId, financials, rootId }: HierarchyGraphProps) {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -684,12 +687,28 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         path.forEach((id) => next.add(id));
         return next;
       });
+
+      // Then open everything under the focused person, level by level,
+      // so their whole team is visible without clicking each node.
+      if (expandBelowId) {
+        const queue: string[] = [expandBelowId];
+        let visits = 0;
+        while (queue.length > 0 && !cancelled && visits < 20000) {
+          const id = queue.shift()!;
+          visits++;
+          const kids = childrenCache.current.has(id) ? (childrenCache.current.get(id) as HierarchyNode[]) : await loadChildren(id);
+          if (cancelled) return;
+          if (kids.length === 0) continue;
+          setExpandedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+          queue.push(...kids.filter((k) => k.hasChildren).map((k) => k.id));
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandPathKey, loadChildren, rootId]);
+  }, [expandPathKey, loadChildren, rootId, expandBelowId]);
 
   useEffect(() => {
     rebuild(rawById.current, parentOf.current, rootIds.current, expandedIds);

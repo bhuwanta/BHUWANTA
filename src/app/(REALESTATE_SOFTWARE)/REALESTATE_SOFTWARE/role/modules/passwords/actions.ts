@@ -1,5 +1,6 @@
 'use server';
 
+import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth';
 
@@ -40,6 +41,11 @@ export async function checkPasswordsModuleStatusAction(role: string) {
 
 export async function updatePasswordAction(newPassword: string) {
   try {
+    // Same rules as every other place a password is set — the page's
+    // checklist is only a hint; this is the real check.
+    const passwordError = validatePassword(newPassword);
+    if (passwordError) return { success: false, error: passwordError };
+
     const supabase = await createClient();
 
     const { data, error } = await supabase.auth.updateUser({

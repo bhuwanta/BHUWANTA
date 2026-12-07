@@ -179,7 +179,15 @@ export function canCreateRoleDynamic(callerRole: RealEstateRole, targetRole: Rea
   return targetRank > callerRank
 }
 
-export const canManageRoleDynamic = canCreateRoleDynamic
+/** Edit/deactivate/delete check. Same as canCreateRoleDynamic except for
+ * the Company (ceo) singleton: creation is blocked here because it goes
+ * through createExecutiveAction's own existence-checked branch, but an
+ * EXISTING Company profile must still be manageable — by IT only (the
+ * one role allowed to create it), so Governing Council still can't. */
+export function canManageRoleDynamic(callerRole: RealEstateRole, targetRole: RealEstateRole, rankOrder: SalesRoleOrderEntry[]): boolean {
+  if (targetRole === 'ceo') return callerRole === 'it'
+  return canCreateRoleDynamic(callerRole, targetRole, rankOrder)
+}
 
 /** Dynamic counterpart to isSalesRole — is this role_code present in
  * the real, current cascade (built-in or admin-created)? */

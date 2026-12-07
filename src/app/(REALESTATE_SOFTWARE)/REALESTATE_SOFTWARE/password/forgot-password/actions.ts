@@ -3,44 +3,59 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { sendRecoveryEmail } from '@/lib/emails/resend'
 import { getSetPasswordUrl } from '@/lib/site-url'
+import { Ratelimit } from '@upstash/ratelimit'
+import { redis } from '@/lib/redis'
 
-export async function sendRecoveryEmailAction(email: string) {
+// Unauthenticated by necessity, so it is the one public door that sends
+// email: rate-limited per address (3 / hour) so it can't be used to
+// email-bomb someone or burn the daily Resend quota. Same Upstash setup
+// as the login limiter; no limiting when Redis isn't configured.
+const recoveryRateLimiter = redis
+  ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(3, '1 h'), analytics: true, prefix: 'ratelimit:realestate-recovery' })
+  : null
+
+export async function sendRecoveryEmailAction(rawEmail: string) {
   try {
+    const email = (rawEmail || '').trim().toLowerCase()
+    // Same "pretend it worked" answer for every non-delivery case below,
+    // so this can't be used to discover which emails have accounts.
+    if (!email || email.length > 254 || !email.includes('@')) return { success: true }
+
+    if (recoveryRateLimiter) {
+      const { success } = await recoveryRateLimiter.limit(email)
+      if (!success) return { success: false, error: 'Too many reset requests for this email. Please wait an hour and try again.' }
+    }
+
     const supabaseAdmin = createServiceClient()
 
-    // 1. Verify user exists
-    // perPage explicit — Supabase's default listUsers() page is only 50
-    // users, so past that count this would silently miss real accounts
-    // and fall through to the "pretend it succeeded" branch below,
-    // meaning forgot-password would quietly stop working for anyone
-    // created after the first 50. Matches the same perPage:1000 pattern
-    // already used by resetPasswordByEmailAction and getExecutivesAction.
-    const { data: users, error: userError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
-    if (userError) {
-      console.error('Error listing users:', userError)
-      return { success: false, error: 'Service temporarily unavailable' }
-    }
-
-    const userExists = users.users.find((u: any) => u.email === email)
-    if (!userExists) {
-      // For security, do not reveal if the user exists or not.
-      // Just pretend it succeeded.
-      return { success: true }
-    }
-
-    // 2. Generate recovery link
+    // generateLink resolves the account itself — no listUsers() scan,
+    // which only ever saw the first 1,000 accounts and silently skipped
+    // everyone after.
     const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
       type: 'recovery',
-      email: email,
+      email,
       options: {
         redirectTo: getSetPasswordUrl()
       }
     })
 
-    if (linkError) {
-      console.error('Error generating recovery link:', linkError)
-      return { success: false, error: 'Failed to generate recovery link' }
+    // Unknown email -> pretend success (don't reveal account existence).
+    if (linkError || !linkData?.user) {
+      if (linkError && !/not found|no user/i.test(linkError.message)) {
+        console.error('Error generating recovery link:', linkError)
+      }
+      return { success: true }
     }
+
+    // Only real-estate-software accounts that are still active get a
+    // link that points at this software — not website/CRM-only logins,
+    // and not someone IT has deactivated.
+    const { data: profile } = await supabaseAdmin
+      .from('s_realestate_users')
+      .select('is_active')
+      .eq('id', linkData.user.id)
+      .maybeSingle()
+    if (!profile || profile.is_active === false) return { success: true }
 
     const actionLink = linkData.properties?.action_link
     if (!actionLink) {

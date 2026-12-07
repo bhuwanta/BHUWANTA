@@ -182,6 +182,19 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
     setMarkingId(null);
   };
 
+  // One row read: the tick at the start of the row, or a click anywhere
+  // on an unread row. Optimistic — the dot and the sidebar badge drop
+  // immediately; reverted if the server refuses.
+  const handleMarkOneRead = async (id: string) => {
+    setRegistrations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: true } : r)));
+    const res = await markOneRegistrationReadAction(id);
+    if (res.success) {
+      notifyRegistrationsChanged();
+    } else {
+      setRegistrations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: false } : r)));
+    }
+  };
+
   const handleMarkAllRead = async () => {
     setMarkingRead(true);
     const res = await markRegistrationsReadAction();
@@ -195,19 +208,6 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
       alert(res.error);
     }
     setMarkingRead(false);
-  };
-
-  /** Acknowledges one row — drops the sidebar badge by exactly one. */
-  const handleMarkOneRead = async (id: string) => {
-    // Optimistic: the dot disappears immediately, restored on failure.
-    setRegistrations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: true } : r)));
-    const res = await markOneRegistrationReadAction(id);
-    if (res.success) {
-      notifyRegistrationsChanged();
-    } else {
-      setRegistrations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: false } : r)));
-      alert(res.error);
-    }
   };
 
   const handleSort = (col: SortCol) => {
@@ -372,14 +372,17 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                   Customer <SortIcon col="customer" />
                 </span>
               </th>
-              <th className="py-2 px-1.5 font-semibold cursor-pointer hover:bg-[#e8ecf2] transition-colors select-none" onClick={() => handleSort('plotSize')}>
+              {/* Plot size + base price share one column; each half keeps its
+                  own sort. */}
+              <th className="py-2 px-1.5 font-semibold select-none">
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  Plot Size <SortIcon col="plotSize" />
-                </span>
-              </th>
-              <th className="py-2 px-1.5 font-semibold cursor-pointer hover:bg-[#e8ecf2] transition-colors select-none" onClick={() => handleSort('basePrice')}>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  Base Price <SortIcon col="basePrice" />
+                  <span className="cursor-pointer hover:text-[#0f1d33] inline-flex items-center gap-1" onClick={() => handleSort('plotSize')}>
+                    Plot Size <SortIcon col="plotSize" />
+                  </span>
+                  <span className="text-[#a0abbb]">/</span>
+                  <span className="cursor-pointer hover:text-[#0f1d33] inline-flex items-center gap-1" onClick={() => handleSort('basePrice')}>
+                    Base Price <SortIcon col="basePrice" />
+                  </span>
                 </span>
               </th>
               <th className="py-2 px-1.5 font-semibold cursor-pointer hover:bg-[#e8ecf2] transition-colors select-none" onClick={() => handleSort('soldBy')}>
@@ -403,14 +406,14 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
           <tbody className="text-[11.5px] text-[#0f1d33] divide-y divide-[#e8ecf2]">
             {loading ? (
               <tr>
-                <td colSpan={9} className="py-12 text-center">
+                <td colSpan={8} className="py-12 text-center">
                   <Loader2 className="w-6 h-6 animate-spin text-[#c4a55a] mx-auto mb-2" />
                   <p className="text-[#5a6a82] text-sm">Loading registrations...</p>
                 </td>
               </tr>
             ) : sorted.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-16 text-center text-[#5a6a82]">
+                <td colSpan={8} className="py-16 text-center text-[#5a6a82]">
                   <ClipboardList className="w-10 h-10 text-[#e8ecf2] mx-auto mb-3" />
                   {searchQuery
                     ? 'No registrations match your search.'
@@ -419,10 +422,31 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
               </tr>
             ) : (
               sorted.map((reg, index) => (
-                <tr key={reg.id} className={`hover:bg-[#f3f5f8] transition-colors ${!reg.isRead ? 'bg-[#c4a55a]/[0.04]' : ''}`}>
+                <tr
+                  key={reg.id}
+                  onClick={!reg.isRead ? () => handleMarkOneRead(reg.id) : undefined}
+                  className={`hover:bg-[#f3f5f8] transition-colors ${!reg.isRead ? 'bg-[#c4a55a]/[0.04] cursor-pointer' : ''}`}
+                >
                   <td className="py-1.5 px-1.5 text-[#5a6a82] whitespace-nowrap align-top text-center">
                     <div className="flex items-center justify-center gap-1.5">
-                      {!reg.isRead && <span title="Unread" className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />}
+                      {/* Unread: a tick to mark it read (clicking anywhere on
+                          the row does the same). Read: an empty slot of the
+                          same width so the numbers stay aligned. */}
+                      {!reg.isRead ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMarkOneRead(reg.id);
+                          }}
+                          title="Mark as read — clears this from your notification count, doesn't change its status"
+                          className="relative text-[#5a6a82] hover:text-emerald-600 hover:bg-emerald-50 p-1 rounded-lg transition-colors shrink-0"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-red-500" />
+                        </button>
+                      ) : (
+                        <span className="w-[22px] shrink-0" />
+                      )}
                       {index + 1}
                     </div>
                   </td>
@@ -437,10 +461,14 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                       {reg.customer_email && <span className="text-[10px] text-[#5a6a82] whitespace-nowrap">{reg.customer_email}</span>}
                     </div>
                   </td>
-                  <td className="py-1.5 px-1.5 whitespace-nowrap align-top">{reg.plot_size_sqyd}</td>
-                  <td className="py-1.5 px-1.5 whitespace-nowrap align-top">{formatCurrency(reg.base_price_at_submission)}</td>
+                  <td className="py-1.5 px-1.5 whitespace-nowrap align-top">
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-[#0f1d33]">{reg.plot_size_sqyd} sq.yd</span>
+                      <span className="text-xs text-[#5a6a82]">{formatCurrency(reg.base_price_at_submission)} / sq.yd</span>
+                    </div>
+                  </td>
                   <td className="py-1.5 px-1.5 align-top">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-col items-start gap-1">
                       <span className="font-medium whitespace-nowrap">{reg.seller?.full_name || '—'}</span>
                       {reg.seller?.role && (
                         <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#1e3a5f]/10 text-[#1e3a5f] whitespace-nowrap">{roleLabel(reg.seller.role)}</span>
@@ -492,15 +520,6 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                   </td>
                   <td className="py-1.5 px-1.5 text-right align-top">
                     <div className="flex items-center justify-end gap-1">
-                      {!reg.isRead && (
-                        <button
-                          onClick={() => handleMarkOneRead(reg.id)}
-                          title="Mark as read — clears this from your notification count, doesn't change its status"
-                          className="text-[#5a6a82] hover:text-emerald-600 hover:bg-emerald-50 p-1.5 rounded-lg transition-colors shrink-0"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                       {reg.status === 'pending_registration' && (
                         <>
                           {showActions && reg.submitted_by === currentUserId && (

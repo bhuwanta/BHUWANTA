@@ -71,7 +71,7 @@ export default function HierarchyPageClient({ focusUserId }: { focusUserId?: str
 
       <div className="flex-1 min-h-0">
         {focusUserId ? (
-          !loading && !error && <HierarchyGraph expandPath={expandPath} highlightIds={highlightIds} />
+          !loading && !error && <HierarchyGraph expandPath={expandPath} highlightIds={highlightIds} expandBelowId={focusUserId} />
         ) : (
           <HierarchyGraph autoExpandAll />
         )}

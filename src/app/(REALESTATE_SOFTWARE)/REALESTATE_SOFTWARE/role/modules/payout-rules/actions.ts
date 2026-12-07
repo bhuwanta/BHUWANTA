@@ -1,4 +1,5 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 // Server actions for the IT-only Payout Rules page — the configuration
 // behind "who gets paid when someone sells" (S_payout_rules and
@@ -61,11 +62,9 @@ export async function getPayoutRulesAction() {
       getFixedRoleLabels(supabaseAdmin),
       supabaseAdmin.from('s_payout_rules').select('role_code, scope'),
       supabaseAdmin.from('s_commission_rates').select('role, percentage'),
-      supabaseAdmin
-        .from('s_realestate_users')
-        .select('id, full_name, role, earns_commission')
-        .eq('is_active', true)
-        .order('created_at', { ascending: true }),
+      fetchAllRows(() =>
+        supabaseAdmin.from('s_realestate_users').select('id, full_name, role, earns_commission').eq('is_active', true).order('created_at', { ascending: true })
+      ),
     ])
 
     const scopeByRole = new Map((rulesData || []).map((r: any) => [r.role_code as string, r.scope as PayoutScope]))
@@ -274,7 +273,7 @@ export async function getPreviewRolesAction() {
     const [roleOrder, fixedLabels, { data: users }] = await Promise.all([
       getSalesRoleOrder(supabaseAdmin),
       getFixedRoleLabels(supabaseAdmin),
-      supabaseAdmin.from('s_realestate_users').select('id, full_name, role, parent_id').eq('is_active', true).order('created_at', { ascending: true }),
+      fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id, full_name, role, parent_id').eq('is_active', true).order('created_at', { ascending: true })),
     ])
 
     const labelOf = new Map<string, string>([
