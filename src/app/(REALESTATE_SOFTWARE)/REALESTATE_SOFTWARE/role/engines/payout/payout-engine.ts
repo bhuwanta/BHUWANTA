@@ -1,4 +1,6 @@
-'use server'
+// Not a Server Action module on purpose: everything exported from a
+// 'use server' file becomes publicly callable. This runs only from
+// markRegistrationDoneAction, server-side.
 
 // Commission payout engine — HIERARCHY.md §3b/§10 item 3. Triggered by
 // markRegistrationDoneAction (registrations/actions.ts) the moment a

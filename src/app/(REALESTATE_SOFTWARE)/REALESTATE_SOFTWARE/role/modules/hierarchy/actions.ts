@@ -1,4 +1,5 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 // Lazy, level-by-level org-chart data for the hierarchy visualizer
 // (role/hierarchy and role/payouts-visualize). The tree is: the Company
@@ -51,15 +52,55 @@ export interface HierarchyNode {
 // requireCanViewPayouts (payouts/actions.ts), unaffected by this
 // module, so a module-enabled sales role can browse the org structure
 // but still can't see who got paid what on a sale.
+const FULL_CHART_ROLES: string[] = ['it', 'operation_manager', 'ceo']
+
+/** Is `targetId` the caller themselves or somewhere below them (via
+ * parent_id)? The scope check for sales-tier callers. */
+async function isInDownline(
+  supabaseAdmin: ReturnType<typeof createServiceClient>,
+  caller: { id: string; role: string },
+  targetId: string
+): Promise<boolean> {
+  if (targetId === caller.id) return true
+  // The target and everyone above it, via parent_id.
+  let chain: string[]
+  const { data: rpcRows, error } = await supabaseAdmin.rpc('get_ancestor_chain', { p_user_id: targetId })
+  if (!error && Array.isArray(rpcRows)) {
+    chain = [targetId, ...rpcRows.map((r: any) => r.id as string)]
+  } else {
+    const { data: edges } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id, parent_id'))
+    const parentOf = new Map<string, string | null>((edges || []).map((e: any) => [e.id as string, (e.parent_id as string) || null]))
+    chain = [targetId]
+    let cursor = parentOf.get(targetId) || null
+    for (let i = 0; cursor && i < 25 && !chain.includes(cursor); i++) {
+      chain.push(cursor)
+      cursor = parentOf.get(cursor) || null
+    }
+  }
+  if (chain.includes(caller.id)) return true
+  // Governing Council sits above its Directors only through s_director_gc.
+  if (caller.role === 'governing_council') {
+    const { data: links } = await supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', caller.id).in('director_id', chain).limit(1)
+    return (links || []).length > 0
+  }
+  return false
+}
+
 async function requireCanViewHierarchy() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated.' }
-  if (caller.role === 'it' || caller.role === 'operation_manager') return { ok: true as const }
+  if (caller.role === 'it' || caller.role === 'operation_manager') return { ok: true as const, caller, scoped: false }
 
   const supabaseAdmin = createServiceClient()
   const { data } = await supabaseAdmin.from('s_modules').select('enabled_roles').eq('module_key', 'hierarchy_visualizer').maybeSingle()
   const enabledRoles: string[] = (data?.enabled_roles as string[]) || []
-  if (enabledRoles.includes(caller.role)) return { ok: true as const }
+  // Sales tiers (Director down to LA) see only themselves and the people
+  // below them in their own line — never anyone above, never another
+  // person's line. Governing Council is limited the same way: themselves,
+  // their assigned Directors and everyone under those Directors. Only
+  // IT, Operation Manager and Company see the whole chart.
+  const scoped = !FULL_CHART_ROLES.includes(caller.role)
+  if (enabledRoles.includes(caller.role)) return { ok: true as const, caller, scoped }
 
   return { ok: false as const, error: 'Only IT, Operation Manager, or a role enabled for the Visualize Hierarchy module can view this.' }
 }
@@ -127,6 +168,9 @@ export async function getHierarchyNodeAction(id: string): Promise<{ success: boo
     if (!verified.ok) return { success: false, error: verified.error, node: null }
 
     const supabaseAdmin = createServiceClient()
+    if (verified.scoped && !(await isInDownline(supabaseAdmin, verified.caller, id))) {
+      return { success: false, error: 'You can only view yourself and your own team.', node: null }
+    }
     const [labelMap, { data }] = await Promise.all([
       getLabelMap(supabaseAdmin),
       supabaseAdmin.from('s_realestate_users').select('id, full_name, role, is_active').eq('id', id).maybeSingle(),
@@ -181,7 +225,17 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
     let rawNodes: { id: string; full_name: string; role: string }[] = []
     let parentRole: string | null = null
 
-    if (parentId === null) {
+    if (verified.scoped) {
+      if (parentId === UNASSIGNED_NODE_ID || (parentId !== null && !(await isInDownline(supabaseAdmin, verified.caller, parentId)))) {
+        return { success: false, error: 'You can only view yourself and your own team.', nodes: [] }
+      }
+    }
+
+    if (parentId === null && verified.scoped) {
+      // A sales-tier caller's chart is rooted at themselves.
+      const { data } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, role, is_active').eq('id', verified.caller.id)
+      rawNodes = data || []
+    } else if (parentId === null) {
       const { data } = await supabaseAdmin
         .from('s_realestate_users')
         .select('id, full_name, role, is_active')
@@ -232,7 +286,7 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
 
     const plainIds = rawNodes.filter((n) => n.role !== 'ceo' && n.role !== 'governing_council').map((n) => n.id)
     if (plainIds.length > 0) {
-      const { data: childRows } = await supabaseAdmin.from('s_realestate_users').select('parent_id').in('parent_id', plainIds)
+      const { data: childRows } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('parent_id').in('parent_id', plainIds))
       const withChildren = new Set((childRows || []).map((r: any) => r.parent_id as string))
       plainIds.forEach((id) => hasChildrenMap.set(id, withChildren.has(id)))
     }
@@ -322,6 +376,9 @@ export async function getWingLineageAction(userId: string): Promise<{
     if (!verified.ok) return { success: false, error: verified.error, ...empty }
 
     const supabaseAdmin = createServiceClient()
+    if (verified.scoped && !(await isInDownline(supabaseAdmin, verified.caller, userId))) {
+      return { success: false, error: 'You can only view yourself and your own team.', ...empty }
+    }
     const labelMap = await getLabelMap(supabaseAdmin)
     const shape = (r: any) => ({
       id: r.id as string,
@@ -364,7 +421,7 @@ export async function getWingLineageAction(userId: string): Promise<{
       // parent_id edges once and walking them in memory: two round trips
       // instead of one per level, so this is still far better than the
       // original loop while the migration is pending.
-      const { data: edges } = await supabaseAdmin.from('s_realestate_users').select('id, parent_id')
+      const { data: edges } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id, parent_id'))
       const parentOf = new Map<string, string | null>((edges || []).map((e: any) => [e.id as string, (e.parent_id as string) || null]))
 
       const chainIds: string[] = []
@@ -398,10 +455,54 @@ export async function getWingLineageAction(userId: string): Promise<{
       .eq('parent_id', userId)
       .eq('is_active', true)
 
+    // parent_id stops at the Director: a Director hangs under their
+    // Governing Council member only through s_director_gc, and Governing
+    // Council under Company only by role (see getHierarchyChildrenAction).
+    // Without these levels the graph never opens past Company, so prepend
+    // them: Company -> GC (or the Unassigned bucket) -> Director -> ...
+    if (verified.scoped) {
+      // Never reveal anyone above the caller: cut the chain at them.
+      const at = ancestors.findIndex((a) => a.id === verified.caller.id)
+      if (at !== -1) {
+        ancestors.splice(at + 1)
+      } else if (verified.caller.role === 'governing_council' && selfRow.id !== verified.caller.id) {
+        // parent_id ends at the Director; the GC caller is the level above.
+        const { data: me } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('id', verified.caller.id).maybeSingle()
+        if (me) ancestors.push(shape(me))
+      } else {
+        ancestors.splice(0)
+      }
+    }
+    const topRole = ancestors.length > 0 ? ancestors[ancestors.length - 1].role : (selfRow.role as string)
+    const topId = ancestors.length > 0 ? ancestors[ancestors.length - 1].id : (selfRow.id as string)
+    const prefix: string[] = []
+    if (!verified.scoped && (topRole === 'director' || topRole === 'governing_council')) {
+      const { data: ceoRows } = await supabaseAdmin
+        .from('s_realestate_users')
+        .select('id, full_name, role')
+        .eq('role', 'ceo')
+        .order('created_at', { ascending: true })
+      const ceo = (ceoRows || [])[0]
+      if (ceo) prefix.push(ceo.id as string)
+      if (topRole === 'director') {
+        const { data: link } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', topId).maybeSingle()
+        if (link?.gc_id) {
+          const { data: gc } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('id', link.gc_id).maybeSingle()
+          if (gc) ancestors.push(shape(gc))
+          prefix.push(link.gc_id as string)
+        } else {
+          prefix.push(UNASSIGNED_NODE_ID)
+        }
+      }
+      if (ceo) ancestors.push(shape(ceo))
+    }
+
+    const realPath = ancestors.map((a) => a.id).filter((id) => !prefix.includes(id)).reverse()
+
     return {
       success: true,
       // ancestors is nearest-first; the graph expands from the root down.
-      expandPath: ancestors.map((a) => a.id).reverse(),
+      expandPath: [...prefix, ...realPath],
       ancestors,
       self: { ...shape(selfRow), is_active: selfRow.is_active !== false },
       directReportCount: count || 0,

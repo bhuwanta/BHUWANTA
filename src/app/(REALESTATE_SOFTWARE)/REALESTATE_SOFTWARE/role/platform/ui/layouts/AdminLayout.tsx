@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, Users, Building2, Percent, Scale, ClipboardList, ClipboardPlus, Landmark, Blocks, Wallet, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
@@ -74,6 +75,8 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
     ...(showModules ? [{ path: '/modules', label: 'Modules', icon: Blocks }] : []),
     { path: '/settings', label: 'Settings', icon: Settings },
   ];
+  // Per-user order from Settings (migration 017); none saved = role default.
+  const { orderedItems, context: sidebarOrder } = useSidebarOrder(navItems);
 
   const isActive = (path: string, exact?: boolean) => {
     const full = `${basePath}${path}`;
@@ -121,7 +124,7 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
         </div>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {navItems.map((item) => {
+          {orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${basePath}${item.path}`;
             const active = isActive(item.path, item.exact);
@@ -166,7 +169,9 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">{children}</main>
+      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
+        <SidebarOrderContext.Provider value={sidebarOrder}>{children}</SidebarOrderContext.Provider>
+      </main>
     </div>
   );
 }

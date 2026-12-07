@@ -72,6 +72,8 @@ export async function ensurePasswordsModuleExists() {
 
 export async function ensureHierarchyModuleExists() {
   try {
+    const _gate = await requireAdminPeer();
+    if (!_gate.ok) return;
     const supabaseAdmin = createServiceClient();
 
     const { data: existing } = await supabaseAdmin
@@ -193,6 +195,8 @@ async function seedModuleForAllSalesTiers(moduleKey: string, moduleName: string,
 }
 
 export async function ensureNewRegistrationModuleExists() {
+  const _gate = await requireAdminPeer();
+  if (!_gate.ok) return;
   await seedModuleForAllSalesTiers(
     'new_registration',
     'New Registration',
@@ -201,6 +205,8 @@ export async function ensureNewRegistrationModuleExists() {
 }
 
 export async function ensureRegistrationStatusModuleExists() {
+  const _gate = await requireAdminPeer();
+  if (!_gate.ok) return;
   await seedModuleForAllSalesTiers(
     'registration_status',
     'Registration Status',
@@ -236,6 +242,8 @@ async function seedModuleForRoles(moduleKey: string, moduleName: string, descrip
 }
 
 export async function ensurePageModulesExist() {
+  const _gate = await requireAdminPeer();
+  if (!_gate.ok) return;
   await Promise.all([
     seedModuleForAllSalesTiers('dashboard', 'Dashboard', "Allows selected sales-tier roles to see their Dashboard. Customer has no Dashboard, so it isn't listed here."),
     seedModuleForAllSalesTiers('areas_projects', 'Areas & Projects', 'Allows selected sales-tier roles to browse areas and projects.'),

@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 // Scope + availability helpers shared by the registrations badge in
 // platform/access and the registration-status module. Deliberately NOT a
 // 'use server' file: getVisiblePendingRegistrationIds takes a Supabase
@@ -38,15 +39,18 @@ export async function getVisiblePendingRegistrationIds(
   supabaseAdmin: ReturnType<typeof createServiceClient>,
   caller: { id: string; role: Parameters<typeof isAdminPeer>[0] }
 ): Promise<string[] | null> {
-  let query = supabaseAdmin.from('s_new_registrations').select('id').eq('status', 'pending_registration')
+  let submitterScope: string[] | null = null
 
   if (!isAdminPeer(caller.role) && !isOperationManager(caller.role)) {
     if (!isSalesRole(caller.role)) return null
     const downlineIds = await getDownlineIds(supabaseAdmin, caller.id)
-    query = query.in('submitted_by', [caller.id, ...downlineIds])
+    submitterScope = [caller.id, ...downlineIds]
   }
 
-  const { data, error } = await query
+  const { data, error } = await fetchAllRows(() => {
+    const q = supabaseAdmin.from('s_new_registrations').select('id').eq('status', 'pending_registration')
+    return submitterScope ? q.in('submitted_by', submitterScope) : q
+  })
   if (error) throw error
   return (data || []).map((r: any) => r.id as string)
 }

@@ -1,4 +1,5 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
@@ -17,10 +18,10 @@ export async function getMyEarningsAction() {
     if (!caller) return { success: false, totalEarned: 0, totalPaid: 0, totalPending: 0 }
 
     const supabaseAdmin = createServiceClient()
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await fetchAllRows(() => supabaseAdmin
       .from('s_sales_payouts')
       .select('amount, payout_status')
-      .eq('payee_id', caller.id)
+      .eq('payee_id', caller.id))
 
     if (error) throw error
 
@@ -125,5 +126,48 @@ export async function getAdminDashboardStatsAction() {
       registrationCounts: { pending_registration: 0, registration_done: 0, cancelled: 0 },
       commissionPercentage: null as number | null,
     };
+  }
+}
+
+/** IT-only: how many emails Resend can still send today. Resend's API
+ * exposes no "remaining" figure on read endpoints, so this counts the
+ * emails listed since 00:00 UTC (Resend's daily quota window) and
+ * subtracts that from the plan's daily cap — RESEND_DAILY_LIMIT, default
+ * 100 (the free plan). The list is newest-first, so paging stops at the
+ * first page that reaches back past today. */
+export async function getEmailQuotaAction(): Promise<
+  { success: true; sentToday: number; dailyLimit: number; remaining: number } | { success: false; error: string }
+> {
+  try {
+    const caller = await verifyCaller()
+    if (!caller || caller.role !== 'it') return { success: false, error: 'Not authorized.' }
+
+    const apiKey = process.env.RESEND_API_KEY
+    if (!apiKey) return { success: false, error: 'RESEND_API_KEY is not set.' }
+
+    const dailyLimit = Number(process.env.RESEND_DAILY_LIMIT) || 100
+    const startOfDayUtc = new Date()
+    startOfDayUtc.setUTCHours(0, 0, 0, 0)
+
+    let sentToday = 0
+    let after: string | undefined
+    // Hard stop at 20 pages (2,000 emails) — well above any daily cap
+    // this card is meant for, and keeps a runaway loop off the rate limit.
+    for (let page = 0; page < 20; page++) {
+      const url = `https://api.resend.com/emails?limit=100${after ? `&after=${after}` : ''}`
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` }, cache: 'no-store' })
+      if (!res.ok) return { success: false, error: `Resend API error (${res.status}).` }
+      const body = (await res.json()) as { has_more?: boolean; data?: { id: string; created_at: string }[] }
+      const rows = body.data || []
+      const todays = rows.filter((r) => new Date(r.created_at.replace(' ', 'T').replace(/\+00$/, 'Z')) >= startOfDayUtc)
+      sentToday += todays.length
+      if (!body.has_more || rows.length === 0 || todays.length < rows.length) break
+      after = rows[rows.length - 1].id
+    }
+
+    return { success: true, sentToday, dailyLimit, remaining: Math.max(0, dailyLimit - sentToday) }
+  } catch (error: any) {
+    console.error('getEmailQuotaAction error:', error)
+    return { success: false, error: error?.message || 'Failed to read email quota.' }
   }
 }

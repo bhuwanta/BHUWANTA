@@ -1,4 +1,5 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
@@ -26,7 +27,17 @@ async function requireCanViewPayouts() {
   // have to run the disbursement pipeline.
   const mod = await requirePageModule('payouts')
   if (!mod.ok) return { ok: false as const, error: mod.error }
-  return { ok: true as const, role: caller.role }
+  return { ok: true as const, role: caller.role, id: caller.id }
+}
+
+/** Governing Council sees only their own commission and the people
+ * below them: just the sales whose chain ran through them (they have a
+ * payout line on it), and on those, never the Company (ceo) lines above
+ * them nor another Governing Council member's line. Every other viewer
+ * role keeps the full company-wide view. Applied server-side, so the
+ * hidden rows never reach the browser at all. */
+function isHiddenFromGc(line: { role?: string; payee_id?: string }, callerId: string) {
+  return line.role === 'ceo' || (line.role === 'governing_council' && line.payee_id !== callerId)
 }
 
 /** The sole authorized approver for actually marking a payout paid. */
@@ -54,10 +65,10 @@ export async function getAllPayoutsAction() {
     if (!verified.ok) return { success: false, data: [] as any[], saleTotals: {} as Record<string, SaleTotals>, canApprove: false, error: verified.error }
 
     const supabaseAdmin = createServiceClient()
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await fetchAllRows(() => supabaseAdmin
       .from('s_sales_payouts')
       .select(`
-        id, role, commission_percentage, tier_percentage, previous_tier_percentage, computed_amount, amount, payout_status, scheduled_for, processed_at, created_at,
+        id, payee_id, role, commission_percentage, tier_percentage, previous_tier_percentage, computed_amount, amount, payout_status, scheduled_for, processed_at, created_at,
         payee:s_realestate_users!payee_id ( full_name ),
         s_new_registrations (
           id, plot_size_sqyd, submitted_at, customer_name,
@@ -66,11 +77,15 @@ export async function getAllPayoutsAction() {
           seller:s_realestate_users!submitted_by ( full_name, role )
         )
       `)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }))
 
     if (error) throw error
 
-    const rows = data || []
+    let rows: any[] = data || []
+    if (verified.role === 'governing_council') {
+      const mySales = new Set(rows.filter((r) => r.payee_id === verified.id).map((r) => r.s_new_registrations?.id))
+      rows = rows.filter((r) => mySales.has(r.s_new_registrations?.id) && !isHiddenFromGc(r, verified.id))
+    }
     const saleTotals: Record<string, SaleTotals> = {}
     for (const row of rows as any[]) {
       const regId = row.s_new_registrations?.id
@@ -161,7 +176,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
       }
 
     const supabaseAdmin = createServiceClient()
-    const [{ data: reg }, { data: lines }] = await Promise.all([
+    const [{ data: reg }, { data: allLines }] = await Promise.all([
       supabaseAdmin
         .from('s_new_registrations')
         .select(
@@ -173,7 +188,14 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
         .maybeSingle(),
       supabaseAdmin.from('s_sales_payouts').select('payee_id, role, commission_percentage, tier_percentage, previous_tier_percentage, amount').eq('registration_id', registrationId),
     ])
-    if (!reg)
+    let lines: any[] = allLines || []
+    const isGc = verified.role === 'governing_council'
+    if (isGc) {
+      // Same rule as getAllPayoutsAction: a sale that didn't run through
+      // this Governing Council member reads as not found, not forbidden.
+      lines = lines.some((l) => l.payee_id === verified.id) ? lines.filter((l) => !isHiddenFromGc(l, verified.id)) : []
+    }
+    if (!reg || (isGc && lines.length === 0))
       return {
         success: false,
         error: 'Sale not found.',
@@ -222,8 +244,11 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
     // the wing — so a path built only from ancestors would leave the
     // graph collapsed above the Governing Council and hide a payee who
     // IS on this sale.
-    const { data: topRows } = await supabaseAdmin.from('s_realestate_users').select('id').eq('role', 'ceo').eq('is_active', true)
-    expandPath.push(...(topRows || []).map((r: any) => r.id as string))
+    // Not for Governing Council, who don't see the Company lines.
+    if (!isGc) {
+      const { data: topRows } = await supabaseAdmin.from('s_realestate_users').select('id').eq('role', 'ceo').eq('is_active', true)
+      expandPath.push(...(topRows || []).map((r: any) => r.id as string))
+    }
 
     if (directorId) {
       const { data: assignment } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', directorId).maybeSingle()
