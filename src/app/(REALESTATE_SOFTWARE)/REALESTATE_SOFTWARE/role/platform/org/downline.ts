@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 // Shared s_realestate_users.parent_id tree-walking helpers — used by
 // user-management (downline scoping, §4), the commission payout engine
 // (upline chain, §3b), and the registrations/dashboard scoping for
@@ -17,7 +18,7 @@ export async function getDownlineIds(supabaseAdmin: ServiceClient, rootId: strin
   const ids: string[] = []
   let frontier = [rootId]
   while (frontier.length > 0) {
-    const { data } = await supabaseAdmin.from('s_realestate_users').select('id').in('parent_id', frontier)
+    const { data } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id').in('parent_id', frontier))
     const nextIds = (data || []).map((r: any) => r.id as string)
     ids.push(...nextIds)
     frontier = nextIds
@@ -50,7 +51,7 @@ export async function getSubtreePendingSales(supabaseAdmin: ServiceClient, rootI
   const downlineIds = await getDownlineIds(supabaseAdmin, rootId)
   const scopeIds = [rootId, ...downlineIds]
 
-  const { data } = await supabaseAdmin
+  const { data } = await fetchAllRows(() => supabaseAdmin
     .from('s_new_registrations')
     .select(
       `id, plot_size_sqyd, submitted_at, customer_name,
@@ -60,7 +61,7 @@ export async function getSubtreePendingSales(supabaseAdmin: ServiceClient, rootI
     )
     .in('submitted_by', scopeIds)
     .eq('status', 'pending_registration')
-    .order('submitted_at', { ascending: true })
+    .order('submitted_at', { ascending: true }))
 
   return (data || []).map((r: any) => ({
     registrationId: r.id as string,

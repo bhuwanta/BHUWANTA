@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, MapPin, Building2, ClipboardList, Clock, CheckCircle2, Ban, IndianRupee, Percent, Loader2, Network } from 'lucide-react';
-import { getAdminDashboardStatsAction, getMyEarningsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/dashboard/admin-actions';
+import { Users, MapPin, Building2, ClipboardList, Clock, CheckCircle2, Ban, IndianRupee, Percent, Loader2, Network, Mail } from 'lucide-react';
+import { getAdminDashboardStatsAction, getMyEarningsAction, getEmailQuotaAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/dashboard/admin-actions';
 import { isCommissionEligible, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
 
 interface AdminDashboardProps {
@@ -14,6 +14,14 @@ export default function AdminDashboard({ currentUserRole, currentUserId }: Admin
   const [stats, setStats] = useState<Awaited<ReturnType<typeof getAdminDashboardStatsAction>> | null>(null);
   const [earnings, setEarnings] = useState<{ totalEarned: number; totalPaid: number; totalPending: number } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [emailQuota, setEmailQuota] = useState<Awaited<ReturnType<typeof getEmailQuotaAction>> | null>(null);
+
+  // IT-only, loaded separately so a slow/unreachable Resend API never
+  // holds up the rest of the dashboard.
+  useEffect(() => {
+    if (currentUserRole !== 'it') return;
+    getEmailQuotaAction().then(setEmailQuota);
+  }, [currentUserRole]);
 
   useEffect(() => {
     const load = async () => {
@@ -51,6 +59,38 @@ export default function AdminDashboard({ currentUserRole, currentUserId }: Admin
           <p className="text-[#5a6a82] text-sm mt-1">System-wide overview.</p>
         </div>
         {currentUserRole === 'it' && (
+          <div className="flex items-center gap-3 flex-wrap">
+          <div
+            className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl px-4 py-2 flex items-center gap-3"
+            title={
+              emailQuota?.success
+                ? `${emailQuota.sentToday} of ${emailQuota.dailyLimit} sent today (resets at 00:00 UTC / 5:30 AM IST)`
+                : emailQuota?.error || 'Loading email quota...'
+            }
+          >
+            <div
+              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                emailQuota?.success && emailQuota.remaining <= emailQuota.dailyLimit * 0.1 ? 'bg-red-50' : 'bg-[#1e3a5f]/10'
+              }`}
+            >
+              <Mail className={`w-4 h-4 ${emailQuota?.success && emailQuota.remaining <= emailQuota.dailyLimit * 0.1 ? 'text-red-600' : 'text-[#1e3a5f]'}`} />
+            </div>
+            <div>
+              <p className="text-[10px] text-[#5a6a82] font-semibold uppercase tracking-wide leading-none">Emails Left Today</p>
+              <p className="text-lg font-bold text-[#0f1d33] leading-tight mt-0.5">
+                {!emailQuota ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#c4a55a] my-1" />
+                ) : emailQuota.success ? (
+                  <>
+                    {emailQuota.remaining}
+                    <span className="text-xs font-medium text-[#5a6a82]"> / {emailQuota.dailyLimit}</span>
+                  </>
+                ) : (
+                  <span className="text-xs font-medium text-red-600">Unavailable</span>
+                )}
+              </p>
+            </div>
+          </div>
           <a
             href="/REALESTATE_SOFTWARE/role/hierarchy"
             target="_blank"
@@ -60,6 +100,7 @@ export default function AdminDashboard({ currentUserRole, currentUserId }: Admin
             <Network className="w-4 h-4" />
             Visualize Hierarchy
           </a>
+          </div>
         )}
       </div>
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import React, { useState } from 'react';
 import { Settings, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { changeOwnPasswordAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/settings/actions';
@@ -46,7 +47,7 @@ export default function SelfSettingsPage() {
             <Settings className="w-6 h-6 text-[#c4a55a]" />
             Settings
           </h1>
-          <p className="text-[#5a6a82] text-sm mt-1">Change your account password.</p>
+          <p className="text-[#5a6a82] text-sm mt-1">Change your account password and arrange your sidebar.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 space-y-4">
@@ -113,6 +114,10 @@ export default function SelfSettingsPage() {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Update Password'}
           </button>
         </form>
+
+        <div className="mt-6">
+          <SidebarOrderCard />
+        </div>
       </div>
     </div>
   );

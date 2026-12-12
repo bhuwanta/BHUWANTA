@@ -1,4 +1,6 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/list-all-auth-users'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
@@ -11,6 +13,7 @@ import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWA
 import { requireCanViewRegistrations, requireCanCreateRegistration } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access'
 import { isMissingTableError, getVisiblePendingRegistrationIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/registrations-scope'
 import { getSetPasswordUrl } from '@/lib/site-url'
+import { normalizePhone, validatePhone } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/phone-policy'
 
 /** Clears this user's Registrations badge by marking every pending
  * registration currently visible to them as read. Purely a per-user
@@ -91,7 +94,10 @@ export async function getRegistrationsAction() {
 
     const supabaseAdmin = createServiceClient()
 
-    let query = supabaseAdmin
+    // A fresh builder per page (see fetchAllRows).
+    let submitterScope: string[] | null = null
+    const buildQuery = () => {
+      const q = supabaseAdmin
       .from('s_new_registrations')
       .select(`
         id, plot_size_sqyd, base_price_at_submission, mrp_at_submission,
@@ -105,6 +111,8 @@ export async function getRegistrationsAction() {
         seller:s_realestate_users!submitted_by ( full_name, role )
       `)
       .order('submitted_at', { ascending: false })
+      return submitterScope ? q.in('submitted_by', submitterScope) : q
+    }
 
     const canMarkDone = isOperationManager(caller.role)
     const companyWide = isAdminPeer(caller.role) || isOperationManager(caller.role)
@@ -114,10 +122,10 @@ export async function getRegistrationsAction() {
         return { success: false, data: [], canMarkDone: false, companyWide: false, error: 'Not available for this role.' }
       }
       const downlineIds = await getDownlineIds(supabaseAdmin, caller.id)
-      query = query.in('submitted_by', [caller.id, ...downlineIds])
+      submitterScope = [caller.id, ...downlineIds]
     }
 
-    const { data, error } = await query
+    const { data, error } = await fetchAllRows(buildQuery)
     if (error) throw error
 
     // Tag each row with this user's own read state so the page can show
@@ -410,22 +418,26 @@ export async function undoPaymentAction(registrationId: string, note: string) {
  * other account, only have it in Supabase Auth), so it's merged in from
  * listUsers() — the same pattern createRegistrationAction already uses
  * for its emailTaken check — rather than filtered in SQL. */
-export async function searchCustomersAction(query: string) {
+type CustomerMatch = { id: string; full_name: string; phone: string; email: string; last_address: string }
+
+export async function searchCustomersAction(
+  query: string
+): Promise<{ success: true; customers: CustomerMatch[]; error?: undefined } | { success: false; error: string; customers?: undefined }> {
   try {
     const caller = await verifyCaller()
     if (!caller) return { success: false, error: 'Not authenticated.' }
-    if (!isSalesRole(caller.role) && caller.role !== 'ceo') {
-      return { success: false, error: 'Only sales-tier roles (and CEO) can search customers.' }
+    if (!isSalesRole(caller.role) && caller.role !== 'ceo' && caller.role !== 'governing_council') {
+      return { success: false, error: 'Only roles that can register a sale can search customers.' }
     }
 
     const trimmedQuery = query.trim().toLowerCase()
     if (trimmedQuery.length < 3) return { success: true, customers: [] as { id: string; full_name: string; phone: string; email: string; last_address: string }[] }
 
     const supabaseAdmin = createServiceClient()
-    const { data: profiles } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, phone').eq('role', 'customer')
+    const { data: profiles } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id, full_name, phone').eq('role', 'customer'))
     if (!profiles || profiles.length === 0) return { success: true, customers: [] }
 
-    const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
+    const { data: authUsersData } = await listAllAuthUsers(supabaseAdmin)
     const emailById = new Map((authUsersData?.users || []).map((u: any) => [u.id, (u.email || '') as string]))
 
     const matches = profiles
@@ -440,11 +452,11 @@ export async function searchCustomersAction(query: string) {
     // snapshot, so "their address" is whatever their most recent
     // registration recorded. Newest-first, and the Map keeps only the
     // first (newest) row seen per customer.
-    const { data: addressRows } = await supabaseAdmin
+    const { data: addressRows } = await fetchAllRows(() => supabaseAdmin
       .from('s_new_registrations')
       .select('customer_user_id, customer_address, submitted_at')
       .in('customer_user_id', matches.map((c: { id: string }) => c.id))
-      .order('submitted_at', { ascending: false })
+      .order('submitted_at', { ascending: false }))
 
     const lastAddressById = new Map<string, string>()
     for (const row of (addressRows || []) as any[]) {
@@ -513,6 +525,14 @@ export async function createRegistrationAction(input: {
     if (!input.plotSizeSqyd || input.plotSizeSqyd <= 0) {
       return { success: false, error: 'Enter a valid plot size.' }
     }
+    // A new customer's phone is their login-matching key (see the
+    // returning-customer lookup below) — normalize to bare digits and
+    // enforce exactly 10, the same policy as staff accounts.
+    if (!input.existingCustomerId) {
+      input = { ...input, customerPhone: normalizePhone(input.customerPhone || '') }
+      const phoneError = validatePhone(input.customerPhone!)
+      if (phoneError) return { success: false, error: phoneError }
+    }
     if (!input.existingCustomerId && (!input.customerName?.trim() || !input.customerPhone?.trim() || !input.customerEmail?.trim())) {
       return { success: false, error: 'Customer name, phone, and email are required.' }
     }
@@ -523,7 +543,9 @@ export async function createRegistrationAction(input: {
     // admin peers, §2), so there's no "assigned Project" concept to
     // check — CEO may sell any Project company-wide, same scope as
     // getMyProjectsAction gives them for the dropdown itself.
-    if (caller.role === 'ceo') {
+    // Governing Council likewise has no parent_id/Director above them,
+    // so they sell company-wide too.
+    if (caller.role === 'ceo' || caller.role === 'governing_council') {
       const { data: projectExists } = await supabaseAdmin.from('s_projects').select('id').eq('id', input.projectId).maybeSingle()
       if (!projectExists) return { success: false, error: 'Project not found.' }
     } else {
@@ -550,6 +572,12 @@ export async function createRegistrationAction(input: {
       return { success: false, error: 'This project has no valid Base Price set yet — ask IT, CEO, or Governing Council to set one before submitting a sale.' }
     }
 
+    if (!Number.isFinite(input.plotSizeSqyd) || input.plotSizeSqyd > 1_000_000) {
+      return { success: false, error: 'Enter a valid plot size.' }
+    }
+    if (input.finalTotalAmount != null && (!Number.isFinite(input.finalTotalAmount) || input.finalTotalAmount <= 0)) {
+      return { success: false, error: 'Enter a valid final amount.' }
+    }
     const mrp = input.finalTotalAmount != null ? computeRatePerSqyd(input.finalTotalAmount, input.plotSizeSqyd) : project.mrp_default
     if (mrp == null || Number(mrp) <= 0) {
       return { success: false, error: 'No valid MRP set for this project — enter one, or ask IT/CEO/GC to set a default.' }
@@ -589,7 +617,7 @@ export async function createRegistrationAction(input: {
       // globally unique email — check upfront rather than letting the
       // create call fail, so the seller gets a clear, specific message
       // instead of a raw Auth API error string.
-      const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
+      const { data: authUsersData } = await listAllAuthUsers(supabaseAdmin)
       const emailTaken = (authUsersData?.users || []).some((u: any) => u.email?.toLowerCase() === input.customerEmail!.toLowerCase())
       if (emailTaken) {
         return { success: false, error: 'This email already exists — please use a different email for this customer.' }

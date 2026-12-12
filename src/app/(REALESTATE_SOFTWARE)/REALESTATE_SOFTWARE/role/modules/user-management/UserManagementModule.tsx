@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserPlus, UserCheck, Loader2, AlertCircle, Search, ChevronLeft, ChevronRight, X, Eye, EyeOff, Network, Edit2, Trash2, CheckCircle2, Users, GitBranch, Clock, KeyRound, ShieldAlert } from 'lucide-react';
+import { UserPlus, UserCheck, Loader2, AlertCircle, Search, ChevronLeft, ChevronRight, X, Eye, EyeOff, Network, Edit2, Trash2, CheckCircle2, Users, GitBranch, Clock, KeyRound, ShieldAlert, Percent } from 'lucide-react';
 import {
   createExecutiveAction,
   getExecutivesAction,
@@ -20,7 +20,7 @@ import {
   type BulkPasswordUser,
 } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/bulk-password-reset/actions';
 import { getDirectorGcAssignmentsAction, setDirectorGcAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payout-rules/actions';
-import { getSalesRoleOrderAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
+import { getSalesRoleOrderAction, getCommissionRatesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
 import { ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
 import SearchableSelect from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/SearchableSelect';
@@ -120,6 +120,16 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   // of sitting on a static spinner for however long 1,000+ accounts take.
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
 
+  // ---------- Bulk delete ----------
+  // Keyed by user id, and kept across role-tab / search / page changes, so
+  // people can be picked from several categories and deleted in one go.
+  // Name + role are stored alongside so the selection bar and confirm
+  // step can describe users that are no longer on the current page.
+  const [deleteSelected, setDeleteSelected] = useState<Map<string, { full_name: string; role: string }>>(new Map());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteProgress, setBulkDeleteProgress] = useState<{ done: number; total: number } | null>(null);
+  const [bulkDeleteResult, setBulkDeleteResult] = useState<{ deleted: number; failures: { name: string; error: string }[] } | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState<RealEstateRole | 'all'>('all');
@@ -143,6 +153,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   // Commissions page isn't reflected there, so every label lookup on
   // this page falls back to this dynamic map via roleLabel().
   const [dynamicLabels, setDynamicLabels] = useState<Record<string, string>>({});
+  // role -> commission %, for the Commission card beside Total Users.
+  const [commissionRates, setCommissionRates] = useState<Record<string, number>>({});
   const roleLabel = (role: string): string => dynamicLabels[role] || ROLE_LABELS[role as RealEstateRole] || role;
 
   useEffect(() => {
@@ -155,6 +167,13 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   useEffect(() => {
     getCreatableRolesAction(currentUserRole).then(setCreatableRoles);
     getFilterableRolesAction(currentUserRole).then(setFilterableRoles);
+    getCommissionRatesAction().then((res) => {
+      const map: Record<string, number> = {};
+      (res.data || []).forEach((r: any) => {
+        map[r.role] = Number(r.percentage);
+      });
+      setCommissionRates(map);
+    });
     if (currentUserRole === 'it') setBulkPasswordEnabled(true);
     else checkBulkPasswordModuleStatusAction(currentUserRole).then((res) => setBulkPasswordEnabled(res.isEnabled));
     Promise.all([getSalesRoleOrderAction(), getFixedRoleLabelsAction()]).then(([roleOrderRes, fixedLabelsRes]) => {
@@ -369,6 +388,79 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
     }
   };
 
+  // Same client-side rule as the per-row delete button's visibility for
+  // IT protection + self; every other guard (downline, financial history,
+  // last active OM/Company) is re-checked server-side per user by
+  // deleteExecutiveAction, and any refusal is reported back per person.
+  const canSelectForDelete = (user: any) => user.id !== currentUserId && !(user.role === 'it' && currentUserRole !== 'it');
+
+  const toggleDeleteSelect = (user: any) => {
+    setDeleteSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(user.id)) next.delete(user.id);
+      else next.set(user.id, { full_name: user.full_name, role: user.role });
+      return next;
+    });
+  };
+
+  const selectableOnPage = users.filter(canSelectForDelete);
+  const allOnPageSelected = selectableOnPage.length > 0 && selectableOnPage.every((u) => deleteSelected.has(u.id));
+
+  const toggleSelectPage = () => {
+    setDeleteSelected((prev) => {
+      const next = new Map(prev);
+      if (allOnPageSelected) selectableOnPage.forEach((u) => next.delete(u.id));
+      else selectableOnPage.forEach((u) => next.set(u.id, { full_name: u.full_name, role: u.role }));
+      return next;
+    });
+  };
+
+  const selectedRoleCounts = Array.from(deleteSelected.values()).reduce<Record<string, number>>((acc, u) => {
+    acc[u.role] = (acc[u.role] || 0) + 1;
+    return acc;
+  }, {});
+
+  const handleBulkDelete = async () => {
+    const entries = Array.from(deleteSelected.entries());
+    if (entries.length === 0) return;
+    const confirmed = window.confirm(
+      `Are you absolutely sure you want to PERMANENTLY DELETE ${entries.length} user${entries.length === 1 ? '' : 's'}? This action cannot be undone.\n\nAnyone who still has people reporting to them or has financial history will be skipped.`
+    );
+    if (!confirmed) return;
+
+    setBulkDeleting(true);
+    setBulkDeleteProgress({ done: 0, total: entries.length });
+    let deleted = 0;
+    const failures: { name: string; error: string }[] = [];
+    const remaining = new Map(deleteSelected);
+
+    // Sequential on purpose: the last-active-OM/Company and downline
+    // guards read live state, so deleting in parallel could let two
+    // requests each think the other one is still there.
+    for (let i = 0; i < entries.length; i++) {
+      const [id, info] = entries[i];
+      try {
+        const res = await deleteExecutiveAction(currentUserRole, currentUserId, id);
+        if (res.success) {
+          deleted++;
+          remaining.delete(id);
+        } else {
+          failures.push({ name: info.full_name || 'Unnamed', error: res.error || 'Unknown error' });
+        }
+      } catch (e: any) {
+        failures.push({ name: info.full_name || 'Unnamed', error: e?.message || 'Unknown error' });
+      }
+      setBulkDeleteProgress({ done: i + 1, total: entries.length });
+    }
+
+    // Failed users stay selected so they can be fixed and retried.
+    setDeleteSelected(remaining);
+    setBulkDeleting(false);
+    setBulkDeleteProgress(null);
+    setBulkDeleteResult({ deleted, failures });
+    await fetchUsers(true);
+  };
+
   const openEditModal = (user: any) => {
     setIsEditMode(true);
     setEditingUserId(user.id);
@@ -524,13 +616,81 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                 </div>
               </div>
             )}
+            {(() => {
+              // Only on a specific role tab: that role's own tier rate, or
+              // "None" for roles never paid (IT, Operation Manager,
+              // Customer). Hidden on "All".
+              if (roleFilter === 'all') return null;
+              const rate = commissionRates[roleFilter];
+              return (
+                <div
+                  className="shrink-0 bg-white border border-[#e8ecf2] shadow-sm rounded-xl px-4 py-2 flex items-center gap-3"
+                  title={`${roleLabel(roleFilter)} tier commission rate`}
+                >
+                  <div className="w-9 h-9 rounded-lg bg-[#c4a55a]/10 flex items-center justify-center shrink-0">
+                    <Percent className="w-4 h-4 text-[#c4a55a]" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-[#5a6a82] font-semibold uppercase tracking-wide leading-none">
+                      {roleLabel(roleFilter)} Commission
+                    </p>
+                    <p className="text-lg font-bold text-[#0f1d33] leading-tight mt-0.5">{rate != null ? `${rate}%` : 'None'}</p>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
+
+          {deleteSelected.size > 0 && (
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-red-50 border border-red-100 rounded-lg px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-semibold text-red-700">
+                  {deleteSelected.size} user{deleteSelected.size === 1 ? '' : 's'} selected
+                </span>
+                {Object.entries(selectedRoleCounts).map(([role, count]) => (
+                  <span key={role} className={`px-2 py-0.5 rounded text-xs font-semibold ${ROLE_BADGE_CLASS[role as RealEstateRole] || 'bg-emerald-50 text-emerald-600'}`}>
+                    {roleLabel(role)}: {count}
+                  </span>
+                ))}
+                <span className="text-xs text-[#5a6a82]">— selection is kept while you switch tabs, search, or change pages</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setDeleteSelected(new Map())}
+                  disabled={bulkDeleting}
+                  className="px-3 py-1.5 text-xs font-semibold text-[#5a6a82] hover:bg-white rounded-lg transition-colors disabled:opacity-50"
+                >
+                  Clear
+                </button>
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={bulkDeleting}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {bulkDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  {bulkDeleting && bulkDeleteProgress
+                    ? `Deleting ${bulkDeleteProgress.done} / ${bulkDeleteProgress.total}...`
+                    : `Delete ${deleteSelected.size} Selected`}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-left border-collapse relative min-w-[900px]">
             <thead className="bg-[#f7f8fa] sticky top-0 z-10 shadow-[0_1px_0_#e8ecf2]">
               <tr className="text-[13px] uppercase tracking-wider text-[#5a6a82]">
+                <th className="py-4 pl-5 pr-1 w-10">
+                  <input
+                    type="checkbox"
+                    checked={allOnPageSelected}
+                    onChange={toggleSelectPage}
+                    disabled={loadingData || selectableOnPage.length === 0 || bulkDeleting}
+                    className="w-4 h-4 accent-[#c4a55a] cursor-pointer disabled:cursor-not-allowed"
+                    title={allOnPageSelected ? 'Unselect everyone on this page' : 'Select everyone on this page'}
+                  />
+                </th>
                 <th className="py-4 px-5 font-semibold w-20 whitespace-nowrap">Sr. No.</th>
                 <th className="py-4 px-5 font-semibold w-40 whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('bhuwanta_id')}>
                   Bhuwanta ID <SortIcon col="bhuwanta_id" />
@@ -553,14 +713,30 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
             <tbody className="text-sm text-[#0f1d33] divide-y divide-[#e8ecf2]">
               {loadingData ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center">
+                  <td colSpan={8} className="py-12 text-center">
                     <Loader2 className="w-6 h-6 animate-spin text-[#c4a55a] mx-auto mb-2" />
                     <p className="text-[#5a6a82] text-sm">Loading users...</p>
                   </td>
                 </tr>
               ) : (
                 users.map((user, index) => (
-                  <tr key={user.id} className="hover:bg-[#f3f5f8] transition-colors">
+                  <tr key={user.id} className={`transition-colors ${deleteSelected.has(user.id) ? 'bg-red-50/60 hover:bg-red-50' : 'hover:bg-[#f3f5f8]'}`}>
+                    <td className="py-4 pl-5 pr-1">
+                      <input
+                        type="checkbox"
+                        checked={deleteSelected.has(user.id)}
+                        onChange={() => toggleDeleteSelect(user)}
+                        disabled={!canSelectForDelete(user) || bulkDeleting}
+                        className="w-4 h-4 accent-[#c4a55a] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        title={
+                          user.id === currentUserId
+                            ? 'You cannot delete your own account'
+                            : !canSelectForDelete(user)
+                              ? 'Only IT can delete an IT Admin account'
+                              : 'Select for bulk delete'
+                        }
+                      />
+                    </td>
                     <td className="py-4 px-5 text-[#5a6a82] text-sm whitespace-nowrap">{(currentPage - 1) * itemsPerPage + index + 1}</td>
                     <td className="py-4 px-5 font-mono text-sm text-[#0f1d33] font-semibold whitespace-nowrap">{user.bhuwanta_id || 'Pending...'}</td>
                     <td className="py-4 px-5 font-medium text-[#0f1d33] whitespace-nowrap">{user.full_name}</td>
@@ -612,6 +788,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         three icons visibly stepping up and down. */}
                     <td className="py-4 px-5 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
+                        {/* IT and Operation Manager sit outside the org chart — no tree. */}
+                        {user.role !== 'it' && user.role !== 'operation_manager' && (
                         <a
                           href={`/REALESTATE_SOFTWARE/role/hierarchy?focus=${user.id}`}
                           target="_blank"
@@ -621,6 +799,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         >
                           <Network className="w-4 h-4" />
                         </a>
+                        )}
                         <button
                           onClick={() => openEditModal(user)}
                           className="flex items-center justify-center text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
@@ -644,7 +823,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
               )}
               {!loadingData && users.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-[#5a6a82]">
+                  <td colSpan={8} className="py-8 text-center text-[#5a6a82]">
                     No users found.
                   </td>
                 </tr>
@@ -1052,6 +1231,40 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Bulk delete result ---------- */}
+      {bulkDeleteResult && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0f1d33]/50 backdrop-blur-sm" onClick={() => setBulkDeleteResult(null)}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6 text-center shrink-0">
+              <CheckCircle2 className={`w-12 h-12 mx-auto mb-3 ${bulkDeleteResult.deleted > 0 ? 'text-emerald-500' : 'text-[#a0abbb]'}`} />
+              <p className="text-lg font-bold text-[#0f1d33]">
+                Deleted {bulkDeleteResult.deleted} user{bulkDeleteResult.deleted === 1 ? '' : 's'}.
+              </p>
+              {bulkDeleteResult.failures.length > 0 && (
+                <p className="text-sm text-red-600 mt-1">
+                  {bulkDeleteResult.failures.length} could not be deleted — they are still selected so you can fix and retry.
+                </p>
+              )}
+            </div>
+            {bulkDeleteResult.failures.length > 0 && (
+              <div className="overflow-y-auto px-4 pb-2 space-y-2">
+                {bulkDeleteResult.failures.map((f, i) => (
+                  <div key={i} className="border border-red-100 bg-red-50/50 rounded-lg p-3">
+                    <p className="text-sm font-semibold text-[#0f1d33]">{f.name}</p>
+                    <p className="text-xs text-[#5a6a82] mt-0.5">{f.error}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="p-4 border-t border-[#e8ecf2] bg-[#f7f8fa] flex justify-end shrink-0">
+              <button onClick={() => setBulkDeleteResult(null)} className="px-5 py-2 rounded-lg bg-[#0f1d33] text-white font-semibold text-sm hover:bg-[#1e3a5f] transition-colors">
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

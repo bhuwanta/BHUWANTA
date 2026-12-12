@@ -1,6 +1,7 @@
 'use server'
 
 import { createServiceClient } from '@/lib/supabase/server'
+import { syncAreasProjectsFromSanity } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/areas-projects/sanity-sync'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { findUplineDirectorId } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
@@ -34,9 +35,14 @@ export async function getMyProjectsAction() {
     const caller = await verifyCaller()
     if (!caller) return { success: false, data: [] as any[], error: 'Not authenticated.' }
 
+    // Pull any Sanity edits in first, so New Registration's project
+    // dropdown (and My Projects) see new/renamed projects without anyone
+    // having to open Areas & Projects. Throttled; never throws.
+    await syncAreasProjectsFromSanity()
+
     const supabaseAdmin = createServiceClient()
 
-    if (caller.role === 'ceo') {
+    if (caller.role === 'ceo' || caller.role === 'governing_council') {
       const { data, error } = await supabaseAdmin
         .from('s_projects')
         .select('id, name, location, google_maps_url, base_price, mrp_default, s_areas ( id, name )')

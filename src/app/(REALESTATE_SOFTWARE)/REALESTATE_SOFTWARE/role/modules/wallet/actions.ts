@@ -1,4 +1,5 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireCanViewWallet } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/wallet-access'
@@ -33,7 +34,7 @@ export async function getMyPayoutsAction() {
     const caller = verified.caller
 
     const supabaseAdmin = createServiceClient()
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await fetchAllRows(() => supabaseAdmin
       .from('s_sales_payouts')
       .select(`
         id, role, commission_percentage, tier_percentage, previous_tier_percentage, computed_amount, amount, payout_status, scheduled_for, processed_at, created_at,
@@ -45,7 +46,7 @@ export async function getMyPayoutsAction() {
         )
       `)
       .eq('payee_id', caller.id)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }))
 
     if (error) throw error
 

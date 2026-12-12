@@ -1,4 +1,6 @@
 'use server'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/list-all-auth-users'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
@@ -39,6 +41,7 @@ export async function checkUserManagementModuleStatusAction(role: RealEstateRole
  * letting the click through and only then bouncing off the server-side
  * guard with an alert. */
 export async function getSingletonRoleCountsAction(): Promise<{ operation_manager: number; ceo: number }> {
+  if (!(await verifyCaller())) return { operation_manager: 0, ceo: 0 }
   const supabaseAdmin = createServiceClient()
   const [om, ceo] = await Promise.all([
     supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', 'operation_manager').eq('is_active', true),
@@ -281,7 +284,9 @@ export async function getExecutivesAction(
         if (roleFilter !== 'all') q = q.eq('role', roleFilter)
       }
       if (searchQuery) {
-        q = q.or(`full_name.ilike.%${searchQuery}%,phone.ilike.%${searchQuery}%,bhuwanta_id.ilike.%${searchQuery}%`)
+        // Strip PostgREST filter syntax so the text can't add conditions.
+        const safe = searchQuery.replace(/[,()*%\\:"]/g, ' ').trim()
+        if (safe) q = q.or(`full_name.ilike.%${safe}%,phone.ilike.%${safe}%,bhuwanta_id.ilike.%${safe}%`)
       }
       return q
     }
@@ -351,7 +356,7 @@ export async function getExecutivesAction(
 
     // Fetch emails from auth.users (up to 1000 for mapping) — email lives
     // only in Supabase Auth, s_realestate_users has no email column.
-    const { data: authUsersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+    const { data: authUsersData } = await listAllAuthUsers(supabaseAdmin);
     const emailMap = new Map();
     if (authUsersData?.users) {
       authUsersData.users.forEach((u: any) => emailMap.set(u.id, u.email));
@@ -393,6 +398,17 @@ export async function updateExecutiveAction(
       return { success: false, error: `A ${callerRole.replace('_', ' ')} cannot manage a ${data.role.replace('_', ' ')} profile.` };
     }
 
+    // canManageRoleDynamic lets IT edit an existing Company (ceo) profile,
+    // but an edit must not turn someone else INTO Company — that would
+    // bypass the singleton check in createExecutiveAction — nor turn the
+    // Company account into another role and leave none behind.
+    {
+      const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).single();
+      if (existing && (existing.role === 'ceo') !== (data.role === 'ceo')) {
+        return { success: false, error: 'The Company role cannot be changed by editing. Create a Company account from Add User instead.' };
+      }
+    }
+
     if (!isAdminPeer(callerRole)) {
       const downlineIds = await getDownlineIds(supabaseAdmin, callerId);
       if (!downlineIds.includes(id)) {
@@ -426,6 +442,16 @@ export async function updateExecutiveAction(
     const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(id, updateData)
     if (authError) {
       console.error('Error updating auth user:', authError)
+      // Supabase Auth reports a duplicate email (users_email_partial_key,
+      // 23505) only as a generic 500 "Error updating user". Auth is shared
+      // with the website/CRM, so the clash is often an account that isn't
+      // even visible on this page — say so instead of the opaque message.
+      if (data.email && (authError.status === 500 || authError.status === 422 || /already|exists|registered/i.test(authError.message))) {
+        return {
+          success: false,
+          error: `The email "${data.email}" is already used by another login (this software, the CRM, or the website). Use a different email address.`,
+        }
+      }
       return { success: false, error: `Auth Update Error: ${authError.message}` }
     }
 
@@ -454,7 +480,7 @@ export async function toggleExecutiveStatusAction(
   _callerRole: RealEstateRole,
   _callerId: string,
   id: string,
-  currentStatus: boolean
+  _clientStatus: boolean
 ) {
   try {
     const verified = await verifyOrReject();
@@ -462,6 +488,13 @@ export async function toggleExecutiveStatusAction(
     const { id: callerId, role: callerRole } = verified;
 
     const supabaseAdmin = createServiceClient()
+
+    // Toggle from the REAL current status, not what the caller's
+    // (possibly stale) screen showed — a second tab or another admin may
+    // have changed it since. The guards below all key off this value.
+    const { data: statusRow } = await supabaseAdmin.from('s_realestate_users').select('is_active').eq('id', id).maybeSingle()
+    if (!statusRow) return { success: false, error: 'User not found.' }
+    const currentStatus = statusRow.is_active !== false
 
     if (!isAdminPeer(callerRole)) {
       const downlineIds = await getDownlineIds(supabaseAdmin, callerId);
@@ -712,6 +745,10 @@ export async function getCreatableRolesAction(callerRole: RealEstateRole): Promi
  * real registration, phone and Auth login, so offering it in the Add
  * User modal would produce an orphaned account with no sale attached. */
 export async function getFilterableRolesAction(callerRole: RealEstateRole): Promise<RealEstateRole[]> {
+  // callerRole is client-supplied: use the real session role instead.
+  const caller = await verifyCaller()
+  if (!caller) return []
+  callerRole = caller.role
   const creatable = await getCreatableRolesAction(callerRole)
   if (isAdminPeer(callerRole)) {
     // Fixed display order for the filter tabs (independent of
@@ -766,11 +803,11 @@ export async function getReportsToCandidatesAction(userId: string) {
 
     const ownDownline = new Set(await getDownlineIds(supabaseAdmin, userId))
 
-    const { data: candidates } = await supabaseAdmin
+    const { data: candidates } = await fetchAllRows(() => supabaseAdmin
       .from('s_realestate_users')
       .select('id, full_name, role')
       .eq('is_active', true)
-      .order('full_name', { ascending: true })
+      .order('full_name', { ascending: true }))
 
     const data = (candidates || [])
       .filter((c: any) => {

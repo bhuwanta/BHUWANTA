@@ -1,4 +1,5 @@
 'use server'
+import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/list-all-auth-users'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
@@ -35,7 +36,7 @@ export async function resetPasswordByEmailAction(email: string, newPassword: str
     // Supabase's admin listUsers doesn't take an email filter directly in
     // all client versions, so page through and match — bounded by
     // perPage, fine for this system's scale.
-    const { data: authUsersData, error: listError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
+    const { data: authUsersData, error: listError } = await listAllAuthUsers(supabaseAdmin)
     if (listError) {
       console.error('Error listing users:', listError)
       return { success: false, error: 'Could not look up users.' }

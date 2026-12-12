@@ -33,9 +33,12 @@ export async function requireCanViewRegistrations() {
 export async function requireCanCreateRegistration() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated, or your account is inactive.' }
-  if (caller.role === 'ceo') return { ok: true as const, caller }
+  // Company and Governing Council are the admin peers who sell directly:
+  // the customer they bring in is their own sale, and they earn on it as
+  // the seller (payout-engine.ts already handles a seller above Director).
+  if (caller.role === 'ceo' || caller.role === 'governing_council') return { ok: true as const, caller }
   if (!isSalesRole(caller.role)) {
-    return { ok: false as const, error: 'Only sales-tier roles (and Company) can submit a New Registration.' }
+    return { ok: false as const, error: 'Only sales-tier roles, Company and Governing Council can submit a New Registration.' }
   }
   if (!(await isModuleEnabledFor('new_registration', caller.role))) {
     return { ok: false as const, error: 'The New Registration module is not enabled for your role.' }
@@ -51,7 +54,7 @@ export async function checkMyRegistrationModulesAction(): Promise<{ newRegistrat
   const caller = await verifyCaller()
   if (!caller) return { newRegistration: false, registrationStatus: false }
   if (isAdminPeer(caller.role) || isOperationManager(caller.role)) {
-    return { newRegistration: caller.role === 'ceo', registrationStatus: true }
+    return { newRegistration: caller.role === 'ceo' || caller.role === 'governing_council', registrationStatus: true }
   }
   if (!isSalesRole(caller.role)) return { newRegistration: false, registrationStatus: false }
   const [newRegistration, registrationStatus] = await Promise.all([
