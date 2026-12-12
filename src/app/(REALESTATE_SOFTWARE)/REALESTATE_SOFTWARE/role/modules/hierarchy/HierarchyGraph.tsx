@@ -13,6 +13,7 @@ import {
   Background,
   Controls,
   MiniMap,
+  Panel,
   Handle,
   Position,
   type Node,
@@ -22,7 +23,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
-import { Loader2, ChevronRight, Building2, Users as UsersIcon, UserRound } from 'lucide-react';
+import { Loader2, ChevronRight, Building2, Users as UsersIcon, UserRound, Pause, Play } from 'lucide-react';
 import { getHierarchyChildrenAction, getHierarchyNodeAction, type HierarchyNode } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
 import type { SaleFinancials } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payouts/actions';
 
@@ -368,6 +369,16 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  // Pause / Resume for the automatic expansion (the whole-company walk and
+  // "open everything under the focused person"). Read through a ref inside
+  // the loops so pausing takes effect before the very next node is opened.
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+  const [autoRunning, setAutoRunning] = useState(Boolean(autoExpandAll || expandBelowId));
+  const waitWhilePaused = async (isCancelled: () => boolean) => {
+    while (pausedRef.current && !isCancelled()) await new Promise((r) => setTimeout(r, 150));
+  };
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const childrenCache = useRef<Map<string, HierarchyNode[]>>(new Map());
@@ -598,6 +609,8 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
       const queue = await loadChildren(null);
       let visits = 0;
       while (queue.length > 0 && !cancelled && visits < 20000) {
+        await waitWhilePaused(() => cancelled);
+        if (cancelled) return;
         const node = queue.shift()!;
         if (!node.hasChildren) continue;
         visits++;
@@ -606,6 +619,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         setExpandedIds((prev) => (prev.has(node.id) ? prev : new Set(prev).add(node.id)));
         queue.push(...kids);
       }
+      if (!cancelled) setAutoRunning(false);
     })();
     return () => {
       cancelled = true;
@@ -694,6 +708,8 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         const queue: string[] = [expandBelowId];
         let visits = 0;
         while (queue.length > 0 && !cancelled && visits < 20000) {
+          await waitWhilePaused(() => cancelled);
+          if (cancelled) return;
           const id = queue.shift()!;
           visits++;
           const kids = childrenCache.current.has(id) ? (childrenCache.current.get(id) as HierarchyNode[]) : await loadChildren(id);
@@ -703,6 +719,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
           queue.push(...kids.filter((k) => k.hasChildren).map((k) => k.id));
         }
       }
+      if (!cancelled) setAutoRunning(false);
     })();
     return () => {
       cancelled = true;
@@ -772,6 +789,20 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
       >
         <Background color="#e8ecf2" gap={20} />
         <Controls />
+        {/* Stops/continues the tree opening itself; hidden once it has finished. */}
+        {autoRunning && (
+          <Panel position="top-left">
+            <button
+              type="button"
+              onClick={() => setPaused((p) => !p)}
+              className="flex items-center gap-2 bg-white border border-[#e8ecf2] text-[#1e3a5f] font-semibold rounded-lg shadow-sm px-3 py-2 text-sm hover:border-[#c4a55a] hover:text-[#c4a55a] transition-colors"
+              title={paused ? 'Continue opening the tree' : 'Stop the tree from opening further'}
+            >
+              {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              {paused ? 'Resume expanding' : 'Pause expanding'}
+            </button>
+          </Panel>
+        )}
         <MiniMap pannable zoomable nodeColor={(n) => {
             const nd = n.data as OrgNodeData;
             if (nd?.isActive === false) return '#f59e0b';
