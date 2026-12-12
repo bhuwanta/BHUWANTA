@@ -17,8 +17,10 @@ import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWA
  * Paid" stub, not real Razorpay). */
 async function requireCanViewPayouts() {
   const caller = await verifyCaller()
-  if (!caller || !(isAdminPeer(caller.role) || isOperationManager(caller.role))) {
-    return { ok: false as const, error: 'Only IT, Company, Governing Council, or Operation Manager can view payouts.' }
+  // Payouts is for the Operation Manager and Company (plus IT, who runs
+  // the system). Governing Council never has it, whatever a toggle says.
+  if (!caller || caller.role === 'governing_council' || !(isAdminPeer(caller.role) || isOperationManager(caller.role))) {
+    return { ok: false as const, error: 'Only IT, Company or the Operation Manager can view payouts.' }
   }
   // On top of the role check: Company and Governing Council also need
   // the Payouts module switched on for them. IT and the Operation
@@ -28,16 +30,6 @@ async function requireCanViewPayouts() {
   const mod = await requirePageModule('payouts')
   if (!mod.ok) return { ok: false as const, error: mod.error }
   return { ok: true as const, role: caller.role, id: caller.id }
-}
-
-/** Governing Council sees only their own commission and the people
- * below them: just the sales whose chain ran through them (they have a
- * payout line on it), and on those, never the Company (ceo) lines above
- * them nor another Governing Council member's line. Every other viewer
- * role keeps the full company-wide view. Applied server-side, so the
- * hidden rows never reach the browser at all. */
-function isHiddenFromGc(line: { role?: string; payee_id?: string }, callerId: string) {
-  return line.role === 'ceo' || (line.role === 'governing_council' && line.payee_id !== callerId)
 }
 
 /** The sole authorized approver for actually marking a payout paid. */
@@ -81,11 +73,9 @@ export async function getAllPayoutsAction() {
 
     if (error) throw error
 
-    let rows: any[] = data || []
-    if (verified.role === 'governing_council') {
-      const mySales = new Set(rows.filter((r) => r.payee_id === verified.id).map((r) => r.s_new_registrations?.id))
-      rows = rows.filter((r) => mySales.has(r.s_new_registrations?.id) && !isHiddenFromGc(r, verified.id))
-    }
+    // Governing Council has no Payouts access (requireCanViewPayouts),
+    // so every viewer here gets the full company-wide view.
+    const rows: any[] = data || []
     const saleTotals: Record<string, SaleTotals> = {}
     for (const row of rows as any[]) {
       const regId = row.s_new_registrations?.id
@@ -188,14 +178,8 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
         .maybeSingle(),
       supabaseAdmin.from('s_sales_payouts').select('payee_id, role, commission_percentage, tier_percentage, previous_tier_percentage, amount').eq('registration_id', registrationId),
     ])
-    let lines: any[] = allLines || []
-    const isGc = verified.role === 'governing_council'
-    if (isGc) {
-      // Same rule as getAllPayoutsAction: a sale that didn't run through
-      // this Governing Council member reads as not found, not forbidden.
-      lines = lines.some((l) => l.payee_id === verified.id) ? lines.filter((l) => !isHiddenFromGc(l, verified.id)) : []
-    }
-    if (!reg || (isGc && lines.length === 0))
+    const lines: any[] = allLines || []
+    if (!reg)
       return {
         success: false,
         error: 'Sale not found.',
@@ -244,8 +228,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
     // the wing — so a path built only from ancestors would leave the
     // graph collapsed above the Governing Council and hide a payee who
     // IS on this sale.
-    // Not for Governing Council, who don't see the Company lines.
-    if (!isGc) {
+    {
       const { data: topRows } = await supabaseAdmin.from('s_realestate_users').select('id').eq('role', 'ceo').eq('is_active', true)
       expandPath.push(...(topRows || []).map((r: any) => r.id as string))
     }

@@ -14,18 +14,20 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
   const role = roleCode as RealEstateRole
   if (role === 'it') return false
   switch (moduleKey) {
-    // Sales-tier pages: admin peers and the Operation Manager keep them.
+    // Sales tiers, Company and Governing Council can each be switched
+    // off by IT. The Operation Manager keeps these unconditionally.
     case PAGE_MODULES.dashboard:
     case PAGE_MODULES.areasProjects:
     case PAGE_MODULES.settings:
+      return isSalesRole(role) || isCompanyOrGc(role)
     case PAGE_MODULES.myProjects:
       return isSalesRole(role)
-    // Payouts has no sales-tier audience at all — it exists for the
-    // company-wide oversight roles, so Company/Governing Council are
-    // exactly who this one governs. Operation Manager keeps it: marking
-    // a payout paid is their job (§7d).
+    // Payouts: Company is switchable; the Operation Manager always has it
+    // (marking a payout paid is their job, §7d). Governing Council is
+    // governed too and never enabled — requireCanViewPayouts refuses GC
+    // outright and the toggle can't add them — so their flag reads off.
     case PAGE_MODULES.payouts:
-      return isAdminPeer(role) && !isOperationManager(role)
+      return isCompanyOrGc(role)
     case PAGE_MODULES.customerPayment:
     case PAGE_MODULES.customerDocuments:
     case PAGE_MODULES.customerRegistrationStatus:
@@ -38,10 +40,9 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
     // waving through the ones it doesn't recognise. Each keeps the
     // audience its own bespoke guard already enforced.
     case 'new_registration':
-      // Company keeps the §7d exception: the one admin peer that sells.
-      return isSalesRole(role)
     case 'registration_status':
     case 'wallet':
+      return isSalesRole(role) || isCompanyOrGc(role)
     case 'user_management':
     case 'passwords':
       return isSalesRole(role)
@@ -55,6 +56,14 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
       return false
   }
 }
+
+function isCompanyOrGc(role: RealEstateRole) {
+  return role === 'ceo' || role === 'governing_council'
+}
+
+/** Modules that aren't in PAGE_MODULES but whose nav links the admin
+ * sidebar draws from these flags too. */
+const EXTRA_NAV_KEYS = ['new_registration', 'registration_status', 'wallet']
 
 /** Reads a module's enabled_roles. A missing row means "not configured
  * yet" and reads as ENABLED — these rows are only created the first time
@@ -89,7 +98,7 @@ export async function requirePageModule(moduleKey: string) {
  * by design: requirePageModule above is what actually protects a page. */
 export async function getMyNavModulesAction(): Promise<Record<string, boolean>> {
   const caller = await verifyCaller()
-  const keys = Object.values(PAGE_MODULES)
+  const keys: string[] = [...Object.values(PAGE_MODULES), ...EXTRA_NAV_KEYS]
   if (!caller) return Object.fromEntries(keys.map((k) => [k, false]))
 
   const enabled = await enabledRolesFor(keys)

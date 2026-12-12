@@ -2,12 +2,12 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { isCommissionEligible, isAdminPeer, isSalesRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { isCommissionEligible, isSalesRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 
-/** My Wallet's module gate. Company and Governing Council always keep
- * their own wallet (admin peers, §2) and IT never had one at all
- * (isCommissionEligible('it') === false) — this only governs the eight
- * sales tiers. A missing module row reads as enabled, since the row is
+/** My Wallet's module gate. IT never had one at all
+ * (isCommissionEligible('it') === false). It governs the sales tiers,
+ * Company and Governing Council — each keeps a wallet only while IT has
+ * the module switched on for them. A missing module row reads as enabled, since the row is
  * only created the first time IT opens the Modules page and failing
  * closed there would hide everyone's earnings until they did.
  *
@@ -20,7 +20,8 @@ export async function requireCanViewWallet() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated, or your account is inactive.' }
   if (!isCommissionEligible(caller.role)) return { ok: false as const, error: 'This role does not earn commission.' }
-  if (isAdminPeer(caller.role) || !isSalesRole(caller.role)) return { ok: true as const, caller }
+  const governed = isSalesRole(caller.role) || caller.role === 'ceo' || caller.role === 'governing_council'
+  if (!governed) return { ok: true as const, caller }
 
   const supabaseAdmin = createServiceClient()
   const { data } = await supabaseAdmin.from('s_modules').select('enabled_roles').eq('module_key', 'wallet').maybeSingle()

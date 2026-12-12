@@ -3,6 +3,7 @@
 import { createServiceClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { requireAdminPeer } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/admin-access';
+import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth';
 
 export async function getModulesAction() {
   try {
@@ -24,12 +25,19 @@ export async function getModulesAction() {
 
 export async function toggleModuleRoleAction(moduleId: string, roles: string[]) {
   try {
-    const _gate = await requireAdminPeer();
-    if (!_gate.ok) return { success: false, error: _gate.error };
+    // IT only. Company and Governing Council are themselves switched by
+    // these toggles, so letting them save here would let them switch
+    // their own pages back on. (The Modules page is IT-only anyway.)
+    const caller = await verifyCaller();
+    if (!caller || caller.role !== 'it') return { success: false, error: 'Only IT can change module access.' };
     const supabaseAdmin = createServiceClient();
+    const { data: mod } = await supabaseAdmin.from('s_modules').select('module_key').eq('id', moduleId).maybeSingle();
+    if (!mod) return { success: false, error: 'Module not found.' };
+    // Payouts is never for Governing Council.
+    const cleanRoles = mod.module_key === 'payouts' ? roles.filter((r) => r !== 'governing_council') : roles;
     const { error } = await supabaseAdmin
       .from('s_modules')
-      .update({ enabled_roles: roles })
+      .update({ enabled_roles: cleanRoles })
       .eq('id', moduleId);
 
     if (error) throw error;
