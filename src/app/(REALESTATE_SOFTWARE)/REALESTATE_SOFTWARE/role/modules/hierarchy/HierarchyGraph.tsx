@@ -484,7 +484,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
             id: `${parentId}->${id}`,
             source: parentId,
             target: id,
-            style: highlightEdge ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#c9d2e0' },
+            style: highlightEdge ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#000000', strokeWidth: 1.5 },
           } as Edge);
         });
       });
@@ -495,7 +495,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
             id: `${r}->trunk`,
             source: r,
             target: JUNCTION_ID,
-            style: highlightIds?.has(r) ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#c9d2e0' },
+            style: highlightIds?.has(r) ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#000000', strokeWidth: 1.5 },
           } as Edge);
         });
         rootChildTargets.forEach((childId) => {
@@ -503,7 +503,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
             id: `trunk->${childId}`,
             source: JUNCTION_ID,
             target: childId,
-            style: highlightIds?.has(childId) ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#c9d2e0' },
+            style: highlightIds?.has(childId) ? { stroke: '#10b981', strokeWidth: 2 } : { stroke: '#000000', strokeWidth: 1.5 },
           } as Edge);
         });
       }
