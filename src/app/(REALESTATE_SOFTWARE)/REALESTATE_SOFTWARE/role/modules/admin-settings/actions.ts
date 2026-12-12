@@ -55,6 +55,14 @@ export async function resetPasswordByEmailAction(email: string, newPassword: str
       .eq('id', matchedAuthUser.id)
       .maybeSingle()
 
+    // Company (role code `ceo`) sits above Governing Council: only IT
+    // (which manages that account) or the Company itself may reset its
+    // password. Same answer as an unknown email, so the lookup can't be
+    // used to discover the Company login.
+    if (profile?.role === 'ceo' && caller.role !== 'it' && caller.role !== 'ceo') {
+      return { success: false, error: 'User with this Email not found. Please check and try again.' }
+    }
+
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(matchedAuthUser.id, {
       password: newPassword
     })

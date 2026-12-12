@@ -26,6 +26,28 @@ export async function getDownlineIds(supabaseAdmin: ServiceClient, rootId: strin
   return ids
 }
 
+/** Everyone a caller may see in User Management, below them in the tree
+ * (never themselves, never anyone above or beside them).
+ * - Sales tiers: their parent_id downline.
+ * - Governing Council: their own parent_id downline (people they created)
+ *   plus every Director assigned to them in s_director_gc and everyone
+ *   under those Directors — the same tree the org chart shows them.
+ * Company, IT and Operation Manager are unscoped and never call this. */
+export async function getVisibleTreeIds(supabaseAdmin: ServiceClient, caller: { id: string; role: string }): Promise<string[]> {
+  const ids = new Set(await getDownlineIds(supabaseAdmin, caller.id))
+  if (caller.role === 'governing_council') {
+    const { data: links } = await fetchAllRows(() => supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', caller.id))
+    for (const l of links || []) {
+      const directorId = (l as any).director_id as string
+      if (!directorId || ids.has(directorId)) continue
+      ids.add(directorId)
+      for (const id of await getDownlineIds(supabaseAdmin, directorId)) ids.add(id)
+    }
+  }
+  ids.delete(caller.id)
+  return [...ids]
+}
+
 export interface PendingSaleInfo {
   registrationId: string
   projectName: string

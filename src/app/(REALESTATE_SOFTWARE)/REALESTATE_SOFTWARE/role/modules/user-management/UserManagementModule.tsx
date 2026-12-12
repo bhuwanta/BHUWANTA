@@ -20,6 +20,7 @@ import {
   type BulkPasswordUser,
 } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/bulk-password-reset/actions';
 import { getDirectorGcAssignmentsAction, setDirectorGcAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payout-rules/actions';
+import { checkMyHierarchyModuleStatusAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
 import { getSalesRoleOrderAction, getCommissionRatesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
 import { ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
@@ -163,6 +164,14 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
       document.body.style.overflow = 'unset';
     };
   }, [isModalOpen]);
+
+  // "Show Hierarchy Tree" button: only when this person may open the org
+  // chart (IT/Operation Manager always; others via the Visualize Hierarchy
+  // module). The chart itself only ever shows their own line downward.
+  const [canViewTree, setCanViewTree] = useState(false);
+  useEffect(() => {
+    checkMyHierarchyModuleStatusAction().then((r) => setCanViewTree(r.isEnabled)).catch(() => setCanViewTree(false));
+  }, []);
 
   useEffect(() => {
     getCreatableRolesAction(currentUserRole).then(setCreatableRoles);
@@ -535,6 +544,19 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
           <p className="text-[#5a6a82] text-sm mt-1">Create and manage the people you're responsible for.</p>
         </div>
 
+        <div className="shrink-0 flex items-center gap-2">
+        {canViewTree && (
+          <a
+            href={currentUserRole === 'it' || currentUserRole === 'operation_manager' ? '/REALESTATE_SOFTWARE/role/hierarchy' : `/REALESTATE_SOFTWARE/role/hierarchy?focus=${currentUserId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-white border border-[#e8ecf2] text-[#1e3a5f] font-semibold rounded-lg shadow-sm px-4 py-2 flex items-center gap-2 hover:border-[#c4a55a] hover:text-[#c4a55a] transition-colors text-sm"
+            title="Open your hierarchy tree: you and everyone below you"
+          >
+            <Network className="w-4 h-4" />
+            Show Hierarchy Tree
+          </a>
+        )}
         <button
           onClick={() => {
             setIsEditMode(false);
@@ -550,6 +572,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
           <UserPlus className="w-4 h-4" />
           Add User
         </button>
+        </div>
       </div>
 
       <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl flex-1 flex flex-col min-h-0">
@@ -943,12 +966,13 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#0f1d33] mb-1.5">Full Name</label>
+                    <label className="block text-sm font-medium text-[#0f1d33] mb-1.5">Full Name <span className="text-[#5a6a82] font-normal">({formData.fullName.length}/15)</span></label>
                     <input
                       type="text"
                       required
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      maxLength={15}
                       placeholder="e.g. Ramesh Kumar"
                       className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
                     />
