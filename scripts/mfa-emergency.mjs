@@ -2,7 +2,7 @@
 // machine that has .env.local (service key). Use only if IT is locked out.
 //
 //   node scripts/mfa-emergency.mjs reset-user someone@example.com
-//       Removes that person's authenticator app + backup codes.
+//       Removes that person's authenticator app.
 //   node scripts/mfa-emergency.mjs mode off|optional|required
 //       Sets the MFA mode directly (takes effect within ~30 seconds).
 import fs from 'node:fs'
@@ -30,7 +30,6 @@ if (cmd === 'mode' && ['off', 'optional', 'required'].includes(arg)) {
   if (!found) { console.error('No user with that email.'); process.exit(1) }
   const { data } = await sb.auth.admin.mfa.listFactors({ userId: found.id })
   for (const f of data?.all ?? []) await sb.auth.admin.mfa.deleteFactor({ id: f.id, userId: found.id })
-  await sb.from('s_mfa_backup_codes').delete().eq('user_id', found.id)
   console.log(`Removed ${data?.all?.length ?? 0} factor(s) for ${arg}.`)
 } else {
   console.error('Usage:\n  node scripts/mfa-emergency.mjs reset-user <email>\n  node scripts/mfa-emergency.mjs mode off|optional|required')

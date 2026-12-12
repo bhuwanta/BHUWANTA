@@ -1,24 +1,21 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Copy, Check, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Copy, Check, Loader2 } from 'lucide-react';
 import { startMfaEnrollAction, verifyMfaEnrollAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/mfa-actions';
 
 /** Authenticator-app setup: scan the QR code, enter the first code, then
- * save the one-time backup codes. Used on the forced setup screen and in
+ * that's it. Used on the forced setup screen and in
  * Settings. */
 export default function MfaEnrollPanel({ onDone }: { onDone: (homePath: string) => void }) {
-  const [stage, setStage] = useState<'loading' | 'scan' | 'codes'>('loading');
+  const [stage, setStage] = useState<'loading' | 'scan'>('loading');
   const [qrCode, setQrCode] = useState('');
   const [secret, setSecret] = useState('');
   const [factorId, setFactorId] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [backupCodes, setBackupCodes] = useState<string[]>([]);
-  const [homePath, setHomePath] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState<'secret' | 'codes' | null>(null);
+  const [copied, setCopied] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -37,11 +34,11 @@ export default function MfaEnrollPanel({ onDone }: { onDone: (homePath: string) 
     });
   }, []);
 
-  const copy = async (text: string, what: 'secret' | 'codes') => {
+  const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(what);
-      setTimeout(() => setCopied(null), 1500);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard blocked: the text is on screen to copy by hand */
     }
@@ -57,9 +54,7 @@ export default function MfaEnrollPanel({ onDone }: { onDone: (homePath: string) 
       setError(res.error);
       return;
     }
-    setBackupCodes(res.backupCodes);
-    setHomePath(res.homePath);
-    setStage('codes');
+    onDone(res.homePath);
   };
 
   if (stage === 'loading') {
@@ -70,30 +65,6 @@ export default function MfaEnrollPanel({ onDone }: { onDone: (homePath: string) 
         ) : (
           <Loader2 className="w-6 h-6 animate-spin" />
         )}
-      </div>
-    );
-  }
-
-  if (stage === 'codes') {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 text-green-700 font-semibold"><ShieldCheck className="w-5 h-5" />Authenticator app set up</div>
-        <p className="text-sm text-[#5a6a82]">
-          Save these backup codes somewhere safe. If you lose your phone, each code lets you sign in <strong>once</strong>. They will not be shown again.
-        </p>
-        <div className="grid grid-cols-2 gap-2 bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg p-3 font-mono text-sm text-[#0f1d33]">
-          {backupCodes.map((c) => <span key={c}>{c}</span>)}
-        </div>
-        <button type="button" onClick={() => copy(backupCodes.join('\n'), 'codes')} className="text-sm text-[#c4a55a] font-semibold flex items-center gap-1">
-          {copied === 'codes' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied === 'codes' ? 'Copied' : 'Copy all codes'}
-        </button>
-        <label className="flex items-start gap-2 text-sm text-[#0f1d33]">
-          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="mt-0.5" />
-          I have saved my backup codes.
-        </label>
-        <button type="button" disabled={!saved} onClick={() => onDone(homePath)} className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 disabled:opacity-50">
-          Continue
-        </button>
       </div>
     );
   }
@@ -113,8 +84,8 @@ export default function MfaEnrollPanel({ onDone }: { onDone: (homePath: string) 
         Can&apos;t scan? Enter this key in the app instead:
         <div className="mt-1 flex items-center gap-2">
           <code className="flex-1 bg-[#f7f8fa] border border-[#e8ecf2] rounded px-2 py-1 break-all text-[#0f1d33]">{secret}</code>
-          <button type="button" onClick={() => copy(secret, 'secret')} className="text-[#c4a55a]" title="Copy key">
-            {copied === 'secret' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          <button type="button" onClick={() => copy(secret)} className="text-[#c4a55a]" title="Copy key">
+            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
           </button>
         </div>
       </div>

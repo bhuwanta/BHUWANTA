@@ -1,6 +1,5 @@
 'use server'
 
-import crypto from 'node:crypto'
 import { Ratelimit } from '@upstash/ratelimit'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { redis } from '@/lib/redis'
@@ -13,8 +12,6 @@ import { roleHomePath } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 const mfaRateLimiter = redis
   ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(5, '5 m'), analytics: true, prefix: 'ratelimit:bdcp-mfa' })
   : null
-
-const BACKUP_CODE_COUNT = 8
 
 /** Who is calling, from the real session — never from the client. Works
  *  for a password-only (aal1) session too: that is exactly who needs the
@@ -51,24 +48,6 @@ async function overLimit(userId: string) {
 const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.'
 const BAD_CODE = 'That code is not correct. Check your authenticator app and try again.'
 
-const hashBackupCode = (code: string) => crypto.createHash('sha256').update(code.replace(/[^a-z0-9]/gi, '').toLowerCase()).digest('hex')
-
-function newBackupCodes(): string[] {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789' // no look-alike characters
-  return Array.from({ length: BACKUP_CODE_COUNT }, () => {
-    const pick = () => Array.from(crypto.randomBytes(5), (b) => alphabet[b % alphabet.length]).join('')
-    return `${pick()}-${pick()}`
-  })
-}
-
-async function replaceBackupCodes(admin: ReturnType<typeof createServiceClient>, userId: string) {
-  const codes = newBackupCodes()
-  await admin.from('s_mfa_backup_codes').delete().eq('user_id', userId)
-  const { error } = await admin.from('s_mfa_backup_codes').insert(codes.map((c) => ({ user_id: userId, code_hash: hashBackupCode(c) })))
-  if (error) throw error
-  return codes
-}
-
 function verifiedFactorId(user: { factors?: { id: string; factor_type: string; status: string }[] | null }) {
   return (user.factors || []).find((f) => f.factor_type === 'totp' && f.status === 'verified')?.id ?? null
 }
@@ -77,7 +56,6 @@ function verifiedFactorId(user: { factors?: { id: string; factor_type: string; s
 export async function getMyMfaStatusAction() {
   const s = await mfaSubject()
   if (!s) return { success: false as const, error: 'Not signed in.' }
-  const { count } = await s.admin.from('s_mfa_backup_codes').select('id', { count: 'exact', head: true }).eq('user_id', s.user.id).is('used_at', null)
   const requirement = mfaRequirement({ mode: s.mode, role: s.role, hasVerifiedFactor: s.hasFactor })
   return {
     success: true as const,
@@ -87,7 +65,6 @@ export async function getMyMfaStatusAction() {
     satisfied: requirement === 'none' || s.aal === 'aal2',
     // Turning MFA off yourself is blocked while IT requires it for staff.
     canDisable: s.mode !== 'required' || s.role === 'customer',
-    backupCodesLeft: count ?? 0,
     homePath: roleHomePath(s.role),
   }
 }
@@ -117,7 +94,8 @@ export async function startMfaEnrollAction() {
   }
 }
 
-/** Confirms setup with a first code, then issues one-time backup codes. */
+/** Confirms setup with a first code. No backup codes by design: a lost
+ *  phone is handled only by IT ("Reset two-step sign-in"). */
 export async function verifyMfaEnrollAction(factorId: string, code: string) {
   try {
     const s = await mfaSubject()
@@ -129,8 +107,7 @@ export async function verifyMfaEnrollAction(factorId: string, code: string) {
     const { error } = await s.supabase.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s/g, '') })
     if (error) return { success: false as const, error: BAD_CODE }
 
-    const backupCodes = await replaceBackupCodes(s.admin, s.user.id)
-    return { success: true as const, backupCodes, homePath: roleHomePath(s.role) }
+    return { success: true as const, homePath: roleHomePath(s.role) }
   } catch (e: any) {
     console.error('verifyMfaEnrollAction', e)
     return { success: false as const, error: 'Could not verify the code.' }
@@ -155,36 +132,6 @@ export async function verifyMfaLoginAction(code: string) {
   }
 }
 
-/** Lost phone: a one-time backup code removes the authenticator so the
- *  person can sign in; where MFA is required they must set up a new one. */
-export async function redeemMfaBackupCodeAction(code: string) {
-  try {
-    const s = await mfaSubject()
-    if (!s) return { success: false as const, error: 'Your session expired. Please sign in again.' }
-    if (await overLimit(s.user.id)) return { success: false as const, error: TOO_MANY }
-
-    // Single atomic claim: only an unused matching code flips to used.
-    const { data: claimed } = await s.admin
-      .from('s_mfa_backup_codes')
-      .update({ used_at: new Date().toISOString() })
-      .eq('user_id', s.user.id)
-      .eq('code_hash', hashBackupCode(code))
-      .is('used_at', null)
-      .select('id')
-    if (!claimed || claimed.length === 0) return { success: false as const, error: 'That backup code is not valid or was already used.' }
-
-    for (const f of s.user.factors || []) {
-      if (f.factor_type === 'totp') await s.admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: s.user.id })
-    }
-    await s.admin.from('s_mfa_backup_codes').delete().eq('user_id', s.user.id)
-    // The MFA page decides next: set up a new app (required) or go in.
-    return { success: true as const, redirectPath: '/REALESTATE_SOFTWARE/mfa' }
-  } catch (e: any) {
-    console.error('redeemMfaBackupCodeAction', e)
-    return { success: false as const, error: 'Could not use that backup code.' }
-  }
-}
-
 /** Settings: turn your own authenticator off (needs a current code). */
 export async function disableMyMfaAction(code: string) {
   try {
@@ -200,7 +147,6 @@ export async function disableMyMfaAction(code: string) {
     if (vErr) return { success: false as const, error: BAD_CODE }
     const { error } = await s.supabase.auth.mfa.unenroll({ factorId })
     if (error) return { success: false as const, error: error.message }
-    await s.admin.from('s_mfa_backup_codes').delete().eq('user_id', s.user.id)
     return { success: true as const }
   } catch (e: any) {
     console.error('disableMyMfaAction', e)
@@ -208,20 +154,3 @@ export async function disableMyMfaAction(code: string) {
   }
 }
 
-/** Settings: replace your backup codes with a fresh set (needs a code). */
-export async function regenerateMyBackupCodesAction(code: string) {
-  try {
-    const s = await mfaSubject()
-    if (!s) return { success: false as const, error: 'Not signed in.' }
-    if (s.aal !== 'aal2') return { success: false as const, error: 'Please verify with your authenticator first.' }
-    const factorId = verifiedFactorId(s.user as any)
-    if (!factorId) return { success: false as const, error: 'No authenticator app is set up.' }
-    if (await overLimit(s.user.id)) return { success: false as const, error: TOO_MANY }
-    const { error } = await s.supabase.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s/g, '') })
-    if (error) return { success: false as const, error: BAD_CODE }
-    return { success: true as const, backupCodes: await replaceBackupCodes(s.admin, s.user.id) }
-  } catch (e: any) {
-    console.error('regenerateMyBackupCodesAction', e)
-    return { success: false as const, error: 'Could not create new backup codes.' }
-  }
-}

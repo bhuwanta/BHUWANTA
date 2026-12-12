@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { verifyMfaLoginAction, redeemMfaBackupCodeAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/mfa-actions';
+import { verifyMfaLoginAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/mfa-actions';
 import MfaEnrollPanel from './MfaEnrollPanel';
 
 async function signOutToLogin() {
@@ -13,7 +13,6 @@ async function signOutToLogin() {
 
 /** Second step of signing in: the authenticator code, or first-time setup. */
 export default function MfaScreen({ requirement }: { requirement: 'verify' | 'enroll' }) {
-  const [useBackup, setUseBackup] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +21,7 @@ export default function MfaScreen({ requirement }: { requirement: 'verify' | 'en
     e.preventDefault();
     setError(null);
     setBusy(true);
-    const res = useBackup ? await redeemMfaBackupCodeAction(code) : await verifyMfaLoginAction(code);
+    const res = await verifyMfaLoginAction(code);
     if (res.success) {
       // Full navigation so the upgraded session cookie is sent on the next request.
       window.location.href = res.redirectPath;
@@ -39,9 +38,7 @@ export default function MfaScreen({ requirement }: { requirement: 'verify' | 'en
         <p className="text-[#5a6a82] text-sm">
           {requirement === 'enroll'
             ? 'Your organisation requires an authenticator app to sign in.'
-            : useBackup
-              ? 'Enter one of your backup codes. It removes your current authenticator so you can set up a new one.'
-              : 'Enter the 6-digit code from your authenticator app.'}
+            : 'Enter the 6-digit code from your authenticator app.'}
         </p>
       </div>
 
@@ -53,18 +50,16 @@ export default function MfaScreen({ requirement }: { requirement: 'verify' | 'en
           <input
             autoFocus
             value={code}
-            onChange={(e) => setCode(useBackup ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))}
-            inputMode={useBackup ? 'text' : 'numeric'}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            inputMode="numeric"
             autoComplete="one-time-code"
-            placeholder={useBackup ? 'xxxxx-xxxxx' : '6-digit code'}
+            placeholder="6-digit code"
             className="w-full text-center tracking-[0.3em] text-lg bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
           />
-          <button type="submit" disabled={busy || (useBackup ? code.length < 8 : code.length !== 6)} className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 disabled:opacity-50 flex items-center justify-center gap-2">
+          <button type="submit" disabled={busy || code.length !== 6} className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 disabled:opacity-50 flex items-center justify-center gap-2">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}Verify
           </button>
-          <button type="button" onClick={() => { setUseBackup(!useBackup); setCode(''); setError(null); }} className="w-full text-sm text-[#c4a55a] font-medium">
-            {useBackup ? 'Use my authenticator app instead' : 'Lost your phone? Use a backup code'}
-          </button>
+          <p className="text-xs text-center text-[#5a6a82]">Lost your phone? Contact IT to reset your two-step sign-in.</p>
         </form>
       )}
 

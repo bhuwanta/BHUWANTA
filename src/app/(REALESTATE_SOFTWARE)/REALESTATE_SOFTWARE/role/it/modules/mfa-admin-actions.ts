@@ -49,7 +49,7 @@ export async function setMfaModeAction(mode: MfaMode) {
   }
 }
 
-/** Lost phone: remove someone's authenticator and backup codes. They set up
+/** Lost phone: remove someone's authenticator. They set up
  * a new one at their next sign-in where MFA is required. */
 export async function resetUserMfaAction(userId: string) {
   try {
@@ -64,7 +64,6 @@ export async function resetUserMfaAction(userId: string) {
       const { error: dErr } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId })
       if (dErr) throw dErr
     }
-    await admin.from('s_mfa_backup_codes').delete().eq('user_id', userId)
     return { success: true as const, removed: factors?.all?.length ?? 0 }
   } catch (e: any) {
     console.error('resetUserMfaAction', e)

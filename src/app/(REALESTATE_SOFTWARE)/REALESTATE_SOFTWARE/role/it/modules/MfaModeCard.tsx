@@ -153,7 +153,7 @@ export default function MfaModeCard() {
                   <AlertCircle className="w-5 h-5 shrink-0" />
                   <span>
                     {notEnrolled} staff member{notEnrolled === 1 ? '' : 's'} will have to set up an app at their next sign-in, including you if you have not yet.
-                    Set yours up first (Settings) and keep your backup codes. Press Save again to confirm.
+                    Set yours up first (Settings). Press Save again to confirm.
                   </span>
                 </div>
               )}
