@@ -75,7 +75,7 @@ export default function ModulesPage() {
             />
           )}
           {modules.find((m) => m.module_key === 'user_management') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'user_management')} icon={Users} onUpdate={loadModules} includeAdminPeers />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'user_management')} icon={Users} onUpdate={loadModules} includeAdminPeers lockBottomTier />
           )}
           {modules.find((m) => m.module_key === 'hierarchy_visualizer') && (
             <ModuleCard

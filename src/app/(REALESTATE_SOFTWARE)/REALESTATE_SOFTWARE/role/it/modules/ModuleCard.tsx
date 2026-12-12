@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, ShieldAlert, X, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, X, Info, type LucideIcon } from 'lucide-react';
 import { toggleModuleRoleAction, getModuleEnabledRolesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { getSalesRoleOrderAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
@@ -14,6 +14,7 @@ export function ModuleCard({
   includeAdminPeers,
   audience = 'sales',
   dependsOn,
+  lockBottomTier,
 }: {
   mod: any;
   icon: LucideIcon;
@@ -42,6 +43,11 @@ export function ModuleCard({
    * explicitly enabled here like any sales-tier role, same as this
    * session's live-verified Director test for Bulk Change Passwords. */
   includeAdminPeers?: boolean;
+  /** Shows the lowest sales tier (Land Advisor) but locked OFF, with an
+   * info note on why. User Management: if that tier could create users,
+   * a Land Advisor would create another Land Advisor and break the tree —
+   * only the tier above (Land Officer) creates them. */
+  lockBottomTier?: boolean;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeRoles, setActiveRoles] = useState<string[]>([]);
@@ -56,6 +62,10 @@ export function ModuleCard({
   /** Roles the parent module (dependsOn) allows. null = no dependency,
    * so nothing is locked. */
   const [parentRoles, setParentRoles] = useState<string[] | null>(null);
+  /** The locked bottom tier and the tier above it (labels from Roles &
+   * Commission, so a rename shows here too). */
+  const [lockedTier, setLockedTier] = useState<{ label: string; aboveLabel: string } | null>(null);
+  const [showWhy, setShowWhy] = useState(false);
   /** The sales cascade's role codes. A dependency only ever applies to
    * these: the parent module (Settings) governs sales tiers alone, so
    * Company/Governing Council — who always have Settings — must never
@@ -91,13 +101,18 @@ export function ModuleCard({
       // getSalesRoleOrder is highest-rank-first (Director..LIA), so the
       // bottom tier is always the last entry, regardless of how many
       // tiers exist or whether any are admin-created.
-      const roles = excludeBottomTier ? roleOrderRes.data.slice(0, -1) : roleOrderRes.data;
+      const order = roleOrderRes.data;
+      const bottom = order[order.length - 1];
+      setLockedTier(lockBottomTier && bottom ? { label: bottom.label, aboveLabel: order[order.length - 2]?.label || 'the role above' } : null);
+      // A locked bottom tier is drawn separately (always off), so it's
+      // never a toggle and can never be saved as on.
+      const roles = excludeBottomTier || lockBottomTier ? order.slice(0, -1) : order;
       const adminPeerRoles = includeAdminPeers
         ? fixedLabelsRes.data.filter((r) => r.role_code === 'ceo' || r.role_code === 'governing_council').map((r) => ({ id: r.role_code, label: r.label }))
         : [];
       setToggleableRoles([...adminPeerRoles, ...roles.map((r) => ({ id: r.role_code, label: r.label }))]);
     });
-  }, [excludeBottomTier, includeAdminPeers, audience]);
+  }, [excludeBottomTier, includeAdminPeers, audience, lockBottomTier]);
 
   useEffect(() => {
     if (!dependsOn) {
@@ -221,6 +236,35 @@ export function ModuleCard({
                     </label>
                   );
                 })}
+                {lockedTier && (
+                  <div className="p-3 rounded-lg border bg-[#f7f8fa] border-[#e8ecf2]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-[#a0abbb] flex items-center gap-1.5">
+                        {lockedTier.label}
+                        <button
+                          type="button"
+                          onClick={() => setShowWhy(!showWhy)}
+                          aria-expanded={showWhy}
+                          aria-label={`Why ${lockedTier.label} is always off`}
+                          className="text-[#5a6a82] hover:text-[#0f1d33]"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
+                      </span>
+                      <div className="relative flex items-center" title="Always off">
+                        <div className="w-11 h-6 rounded-full bg-[#e8ecf2]">
+                          <span className="absolute top-0.5 left-0.5 bg-white w-5 h-5 rounded-full shadow-sm" />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#a0abbb] mt-0.5">Always off</p>
+                    {showWhy && (
+                      <p className="mt-2 text-xs text-[#5a6a82] bg-white border border-[#e8ecf2] rounded p-2">
+                        If this were on, a {lockedTier.label} could create another {lockedTier.label}, which breaks the hierarchy tree. Only the {lockedTier.aboveLabel} creates a {lockedTier.label}.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <div className="p-4 border-t border-[#e8ecf2] bg-[#f7f8fa] flex justify-end gap-3 shrink-0">
