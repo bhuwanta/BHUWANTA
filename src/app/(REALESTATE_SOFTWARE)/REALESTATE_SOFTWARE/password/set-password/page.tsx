@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { BrandLockup } from '@/components/layout/BrandLockup'
 import { createClient } from '@/lib/supabase/client'
 import { BackToWebsiteButton } from '@/components/ui/BackToWebsiteButton'
@@ -16,6 +16,14 @@ export default function SetPassword() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [verifyingSession, setVerifyingSession] = useState(true)
+  // Two-step sign-in: Supabase only lets an account that has an authenticator
+  // app change its password from a session where the 6-digit code was
+  // entered (AAL2). The reset link alone is AAL1, so ask for the code first.
+  // null = not checked yet.
+  const [needsCode, setNeedsCode] = useState<boolean | null>(null)
+  const [mfaCode, setMfaCode] = useState('')
+  const [codeBusy, setCodeBusy] = useState(false)
+  const [codeError, setCodeError] = useState<string | null>(null)
 
   useEffect(() => {
     const supabase = createClient()
@@ -91,6 +99,41 @@ export default function SetPassword() {
     }
   }, [])
 
+  // Once the reset link has signed them in, see whether a code is owed.
+  useEffect(() => {
+    if (verifyingSession || error || needsCode !== null) return
+    createClient()
+      .auth.mfa.getAuthenticatorAssuranceLevel()
+      .then(({ data }) => setNeedsCode(!!data && data.currentLevel === 'aal1' && data.nextLevel === 'aal2'))
+      .catch(() => setNeedsCode(false))
+  }, [verifyingSession, error, needsCode])
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setCodeError(null)
+    setCodeBusy(true)
+    const supabase = createClient()
+    const { data: factors } = await supabase.auth.mfa.listFactors()
+    const factor = factors?.totp?.find((f) => f.status === 'verified')
+    if (!factor) {
+      // Nothing to verify against (e.g. IT just reset it): let them through.
+      setCodeBusy(false)
+      setNeedsCode(false)
+      return
+    }
+    const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: mfaCode })
+    setCodeBusy(false)
+    if (verifyError) {
+      setCodeError(
+        verifyError.status === 429
+          ? 'Too many attempts. Please wait a few minutes and try again.'
+          : 'That code is not correct. Check your authenticator app and try again.'
+      )
+      return
+    }
+    setNeedsCode(false)
+  }
+
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
@@ -117,7 +160,11 @@ export default function SetPassword() {
       password: password
     })
 
-    if (updateError) {
+    if (updateError && updateError.code === 'insufficient_aal') {
+      // Safety net: the code step was skipped somehow — ask for it now.
+      setNeedsCode(true)
+      setLoading(false)
+    } else if (updateError) {
       setError(updateError.message || 'Failed to update password')
       setLoading(false)
     } else {
@@ -138,7 +185,7 @@ export default function SetPassword() {
   const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
   const isLengthValid = password.length >= 8 && password.length <= 20;
 
-  if (verifyingSession) {
+  if (verifyingSession || (!error && needsCode === null)) {
     return (
       <div className="relative flex min-h-[80vh] flex-col items-center justify-center p-4">
       <BackToWebsiteButton />
@@ -170,6 +217,44 @@ export default function SetPassword() {
             </p>
             <Loader2 className="w-5 h-5 animate-spin text-[#c4a55a] mx-auto" />
           </div>
+        ) : needsCode ? (
+          <>
+            <div className="text-center mb-8">
+              <div className="flex justify-center mb-3">
+                <ShieldCheck className="w-10 h-10 text-[#c4a55a]" />
+              </div>
+              <h1 className="text-2xl font-bold text-[#0f1d33] mb-2">Two-step verification</h1>
+              <p className="text-[#5a6a82] text-sm">
+                Your account uses an authenticator app. Enter the 6-digit code from the app to set a new password.
+              </p>
+            </div>
+            <form onSubmit={handleVerifyCode} className="space-y-4">
+              {codeError && (
+                <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm flex items-start gap-2">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
+                  <p>{codeError}</p>
+                </div>
+              )}
+              <input
+                autoFocus
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="6-digit code"
+                className="w-full text-center tracking-[0.3em] text-lg bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+              />
+              <button
+                type="submit"
+                disabled={codeBusy || mfaCode.length !== 6}
+                className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {codeBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                Verify
+              </button>
+              <p className="text-xs text-center text-[#5a6a82]">Lost your phone? Contact IT to reset your two-step sign-in, then request a new reset link.</p>
+            </form>
+          </>
         ) : (
           <>
             <div className="text-center mb-8">
