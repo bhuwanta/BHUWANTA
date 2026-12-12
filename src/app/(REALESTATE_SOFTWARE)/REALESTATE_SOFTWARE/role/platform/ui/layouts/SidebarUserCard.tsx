@@ -23,11 +23,10 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
     );
   }
 
-  // Name shows at most 15 characters (full name on hover).
   // One line per field, labels and colons lined up in their own columns.
   // A value too long for the sidebar shrinks its font to fit — never cut off.
   const rows: { label: string; value: string; valueClass: string }[] = [
-    ...(identity?.fullName ? [{ label: 'Name', value: identity.fullName.length > 15 ? `${identity.fullName.slice(0, 15).trimEnd()}…` : identity.fullName, valueClass: 'font-semibold text-[#1e3a5f]' }] : []),
+    ...(identity?.fullName ? [{ label: 'Name', value: identity.fullName, valueClass: 'font-semibold text-[#1e3a5f]' }] : []),
     ...(identity?.email ? [{ label: 'Email', value: identity.email, valueClass: 'text-[#5a6a82]' }] : []),
     { label: 'Role', value: roleLabel, valueClass: 'font-bold text-[#c4a55a]' },
   ];
