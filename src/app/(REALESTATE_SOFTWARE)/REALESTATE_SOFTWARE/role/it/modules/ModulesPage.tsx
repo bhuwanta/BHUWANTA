@@ -86,11 +86,11 @@ export default function ModulesPage() {
               mod={modules.find((m) => m.module_key === 'hierarchy_visualizer')}
               icon={Network}
               onUpdate={loadModules}
-              // requireCanViewHierarchy only exempts IT and Operation
-              // Manager unconditionally — Company and Governing Council
-              // need to be explicitly enabled here like any sales-tier
-              // role, so they must appear in the toggle list.
+              // requireCanViewHierarchy only exempts IT unconditionally —
+              // Company, Governing Council and the Operation Manager need
+              // to be explicitly enabled here like any sales-tier role.
               includeAdminPeers
+              includeOperationManager
             />
           )}
           {modules.find((m) => m.module_key === 'bulk_password_reset') && (

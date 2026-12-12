@@ -13,8 +13,8 @@ export default async function HierarchyPage({
 }) {
   const { focus } = await searchParams;
   // Not requireRole/requireAnyRole: this page's audience isn't a fixed
-  // role list any more. IT and Operation Manager always have it; every
-  // other role is opt-in through the "Visualize Hierarchy" module
+  // role list any more. IT always has it; every other role (the
+  // Operation Manager included) is opt-in through the "Visualize Hierarchy" module
   // (S_modules, IT-configurable on the Modules page), so the allowed set
   // is only knowable at request time. The same rule is enforced again
   // inside getHierarchyChildrenAction — this guard just avoids rendering
@@ -22,7 +22,7 @@ export default async function HierarchyPage({
   const caller = await verifyCaller();
   if (!caller) redirect('/REALESTATE_SOFTWARE/login');
 
-  if (caller.role !== 'it' && caller.role !== 'operation_manager') {
+  if (caller.role !== 'it') {
     const moduleStatus = await checkHierarchyModuleStatusAction(caller.role);
     if (!moduleStatus.isEnabled) redirect('/REALESTATE_SOFTWARE/login');
   }

@@ -16,6 +16,7 @@ export function ModuleCard({
   dependsOn,
   lockBottomTier,
   lockedAdminRoles,
+  includeOperationManager,
 }: {
   mod: any;
   icon: LucideIcon;
@@ -53,6 +54,9 @@ export function ModuleCard({
    * roles don't use today (My Projects: Company, Governing Council and
    * the Operation Manager see every project on Areas & Projects). */
   lockedAdminRoles?: string[];
+  /** Adds the Operation Manager to the toggle list (after Company and
+   * Governing Council) — Visualize Hierarchy. */
+  includeOperationManager?: boolean;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeRoles, setActiveRoles] = useState<string[]>([]);
@@ -133,9 +137,10 @@ export function ModuleCard({
       const adminPeerRoles = includeAdminPeers
         ? fixedLabelsRes.data.filter((r) => r.role_code === 'ceo' || r.role_code === 'governing_council').map((r) => ({ id: r.role_code, label: r.label }))
         : [];
+      if (includeOperationManager) adminPeerRoles.push({ id: 'operation_manager', label: labelOf('operation_manager') });
       setToggleableRoles([...adminPeerRoles, ...roles.map((r) => ({ id: r.role_code, label: r.label }))]);
     });
-  }, [excludeBottomTier, includeAdminPeers, audience, lockBottomTier, lockedAdminRoles, mod.module_name]);
+  }, [excludeBottomTier, includeAdminPeers, audience, lockBottomTier, lockedAdminRoles, mod.module_name, includeOperationManager]);
 
   useEffect(() => {
     if (!dependsOn) {

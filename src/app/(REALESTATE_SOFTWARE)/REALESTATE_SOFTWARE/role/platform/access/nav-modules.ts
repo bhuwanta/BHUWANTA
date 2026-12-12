@@ -48,7 +48,9 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
       return isSalesRole(role)
     // These two govern Company/Governing Council as well — only IT is
     // unconditionally exempt (already returned above).
+    // Visualize Hierarchy: the Operation Manager is switchable here too.
     case 'hierarchy_visualizer':
+      return isSalesRole(role) || isAdminPeer(role)
     case 'bulk_password_reset':
       return isSalesRole(role) || (isAdminPeer(role) && !isOperationManager(role))
 
