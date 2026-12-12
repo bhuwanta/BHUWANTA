@@ -235,6 +235,13 @@ export async function createExecutiveAction(
   }
 }
 
+/** Company (role code `ceo`) users are shown only to the Company role
+ * and to IT, which creates and manages that account. Governing Council
+ * and every other role never see them in lists or filter tabs. */
+function canSeeCompanyUsers(role: RealEstateRole): boolean {
+  return role === 'ceo' || role === 'it'
+}
+
 export async function getExecutivesAction(
   _callerRole: RealEstateRole,
   _callerId: string,
@@ -279,6 +286,9 @@ export async function getExecutivesAction(
       if (isAdminPeer(callerRole)) {
         // IT/CEO/Governing Council: see everyone, no downline scoping.
         if (roleFilter !== 'all') q = q.eq('role', roleFilter)
+        // The Company (role code `ceo`) account is visible only to the
+        // Company itself and to IT, which manages it.
+        if (!canSeeCompanyUsers(callerRole)) q = q.neq('role', 'ceo')
       } else {
         q = q.in('id', downlineIds!)
         if (roleFilter !== 'all') q = q.eq('role', roleFilter)
@@ -758,7 +768,7 @@ export async function getFilterableRolesAction(callerRole: RealEstateRole): Prom
     // creatable list as a singleton), Governing Council, then the sales
     // cascade, Customer last.
     const salesRoles = creatable.filter((r) => r !== 'it' && r !== 'operation_manager' && r !== 'governing_council' && r !== 'ceo')
-    return ['it', 'operation_manager', 'ceo', 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
+    return ['it', 'operation_manager', ...(canSeeCompanyUsers(callerRole) ? ['ceo'] : []), 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
   }
   return creatable
 }
