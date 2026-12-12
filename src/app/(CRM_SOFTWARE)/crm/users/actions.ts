@@ -2,14 +2,43 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendUserCredentials, sendPasswordResetLink } from '@/lib/resend'
+import { requireCrmAction, type CrmStaff } from '@/lib/auth/permissions'
+
+/**
+ * The CRM and the Real Estate software share ONE Supabase auth project, and
+ * every action below runs with the service-role key. So each one must only
+ * ever touch a CRM account (a `profiles` row) — otherwise a CRM admin could
+ * reset the password of, disable, or delete a Real Estate account. Only a
+ * Super Admin may act on another Super Admin or hand out that role.
+ */
+async function assertCrmTarget(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseAdmin: any,
+  caller: CrmStaff,
+  match: { id?: string; email?: string }
+): Promise<{ id: string; role: string } | { error: string }> {
+  let q = supabaseAdmin.from('profiles').select('id, role')
+  if (match.id) q = q.eq('id', match.id)
+  else if (match.email) q = q.ilike('email', match.email.trim())
+  else return { error: 'Not a CRM user.' }
+  const { data } = await q.maybeSingle()
+  const target = data as { id: string; role: string } | null
+  if (!target) return { error: 'Not a CRM user.' }
+  if (target.role === 'Super Admin' && !caller.isSuperAdmin) return { error: 'Only a Super Admin can change a Super Admin.' }
+  return target
+}
 
 export async function addAdminUser(formData: FormData) {
+  const caller = await requireCrmAction('users', 'edit')
   const email = formData.get('email') as string
   const role = formData.get('role') as string || 'Admin'
   const name = formData.get('name') as string || ''
 
   if (!email) {
     return { error: 'Email is required.' }
+  }
+  if (role === 'Super Admin' && !caller.isSuperAdmin) {
+    return { error: 'Only a Super Admin can create a Super Admin.' }
   }
 
   // Generate a strong random password to fulfill Supabase requirements
@@ -87,6 +116,7 @@ export async function addAdminUser(formData: FormData) {
 }
 
 export async function listAdminUsers() {
+  await requireCrmAction('users', 'view')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -145,17 +175,22 @@ export async function listAdminUsers() {
 }
 
 export async function deleteAdminUser(id: string) {
+  const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+  const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+  if ('error' in target) return { error: target.error }
+  if (id === caller.id) return { error: 'You cannot delete your own account.' }
   const { error } = await supabaseAdmin.auth.admin.deleteUser(id)
   if (error) return { error: error.message }
   return { success: true }
 }
 
 export async function changeAdminPassword(formData: FormData) {
+  const caller = await requireCrmAction('users', 'edit')
   const id = formData.get('id') as string
   const password = formData.get('password') as string
   if (!id || !password) return { error: 'ID and new password are required' }
@@ -165,25 +200,42 @@ export async function changeAdminPassword(formData: FormData) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+  if (password.length < 8) return { error: 'Password must be at least 8 characters.' }
+  const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+  if ('error' in target) return { error: target.error }
   const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { password })
   if (error) return { error: error.message }
   return { success: true }
 }
 
 export async function toggleAdminStatus(id: string, disable: boolean) {
+  const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+  const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+  if ('error' in target) return { error: target.error }
+  if (id === caller.id) return { error: 'You cannot disable your own account.' }
+  // The real switch is app_metadata.crm_disabled — the user cannot edit
+  // app_metadata, whereas they CAN edit user_metadata, so the old
+  // user_metadata.is_disabled flag could be cleared by the disabled user.
+  // user_metadata.is_disabled is kept only so the list shows the status.
   const { error } = await supabaseAdmin.auth.admin.updateUserById(id, {
+    app_metadata: { crm_disabled: disable },
     user_metadata: { is_disabled: disable }
   })
   if (error) return { error: error.message }
+  if (disable) {
+    // Sign them out everywhere now, not when their token expires.
+    await supabaseAdmin.rpc('s_revoke_user_sessions', { target: id })
+  }
   return { success: true }
 }
 
 export async function sendPasswordResetEmail(email: string) {
+  const caller = await requireCrmAction('users', 'edit')
   if (!email) return { error: 'Email is required' }
 
   const supabaseAdmin = createClient(
@@ -191,6 +243,9 @@ export async function sendPasswordResetEmail(email: string) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+
+  const target = await assertCrmTarget(supabaseAdmin, caller, { email })
+  if ('error' in target) return { error: target.error }
 
   const loginUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://bhuwanta.com'}/crm/login`
   const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
@@ -211,6 +266,7 @@ export async function sendPasswordResetEmail(email: string) {
 }
 
 export async function editAdminUser(formData: FormData) {
+  const caller = await requireCrmAction('users', 'edit')
   const id = formData.get('id') as string
   const role = formData.get('role') as string
   const name = formData.get('name') as string
@@ -222,6 +278,10 @@ export async function editAdminUser(formData: FormData) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+
+  const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+  if ('error' in target) return { error: target.error }
+  if (role === 'Super Admin' && !caller.isSuperAdmin) return { error: 'Only a Super Admin can give the Super Admin role.' }
 
   const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(id, {
     user_metadata: { role, full_name: name }
@@ -239,6 +299,7 @@ export async function editAdminUser(formData: FormData) {
 }
 
 export async function getRoles() {
+  await requireCrmAction('users', 'view')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -254,6 +315,7 @@ export async function getRoles() {
 }
 
 export async function addRole(name: string) {
+  const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -266,15 +328,20 @@ export async function addRole(name: string) {
     .single()
 
   if (error) return { error: error.message }
+  void caller
   return { success: true, data }
 }
 
 export async function deleteRole(id: string) {
+  const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+  const { data: roleRow } = await supabaseAdmin.from('roles').select('name').eq('id', id).maybeSingle()
+  if ((roleRow as { name?: string } | null)?.name === 'Super Admin') return { error: 'The Super Admin role cannot be deleted.' }
+  void caller
   const { error } = await supabaseAdmin
     .from('roles')
     .delete()
@@ -285,11 +352,20 @@ export async function deleteRole(id: string) {
 }
 
 export async function deleteAndReassignRole(roleId: string, oldRoleName: string, fallbackRoleName: string | null) {
+  const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
+
+  const { data: roleRow } = await supabaseAdmin.from('roles').select('name').eq('id', roleId).maybeSingle()
+  if ((roleRow as { name?: string } | null)?.name === 'Super Admin' || oldRoleName === 'Super Admin') {
+    return { error: 'The Super Admin role cannot be deleted.' }
+  }
+  if (fallbackRoleName === 'Super Admin' && !caller.isSuperAdmin) {
+    return { error: 'Only a Super Admin can give the Super Admin role.' }
+  }
 
   // If there's a fallback role, reassign users first
   if (fallbackRoleName) {

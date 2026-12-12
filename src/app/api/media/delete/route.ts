@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { writeClient } from "@/lib/sanity"
-import { createClient } from "@/lib/supabase/server"
+import { requireCrmAction } from "@/lib/auth/permissions"
 
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) {
+    // CRM staff with edit access only. This used getSession(), which trusts
+    // the cookie without verifying it, and accepted ANY signed-in account —
+    // including Real Estate customers — to rewrite the public site's media.
+    try {
+      await requireCrmAction('projects', 'edit')
+    } catch {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 

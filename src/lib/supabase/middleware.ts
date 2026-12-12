@@ -83,25 +83,18 @@ export async function updateSession(request: NextRequest) {
   // same reason: Edge middleware cannot run the service-role client.
   let isCrmMember = false
   if (user && request.nextUrl.pathname.startsWith('/crm')) {
-    if (request.cookies.has('crm_access_granted')) {
-      isCrmMember = true
-    } else {
-      const { data: crmProfile } = await supabase.from('profiles').select('id').eq('id', user.id).maybeSingle()
-      isCrmMember = Boolean(crmProfile)
-      if (isCrmMember) {
-        supabaseResponse.cookies.set('crm_access_granted', '1', {
-          path: '/crm',
-          maxAge: 60 * 60 * 24 * 7, // 7 days
-          secure: process.env.NODE_ENV === 'production',
-          httpOnly: true,
-          sameSite: 'lax',
-        })
-      }
-    }
+    // Asked every request. There used to be a `crm_access_granted` cookie
+    // shortcut here, but the cookie held only "1" and was not signed, so
+    // anyone signed in (e.g. a Real Estate customer) could set it by hand
+    // and walk into /crm. One primary-key lookup is cheap; trust it only.
+    const { data: crmProfile } = await supabase.from('profiles').select('id').eq('id', user.id).maybeSingle()
+    isCrmMember = Boolean(crmProfile)
   }
 
   // Disabled accounts are shown the door regardless of membership.
-  if (user && user.user_metadata?.is_disabled) {
+  // app_metadata is the trusted flag (only the service role can write it);
+  // user_metadata.is_disabled is the legacy copy, honoured for old rows.
+  if (user && (user.app_metadata?.crm_disabled === true || user.user_metadata?.is_disabled)) {
     if (request.nextUrl.pathname.startsWith('/crm')) {
       await supabase.auth.signOut()
       const url = request.nextUrl.clone()

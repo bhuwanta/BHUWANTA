@@ -1,155 +1,65 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { createClient, createServiceClient } from '@/lib/supabase/server'
 
 export type AccessLevel = 'none' | 'view' | 'edit'
 
-export async function checkAccess(moduleName: string): Promise<AccessLevel> {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get(name: string) {
-          return cookieStore.get(name)?.value
-        },
-      },
-    }
-  )
+const ALL_MODULES = ['dashboard', 'leads', 'users', 'modules', 'whatsapp', 'areas', 'brochures', 'layouts', 'projects', 'reports', 'settings']
 
-  const { data: { session } } = await supabase.auth.getSession()
-  
-  if (!session) {
-    redirect('/login')
-  }
-
-  // Get user's profile to find their role_id
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', session.user.id)
-    .single()
-
-  let roleName = profile?.role
-  
-  if (!roleName && session.user.user_metadata?.role) {
-    roleName = session.user.user_metadata.role
-  }
-
-  if (roleName === 'Super Admin') {
-    return 'edit' // Super Admin gets full access everywhere
-  }
-  
-  if (!profile) {
-    return 'none'
-  }
-  // 1. Check user-level override
-  const { data: userPerm } = await supabase
-    .from('user_permissions')
-    .select('access_level')
-    .eq('user_id', session.user.id)
-    .eq('module_name', moduleName)
-    .single()
-
-  if (userPerm) {
-    return userPerm.access_level as AccessLevel
-  }
-
-  // 2. Check role-level permission
-  if (profile && profile.role) {
-    // First get the role ID for this role name
-    const { data: roleData } = await supabase
-      .from('roles')
-      .select('id')
-      .eq('name', profile.role)
-      .single()
-
-    if (roleData) {
-      const { data: rolePerm } = await supabase
-        .from('role_permissions')
-        .select('access_level')
-        .eq('role_id', roleData.id)
-        .eq('module_name', moduleName)
-        .single()
-
-      if (rolePerm) {
-        return rolePerm.access_level as AccessLevel
-      }
-    }
-  }
-
-  // Default if nothing matches (could be 'none' or 'view' depending on policy)
-  // Let's say default is 'none' for strict security
-  return 'none'
+export interface CrmStaff {
+  id: string
+  email: string
+  role: string
+  isSuperAdmin: boolean
 }
 
-export async function requireAccess(moduleName: string, requiredLevel: 'view' | 'edit' = 'view') {
-  const access = await checkAccess(moduleName)
-  
-  if (access === 'none') {
-    redirect('/crm/unauthorized') // or dashboard
+/**
+ * The signed-in CRM staff member, or null.
+ *
+ * Security notes — every one of these was a live hole:
+ * - Uses getUser(), which asks Supabase Auth to verify the token. getSession()
+ *   only decodes the cookie, so a hand-made cookie passed as "signed in".
+ * - The role comes ONLY from `profiles` (read with the service client).
+ *   user_metadata is writable by the user themself (auth.updateUser), so it is
+ *   never trusted for role or for the disabled flag.
+ * - The CRM and the Real Estate software share one auth project: having an
+ *   auth account is not CRM membership — a `profiles` row is.
+ */
+export async function getCrmStaff(): Promise<CrmStaff | null> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  if (user.app_metadata?.crm_disabled === true) return null
+
+  const admin = createServiceClient()
+  const { data: profile } = await admin.from('profiles').select('role, email').eq('id', user.id).maybeSingle()
+  if (!profile) return null
+
+  return {
+    id: user.id,
+    email: user.email || profile.email || '',
+    role: profile.role || '',
+    isSuperAdmin: profile.role === 'Super Admin',
   }
-  
-  if (requiredLevel === 'edit' && access !== 'edit') {
-    redirect('/crm/unauthorized')
-  }
-  
-  return access
 }
 
-export async function getEffectivePermissions(): Promise<Record<string, AccessLevel>> {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get(name: string) {
-          return cookieStore.get(name)?.value
-        },
-      },
-    }
-  )
-
-  const { data: { session } } = await supabase.auth.getSession()
-  const defaultMap: Record<string, AccessLevel> = {}
-  
-  if (!session) return defaultMap
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', session.user.id)
-    .single()
-
-  let isSuperAdmin = false
-  if (profile) {
-    isSuperAdmin = profile.role === 'Super Admin'
-  }
-  if (!isSuperAdmin && session.user.user_metadata?.role === 'Super Admin') {
-    isSuperAdmin = true
+async function permissionMapFor(staff: CrmStaff): Promise<Record<string, AccessLevel>> {
+  const map: Record<string, AccessLevel> = {}
+  if (staff.isSuperAdmin) {
+    ALL_MODULES.forEach(m => { map[m] = 'edit' })
+    return map
   }
 
-  if (!profile && !isSuperAdmin) {
-    return defaultMap
-  }
-
-  const { data: userPerms } = await supabase
+  const admin = createServiceClient()
+  const { data: userPerms } = await admin
     .from('user_permissions')
     .select('module_name, access_level')
-    .eq('user_id', session.user.id)
+    .eq('user_id', staff.id)
 
-  let rolePerms: any[] = []
-  if (profile && profile.role) {
-    const { data: roleData } = await supabase
-      .from('roles')
-      .select('id')
-      .eq('name', profile.role)
-      .single()
-      
+  let rolePerms: { module_name: string; access_level: string }[] = []
+  if (staff.role) {
+    const { data: roleData } = await admin.from('roles').select('id').eq('name', staff.role).maybeSingle()
     if (roleData) {
-      const { data } = await supabase
+      const { data } = await admin
         .from('role_permissions')
         .select('module_name, access_level')
         .eq('role_id', roleData.id)
@@ -157,28 +67,68 @@ export async function getEffectivePermissions(): Promise<Record<string, AccessLe
     }
   }
 
-  const allModules = ['dashboard', 'leads', 'users', 'modules', 'whatsapp', 'areas', 'brochures', 'layouts', 'projects', 'reports', 'settings']
-  
-  allModules.forEach(mod => {
-    if (isSuperAdmin) {
-      defaultMap[mod] = 'edit'
-      return
-    }
-
-    const userOverride = userPerms?.find(p => p.module_name === mod)
-    if (userOverride) {
-      defaultMap[mod] = userOverride.access_level as AccessLevel
-      return
-    }
-
-    const rolePerm = rolePerms?.find(p => p.module_name === mod)
-    if (rolePerm) {
-      defaultMap[mod] = rolePerm.access_level as AccessLevel
-      return
-    }
-
-    defaultMap[mod] = 'none'
+  ALL_MODULES.forEach(mod => {
+    const userOverride = (userPerms || []).find((p: { module_name: string }) => p.module_name === mod)
+    const rolePerm = rolePerms.find(p => p.module_name === mod)
+    map[mod] = ((userOverride?.access_level ?? rolePerm?.access_level) as AccessLevel) || 'none'
   })
+  return map
+}
 
-  return defaultMap
+export async function checkAccess(moduleName: string): Promise<AccessLevel> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/crm/login')
+
+  const staff = await getCrmStaff()
+  if (!staff) return 'none'
+  const map = await permissionMapFor(staff)
+  return map[moduleName] || (staff.isSuperAdmin ? 'edit' : 'none')
+}
+
+export async function requireAccess(moduleName: string, requiredLevel: 'view' | 'edit' = 'view') {
+  const access = await checkAccess(moduleName)
+
+  if (access === 'none') {
+    redirect('/crm/unauthorized') // or dashboard
+  }
+
+  if (requiredLevel === 'edit' && access !== 'edit') {
+    redirect('/crm/unauthorized')
+  }
+
+  return access
+}
+
+export async function getEffectivePermissions(): Promise<Record<string, AccessLevel>> {
+  const staff = await getCrmStaff()
+  if (!staff) return {}
+  return permissionMapFor(staff)
+}
+
+/**
+ * Guard for CRM server actions and API routes. Server actions are public HTTP
+ * endpoints — anyone who reads the page's JavaScript can call them — so each
+ * one must check the caller itself; hiding a button is not a check.
+ *
+ * - No module: any active CRM staff member.
+ * - Module + level: that module's access from user/role permissions.
+ * - 'super_admin': Super Admin only.
+ *
+ * Throws on refusal, so the action stops before touching anything.
+ */
+export async function requireCrmAction(
+  moduleName?: string | 'super_admin',
+  level: 'view' | 'edit' = 'view'
+): Promise<CrmStaff> {
+  const staff = await getCrmStaff()
+  if (!staff) throw new Error('Not authorized.')
+  if (!moduleName) return staff
+  if (moduleName === 'super_admin') {
+    if (!staff.isSuperAdmin) throw new Error('Not authorized.')
+    return staff
+  }
+  const access = (await permissionMapFor(staff))[moduleName] || 'none'
+  if (access === 'none' || (level === 'edit' && access !== 'edit')) throw new Error('Not authorized.')
+  return staff
 }
