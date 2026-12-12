@@ -66,18 +66,21 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
     return onRegistrationsChanged(refresh);
   }, [pathname]);
 
+  const on = (key: string) => pageModules[key] !== false;
   const navItems = [
-    { path: '', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+    // Company / Governing Council: each of these follows IT's module
+    // switches (IT/OM aren't governed, so their flags always read true).
+    ...(on(PAGE_MODULES.dashboard) ? [{ path: '', label: 'Dashboard', icon: LayoutDashboard, exact: true }] : []),
     { path: '/users', label: 'User Management', icon: Users },
-    { path: '/areas-projects', label: 'Areas & Projects', icon: Building2 },
+    ...(on(PAGE_MODULES.areasProjects) ? [{ path: '/areas-projects', label: 'Areas & Projects', icon: Building2 }] : []),
     { path: '/commission-rates', label: 'Roles & Commission', icon: Percent },
     ...(showPayoutRules ? [{ path: '/payout-rules', label: 'Payout Rules', icon: Scale }] : []),
-    ...(showNewRegistration ? [{ path: '/new-registration', label: 'New Registration', icon: ClipboardPlus }] : []),
-    { path: '/registrations', label: 'Registration Status', icon: ClipboardList },
+    ...(showNewRegistration && on('new_registration') ? [{ path: '/new-registration', label: 'New Registration', icon: ClipboardPlus }] : []),
+    ...(on('registration_status') ? [{ path: '/registrations', label: 'Registration Status', icon: ClipboardList }] : []),
     ...(pageModules[PAGE_MODULES.payouts] !== false ? [{ path: '/payouts', label: 'Payouts', icon: Landmark }] : []),
-    ...(showWallet ? [{ path: '/wallet', label: 'My Wallet', icon: Wallet }] : []),
+    ...(showWallet && on('wallet') ? [{ path: '/wallet', label: 'My Wallet', icon: Wallet }] : []),
     ...(showModules ? [{ path: '/modules', label: 'Modules', icon: Blocks }] : []),
-    { path: '/settings', label: 'Settings', icon: Settings },
+    ...(on(PAGE_MODULES.settings) ? [{ path: '/settings', label: 'Settings', icon: Settings }] : []),
   ];
   // Per-user order from Settings (migration 017); none saved = role default.
   const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(navItems);

@@ -14,14 +14,28 @@ import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 export default async function PageModuleGuard({
   moduleKey,
   redirectBase,
+  adminPeer,
   children,
 }: {
   moduleKey: string;
   redirectBase?: string;
+  /** Company / Governing Council shell: different pages to fall back to,
+   * and User Management always exists for them, so never a dead end. */
+  adminPeer?: boolean;
   children: React.ReactNode;
 }) {
   const allowed = await requirePageModule(moduleKey);
   if (allowed.ok) return <>{children}</>;
+
+  if (redirectBase && adminPeer) {
+    const flags = await getMyNavModulesAction();
+    if (flags[PAGE_MODULES.areasProjects]) redirect(`${redirectBase}/areas-projects`);
+    if (flags.registration_status) redirect(`${redirectBase}/registrations`);
+    if (flags.new_registration) redirect(`${redirectBase}/new-registration`);
+    if (flags.wallet) redirect(`${redirectBase}/wallet`);
+    if (flags[PAGE_MODULES.settings]) redirect(`${redirectBase}/settings`);
+    redirect(`${redirectBase}/users`);
+  }
 
   if (redirectBase) {
     const flags = await getMyNavModulesAction();

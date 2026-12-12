@@ -89,7 +89,9 @@ async function isInDownline(
 async function requireCanViewHierarchy() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated.' }
-  if (caller.role === 'it' || caller.role === 'operation_manager') return { ok: true as const, caller, scoped: false }
+  // IT always; everyone else (Operation Manager included) only while IT
+  // has Visualize Hierarchy switched on for their role.
+  if (caller.role === 'it') return { ok: true as const, caller, scoped: false }
 
   const supabaseAdmin = createServiceClient()
   const { data } = await supabaseAdmin.from('s_modules').select('enabled_roles').eq('module_key', 'hierarchy_visualizer').maybeSingle()
@@ -102,7 +104,7 @@ async function requireCanViewHierarchy() {
   const scoped = !FULL_CHART_ROLES.includes(caller.role)
   if (enabledRoles.includes(caller.role)) return { ok: true as const, caller, scoped }
 
-  return { ok: false as const, error: 'Only IT, Operation Manager, or a role enabled for the Visualize Hierarchy module can view this.' }
+  return { ok: false as const, error: 'Visualize Hierarchy is not enabled for your role.' }
 }
 
 /** Combines the static ROLE_LABELS defaults with the two dynamic
@@ -203,7 +205,7 @@ export async function getHierarchyNodeAction(id: string): Promise<{ success: boo
 export async function checkMyHierarchyModuleStatusAction() {
   const caller = await verifyCaller()
   if (!caller) return { success: false, isEnabled: false }
-  if (caller.role === 'it' || caller.role === 'operation_manager') return { success: true, isEnabled: true }
+  if (caller.role === 'it') return { success: true, isEnabled: true }
   return checkHierarchyModuleStatusAction(caller.role)
 }
 

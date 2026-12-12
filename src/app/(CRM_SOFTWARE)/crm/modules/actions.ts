@@ -18,6 +18,7 @@ export interface OtpModuleResponse {
  * Server action to get current status of the OTP module
  */
 export async function getOtpModuleStatus(): Promise<OtpModuleResponse> {
+  await requireCrmAction()
   try {
     const enabled = await getOtpDownloadEnabled()
     return {
@@ -38,6 +39,7 @@ export async function getOtpModuleStatus(): Promise<OtpModuleResponse> {
  * Server action to toggle OTP verification for downloads
  */
 export async function toggleOtpModuleStatus(enabled: boolean): Promise<OtpModuleResponse> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = await createClient()
     const {
@@ -79,6 +81,7 @@ export interface ReportRecipient {
 }
 
 export async function getReportRecipients(): Promise<{ data: ReportRecipient[], error: string | null }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -112,6 +115,7 @@ export async function getReportRecipients(): Promise<{ data: ReportRecipient[], 
 }
 
 export async function addReportRecipient(email: string, name?: string | null): Promise<{ success: boolean, data?: ReportRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -136,6 +140,7 @@ export async function updateReportRecipient(
   id: string,
   updates: { name?: string | null; email?: string; report_times?: string[] | null }
 ): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
     const payload: Record<string, any> = {}
@@ -231,6 +236,7 @@ export async function updateReportRecipient(
 }
 
 export async function removeReportRecipient(id: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     if (id === 'master-admin-default') {
       return { success: false, error: 'Master Admin cannot be removed.' }
@@ -269,6 +275,7 @@ export async function removeReportRecipient(id: string): Promise<{ success: bool
 }
 
 export async function testReportEmail(email: string, testHour?: number): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
     const cronSecret = process.env.CRON_SECRET || ''
@@ -298,6 +305,7 @@ export async function testReportEmail(email: string, testHour?: number): Promise
 }
 
 export async function sendEmailOtp(email: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     if (!redis) throw new Error('Redis is not configured for OTP services.')
     
@@ -366,6 +374,7 @@ export async function sendEmailOtp(email: string): Promise<{ success: boolean, e
 }
 
 export async function verifyAndAddEmail(email: string, otp: string, name?: string | null): Promise<{ success: boolean, data?: ReportRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     if (!redis) throw new Error('Redis is not configured for OTP services.')
     
@@ -403,6 +412,7 @@ export interface WaRecipient {
 }
 
 export async function getWaRecipients(): Promise<{ data: WaRecipient[], error: string | null }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -427,6 +437,7 @@ export async function addWaRecipient(
   name?: string | null,
   report_times?: string[] | null
 ): Promise<{ success: boolean, data?: WaRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
     
@@ -482,6 +493,7 @@ export async function updateWaRecipient(
   id: string, 
   updates: { name?: string | null; phone_number?: string; report_times?: string[] | null }
 ): Promise<{ success: boolean, data?: WaRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
 
@@ -574,10 +586,12 @@ export async function updateWaRecipient(
 }
 
 export async function updateWaRecipientName(id: string, name: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   return updateWaRecipient(id, { name })
 }
 
 export async function removeWaRecipient(id: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     if (!isUuid) {
@@ -600,6 +614,7 @@ export async function removeWaRecipient(id: string): Promise<{ success: boolean,
 }
 
 export async function sendWaOtp(phone: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     if (!redis) throw new Error('Redis is not configured for OTP services.')
     
@@ -653,6 +668,7 @@ export async function sendWaOtp(phone: string): Promise<{ success: boolean, erro
 }
 
 export async function verifyAndAddWa(phone: string, otp: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     if (!redis) throw new Error('Redis is not configured for OTP services.')
     
@@ -678,6 +694,7 @@ export async function verifyAndAddWa(phone: string, otp: string): Promise<{ succ
 }
 
 export async function testReportWa(phone: string, testHour?: number): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
     const cronSecret = process.env.CRON_SECRET || ''
@@ -710,7 +727,7 @@ export async function testReportWa(phone: string, testHour?: number): Promise<{ 
 // ACCESS CONTROL ACTIONS
 // ----------------------------------------------------------------------
 
-import { getEffectivePermissions as getEffectivePerms } from '@/lib/auth/permissions'
+import { getEffectivePermissions as getEffectivePerms, requireCrmAction } from '@/lib/auth/permissions'
 
 export type AccessLevel = 'none' | 'view' | 'edit'
 
@@ -729,6 +746,7 @@ export interface UserPermission {
 }
 
 export async function getRolePermissions(roleId: string): Promise<{ data: RolePermission[], error: string | null }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -744,6 +762,7 @@ export async function getRolePermissions(roleId: string): Promise<{ data: RolePe
 }
 
 export async function updateRolePermissions(roleId: string, permissions: { module_name: string, access_level: AccessLevel }[]): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("super_admin")
   try {
     const supabase = createServiceClient()
     // Upsert permissions
@@ -777,6 +796,7 @@ export async function updateRolePermissions(roleId: string, permissions: { modul
 }
 
 export async function getUserPermissions(userId: string): Promise<{ data: UserPermission[], error: string | null }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -792,6 +812,7 @@ export async function getUserPermissions(userId: string): Promise<{ data: UserPe
 }
 
 export async function updateUserPermissions(userId: string, permissions: { module_name: string, access_level: AccessLevel }[]): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("super_admin")
   try {
     const supabase = createServiceClient()
     
@@ -846,6 +867,7 @@ export interface LeadStatus {
 }
 
 export async function getLeadStatuses(): Promise<{ success: boolean; data: LeadStatus[]; error?: string }> {
+  await requireCrmAction()
   try {
     const supabase = createServiceClient()
     
@@ -892,6 +914,7 @@ export async function createLeadStatus(payload: {
   description?: string
   sort_order?: number
 }): Promise<{ success: boolean; data?: LeadStatus; error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
     const trimmedName = (payload.name || '').trim()
@@ -959,6 +982,7 @@ export async function updateLeadStatus(
     sort_order?: number
   }
 ): Promise<{ success: boolean; data?: LeadStatus; error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
 
@@ -996,6 +1020,7 @@ export async function updateLeadStatus(
 }
 
 export async function getLeadStatusUsage(statusKey: string): Promise<{ count: number }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { count, error } = await supabase
@@ -1015,6 +1040,7 @@ export async function deleteLeadStatus(
   id: string,
   reassignToKey?: string
 ): Promise<{ success: boolean; remappedCount?: number; error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
 
@@ -1090,6 +1116,7 @@ export async function deleteLeadStatus(
 // ============================================================
 
 export async function getAlertRecipients(): Promise<{ data?: AlertRecipient[], error?: string }> {
+  await requireCrmAction("modules", "view")
   try {
     const supabase = createServiceClient()
     const { data, error } = await supabase
@@ -1177,6 +1204,7 @@ export async function addAlertRecipient(params: {
   instant_alerts?: boolean
   daily_digest?: boolean
 }): Promise<{ success: boolean, data?: AlertRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const cleanEmail = (params.email || '').trim().toLowerCase()
     if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
@@ -1253,6 +1281,7 @@ export async function updateAlertRecipient(
   id: string,
   params: { name?: string, email?: string, instant_alerts?: boolean, daily_digest?: boolean }
 ): Promise<{ success: boolean, data?: AlertRecipient, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const cleanEmail = params.email !== undefined ? params.email.trim().toLowerCase() : undefined
     if (cleanEmail !== undefined && (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.'))) {
@@ -1400,6 +1429,7 @@ export async function updateAlertRecipient(
 }
 
 export async function removeAlertRecipient(id: string): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const supabase = createServiceClient()
 
@@ -1483,6 +1513,7 @@ export async function removeAlertRecipient(id: string): Promise<{ success: boole
 }
 
 export async function triggerTestSystemAlert(targetEmail?: string): Promise<{ success: boolean, message?: string, error?: string }> {
+  await requireCrmAction("modules", "edit")
   try {
     const testItems: SystemAlertItem[] = [
       {
@@ -1563,6 +1594,7 @@ export interface SystemHealthResponse {
  * Server action to probe the real, live operational status of all 4 external subsystems
  */
 export async function getLiveSubsystemHealth(): Promise<SystemHealthResponse> {
+  await requireCrmAction("modules", "view")
   const checkedAt = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
     hour: 'numeric',

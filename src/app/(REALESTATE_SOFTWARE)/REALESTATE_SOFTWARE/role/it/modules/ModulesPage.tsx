@@ -7,6 +7,10 @@ import { ModuleCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role
 import MfaModeCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/MfaModeCard';
 import { CustomerModuleGroup } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/CustomerModuleGroup';
 
+// My Projects lists a salesperson's assigned projects. These roles see
+// every project on Areas & Projects instead, so they're shown locked off.
+const MY_PROJECTS_LOCKED = ['ceo', 'governing_council', 'operation_manager'];
+
 export default function ModulesPage() {
   const [modules, setModules] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,19 +52,19 @@ export default function ModulesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <MfaModeCard />
           {modules.find((m) => m.module_key === 'dashboard') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'areas_projects') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'areas_projects')} icon={Map} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'areas_projects')} icon={Map} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'my_projects') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} lockedAdminRoles={MY_PROJECTS_LOCKED} />
           )}
           {modules.find((m) => m.module_key === 'payouts') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="adminPeers" />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="payouts" />
           )}
           {modules.find((m) => m.module_key === 'settings') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'settings')} icon={Settings} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'settings')} icon={Settings} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'passwords') && (
             <ModuleCard
@@ -75,18 +79,18 @@ export default function ModulesPage() {
             />
           )}
           {modules.find((m) => m.module_key === 'user_management') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'user_management')} icon={Users} onUpdate={loadModules} includeAdminPeers />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'user_management')} icon={Users} onUpdate={loadModules} includeAdminPeers lockBottomTier />
           )}
           {modules.find((m) => m.module_key === 'hierarchy_visualizer') && (
             <ModuleCard
               mod={modules.find((m) => m.module_key === 'hierarchy_visualizer')}
               icon={Network}
               onUpdate={loadModules}
-              // requireCanViewHierarchy only exempts IT and Operation
-              // Manager unconditionally — Company and Governing Council
-              // need to be explicitly enabled here like any sales-tier
-              // role, so they must appear in the toggle list.
+              // requireCanViewHierarchy only exempts IT unconditionally —
+              // Company, Governing Council and the Operation Manager need
+              // to be explicitly enabled here like any sales-tier role.
               includeAdminPeers
+              includeOperationManager
             />
           )}
           {modules.find((m) => m.module_key === 'bulk_password_reset') && (
@@ -107,13 +111,13 @@ export default function ModulesPage() {
             />
           )}
           {modules.find((m) => m.module_key === 'new_registration') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'new_registration')} icon={ClipboardPlus} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'new_registration')} icon={ClipboardPlus} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'registration_status') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'registration_status')} icon={ClipboardList} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'registration_status')} icon={ClipboardList} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'wallet') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'wallet')} icon={Wallet} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'wallet')} icon={Wallet} onUpdate={loadModules} includeAdminPeers />
           )}
           {(() => {
             const customerEntries = [

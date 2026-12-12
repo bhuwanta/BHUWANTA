@@ -61,6 +61,14 @@ const nextConfig: NextConfig = {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin',
           },
+          {
+            // Deliberately narrow: the public site loads GTM, Meta, YouTube
+            // and Sanity, so a script-src allow-list needs its own rollout.
+            // These directives block clickjacking, <base> hijacking and
+            // plugin content without touching any third-party script.
+            key: 'Content-Security-Policy',
+            value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+          },
         ],
       },
       ...['/shabad-open-plots', '/projects/arudra'].map((source) => ({

@@ -9,18 +9,19 @@
 
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { createServiceClient } from '@/lib/supabase/server'
-import { isAdminPeer, isSalesRole, isOperationManager } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { isSalesRole, isOperationManager } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { isMissingTableError, isModuleEnabledFor, getVisiblePendingRegistrationIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/registrations-scope'
 
-/** Registration Status. IT/Company/Governing Council and the Operation
- * Manager always see it — it's their company-wide oversight view (§7d)
- * and isn't what this module governs. For a sales tier it's opt-out:
- * they see their own subtree only while the module allows it. */
+/** Registration Status. IT and the Operation Manager always see it —
+ * their company-wide oversight view (§7d). Company, Governing Council and
+ * the sales tiers have it while IT keeps the module switched on for them
+ * (sales tiers see only their own subtree). */
 export async function requireCanViewRegistrations() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated, or your account is inactive.' }
-  if (isAdminPeer(caller.role) || isOperationManager(caller.role)) return { ok: true as const, caller }
-  if (isSalesRole(caller.role) && !(await isModuleEnabledFor('registration_status', caller.role))) {
+  if (caller.role === 'it' || isOperationManager(caller.role)) return { ok: true as const, caller }
+  const governed = isSalesRole(caller.role) || caller.role === 'ceo' || caller.role === 'governing_council'
+  if (governed && !(await isModuleEnabledFor('registration_status', caller.role))) {
     return { ok: false as const, error: 'The Registration Status module is not enabled for your role.' }
   }
   return { ok: true as const, caller }
@@ -36,8 +37,8 @@ export async function requireCanCreateRegistration() {
   // Company and Governing Council are the admin peers who sell directly:
   // the customer they bring in is their own sale, and they earn on it as
   // the seller (payout-engine.ts already handles a seller above Director).
-  if (caller.role === 'ceo' || caller.role === 'governing_council') return { ok: true as const, caller }
-  if (!isSalesRole(caller.role)) {
+  // Like the sales tiers, they need the module switched on for them.
+  if (!isSalesRole(caller.role) && caller.role !== 'ceo' && caller.role !== 'governing_council') {
     return { ok: false as const, error: 'Only sales-tier roles, Company and Governing Council can submit a New Registration.' }
   }
   if (!(await isModuleEnabledFor('new_registration', caller.role))) {
@@ -53,10 +54,10 @@ export async function requireCanCreateRegistration() {
 export async function checkMyRegistrationModulesAction(): Promise<{ newRegistration: boolean; registrationStatus: boolean }> {
   const caller = await verifyCaller()
   if (!caller) return { newRegistration: false, registrationStatus: false }
-  if (isAdminPeer(caller.role) || isOperationManager(caller.role)) {
-    return { newRegistration: caller.role === 'ceo' || caller.role === 'governing_council', registrationStatus: true }
+  if (caller.role === 'it' || isOperationManager(caller.role)) {
+    return { newRegistration: false, registrationStatus: true }
   }
-  if (!isSalesRole(caller.role)) return { newRegistration: false, registrationStatus: false }
+  if (!isSalesRole(caller.role) && caller.role !== 'ceo' && caller.role !== 'governing_council') return { newRegistration: false, registrationStatus: false }
   const [newRegistration, registrationStatus] = await Promise.all([
     isModuleEnabledFor('new_registration', caller.role),
     isModuleEnabledFor('registration_status', caller.role),

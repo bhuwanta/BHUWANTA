@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getOtpDownloadEnabled, setOtpDownloadEnabled } from '@/lib/otp-config'
-import { createClient } from '@/lib/supabase/server'
+import { requireCrmAction } from '@/lib/auth/permissions'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -17,12 +17,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
+    // Was "any signed-in account". Only CRM staff who can edit Modules.
+    let user: { email: string }
+    try {
+      user = await requireCrmAction('modules', 'edit')
+    } catch {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

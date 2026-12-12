@@ -56,7 +56,7 @@ export async function createSalesRoleAction(input: { label: string; percentage: 
 
     const label = input.label.trim()
     if (!label) return { success: false, error: 'Enter a role name.' }
-    if (input.percentage < 0 || input.percentage > 100) {
+    if (!Number.isFinite(input.percentage) || input.percentage < 0 || input.percentage > 100) {
       return { success: false, error: 'Percentage must be between 0 and 100.' }
     }
 
@@ -193,7 +193,7 @@ export async function updateCommissionRateAction(role: string, percentage: numbe
     const verified = await requireAdminPeer();
     if (!verified.ok) return { success: false, error: verified.error };
 
-    if (percentage < 0 || percentage > 100) {
+    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
       return { success: false, error: 'Percentage must be between 0 and 100.' }
     }
 
@@ -221,7 +221,7 @@ export async function createCommissionRateAction(role: string, percentage: numbe
     const verified = await requireAdminPeer();
     if (!verified.ok) return { success: false, error: verified.error };
 
-    if (percentage < 0 || percentage > 100) {
+    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
       return { success: false, error: 'Percentage must be between 0 and 100.' }
     }
 

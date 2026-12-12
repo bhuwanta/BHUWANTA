@@ -1,7 +1,12 @@
+import PageModuleGuard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/PageModuleGuard';
 import { requireRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth';
 import RegistrationsPage from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/RegistrationsPage';
 
 export default async function CEORegistrationsPage() {
   const { userId, role } = await requireRole('ceo');
-  return <RegistrationsPage currentUserRole={role} currentUserId={userId} />;
+  return (
+    <PageModuleGuard moduleKey="registration_status">
+      <RegistrationsPage currentUserRole={role} currentUserId={userId} />
+    </PageModuleGuard>
+  );
 }

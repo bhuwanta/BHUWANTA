@@ -277,6 +277,12 @@ export async function getExecutivesAction(
     if (!verified.ok) return { success: false, data: [], count: 0, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
 
+    // sortCol arrives from the browser — only allow the columns the table
+    // actually sorts by, so a crafted value can't reach .order().
+    const SORTABLE = ['created_at', 'bhuwanta_id', 'full_name', 'is_active', 'phone', 'role']
+    if (!SORTABLE.includes(sortCol)) sortCol = 'created_at'
+    if (sortDir !== 'asc' && sortDir !== 'desc') sortDir = 'desc'
+
     const supabaseAdmin = createServiceClient()
 
     let downlineIds: string[] | null = null

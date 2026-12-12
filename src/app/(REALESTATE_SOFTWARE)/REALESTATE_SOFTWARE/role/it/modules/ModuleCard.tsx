@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, ShieldAlert, X, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, X, Info, type LucideIcon } from 'lucide-react';
 import { toggleModuleRoleAction, getModuleEnabledRolesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { getSalesRoleOrderAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
@@ -14,6 +14,9 @@ export function ModuleCard({
   includeAdminPeers,
   audience = 'sales',
   dependsOn,
+  lockBottomTier,
+  lockedAdminRoles,
+  includeOperationManager,
 }: {
   mod: any;
   icon: LucideIcon;
@@ -26,7 +29,7 @@ export function ModuleCard({
    * sales cascade; 'customer' is the Customer role alone (its own
    * pages); 'adminPeers' is Company + Governing Council alone (Payouts,
    * which has no sales-tier audience at all). */
-  audience?: 'sales' | 'customer' | 'adminPeers';
+  audience?: 'sales' | 'customer' | 'adminPeers' | 'payouts';
   /** Another module this one is subordinate to — a role can only be
    * enabled here if it's already enabled there. Settings/Passwords use
    * this: the password controls live inside the Settings page, so
@@ -42,6 +45,18 @@ export function ModuleCard({
    * explicitly enabled here like any sales-tier role, same as this
    * session's live-verified Director test for Bulk Change Passwords. */
   includeAdminPeers?: boolean;
+  /** Shows the lowest sales tier (Land Advisor) but locked OFF, with an
+   * info note on why. User Management: if that tier could create users,
+   * a Land Advisor would create another Land Advisor and break the tree —
+   * only the tier above (Land Officer) creates them. */
+  lockBottomTier?: boolean;
+  /** Fixed roles shown locked OFF with an info note, for a module those
+   * roles don't use today (My Projects: Company, Governing Council and
+   * the Operation Manager see every project on Areas & Projects). */
+  lockedAdminRoles?: string[];
+  /** Adds the Operation Manager to the toggle list (after Company and
+   * Governing Council) — Visualize Hierarchy. */
+  includeOperationManager?: boolean;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeRoles, setActiveRoles] = useState<string[]>([]);
@@ -56,6 +71,11 @@ export function ModuleCard({
   /** Roles the parent module (dependsOn) allows. null = no dependency,
    * so nothing is locked. */
   const [parentRoles, setParentRoles] = useState<string[] | null>(null);
+  /** The locked bottom tier and the tier above it (labels from Roles &
+   * Commission, so a rename shows here too). */
+  const [lockedRows, setLockedRows] = useState<{ id: string; label: string; why: string; bottom?: boolean }[]>([]);
+  /** Which locked row's info note is open. */
+  const [showWhy, setShowWhy] = useState<string | null>(null);
   /** The sales cascade's role codes. A dependency only ever applies to
    * these: the parent module (Settings) governs sales tiers alone, so
    * Company/Governing Council — who always have Settings — must never
@@ -71,6 +91,15 @@ export function ModuleCard({
         setToggleableRoles([{ id: 'customer', label: labelOf('customer') }]);
         return;
       }
+      // Payouts: Company and the Operation Manager. Governing Council
+      // never has Payouts, so it isn't offered.
+      if (audience === 'payouts') {
+        setToggleableRoles([
+          { id: 'ceo', label: labelOf('ceo') },
+          { id: 'operation_manager', label: labelOf('operation_manager') },
+        ]);
+        return;
+      }
       if (audience === 'adminPeers') {
         setToggleableRoles([
           { id: 'ceo', label: labelOf('ceo') },
@@ -82,13 +111,36 @@ export function ModuleCard({
       // getSalesRoleOrder is highest-rank-first (Director..LIA), so the
       // bottom tier is always the last entry, regardless of how many
       // tiers exist or whether any are admin-created.
-      const roles = excludeBottomTier ? roleOrderRes.data.slice(0, -1) : roleOrderRes.data;
+      const order = roleOrderRes.data;
+      const bottom = order[order.length - 1];
+      const locked: { id: string; label: string; why: string; bottom?: boolean }[] = [];
+      for (const code of lockedAdminRoles || []) {
+        locked.push({
+          id: code,
+          label: labelOf(code),
+          why: `${labelOf(code)} doesn't need ${mod.module_name} right now: this role already sees every project on Areas & Projects. It stays off for now, and can be made available in future if required.`,
+        });
+      }
+      if (lockBottomTier && bottom) {
+        const above = order[order.length - 2]?.label || 'the role above';
+        locked.push({
+          id: bottom.role_code,
+          label: bottom.label,
+          bottom: true,
+          why: `If this were on, a ${bottom.label} could create another ${bottom.label}, which breaks the hierarchy tree. Only the ${above} creates a ${bottom.label}.`,
+        });
+      }
+      setLockedRows(locked);
+      // A locked bottom tier is drawn separately (always off), so it's
+      // never a toggle and can never be saved as on.
+      const roles = excludeBottomTier || lockBottomTier ? order.slice(0, -1) : order;
       const adminPeerRoles = includeAdminPeers
         ? fixedLabelsRes.data.filter((r) => r.role_code === 'ceo' || r.role_code === 'governing_council').map((r) => ({ id: r.role_code, label: r.label }))
         : [];
+      if (includeOperationManager) adminPeerRoles.push({ id: 'operation_manager', label: labelOf('operation_manager') });
       setToggleableRoles([...adminPeerRoles, ...roles.map((r) => ({ id: r.role_code, label: r.label }))]);
     });
-  }, [excludeBottomTier, includeAdminPeers, audience]);
+  }, [excludeBottomTier, includeAdminPeers, audience, lockBottomTier, lockedAdminRoles, mod.module_name, includeOperationManager]);
 
   useEffect(() => {
     if (!dependsOn) {
@@ -147,9 +199,10 @@ export function ModuleCard({
             {!mod.enabled_roles || mod.enabled_roles.length === 0 ? (
               <span className="text-xs text-[#a0abbb] italic">No roles enabled</span>
             ) : (
-              mod.enabled_roles.map((role: string) => {
-                const matchedRole = toggleableRoles.find((r) => r.id === role);
-                if (!matchedRole) return null;
+              // Drawn in rank order (Company, GC, Director…), not in
+              // whatever order the roles happen to be stored.
+              toggleableRoles.filter((r) => mod.enabled_roles.includes(r.id)).map((matchedRole) => {
+                const role = matchedRole.id;
                 return (
                   <span key={role} className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" /> {matchedRole.label}
@@ -183,6 +236,31 @@ export function ModuleCard({
               </div>
 
               <div className="space-y-3">
+                {lockedRows.filter((row) => !row.bottom).map((row) => (
+                  <div key={row.id} className="p-3 rounded-lg border bg-[#f7f8fa] border-[#e8ecf2]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-[#a0abbb] flex items-center gap-1.5">
+                        {row.label}
+                        <button
+                          type="button"
+                          onClick={() => setShowWhy(showWhy === row.id ? null : row.id)}
+                          aria-expanded={showWhy === row.id}
+                          aria-label={`Why ${row.label} is off`}
+                          className="text-[#5a6a82] hover:text-[#0f1d33]"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
+                      </span>
+                      <div className="relative flex items-center" title="Always off">
+                        <div className="w-11 h-6 rounded-full bg-[#e8ecf2]">
+                          <span className="absolute top-0.5 left-0.5 bg-white w-5 h-5 rounded-full shadow-sm" />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#a0abbb] mt-0.5">Always off</p>
+                    {showWhy === row.id && <p className="mt-2 text-xs text-[#5a6a82] bg-white border border-[#e8ecf2] rounded p-2">{row.why}</p>}
+                  </div>
+                ))}
                 {toggleableRoles.map((role) => {
                   const isChecked = activeRoles.includes(role.id);
                   const isLocked = parentRoles !== null && salesRoleCodes.includes(role.id) && !parentRoles.includes(role.id);
@@ -211,6 +289,31 @@ export function ModuleCard({
                     </label>
                   );
                 })}
+                {lockedRows.filter((row) => row.bottom).map((row) => (
+                  <div key={row.id} className="p-3 rounded-lg border bg-[#f7f8fa] border-[#e8ecf2]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-[#a0abbb] flex items-center gap-1.5">
+                        {row.label}
+                        <button
+                          type="button"
+                          onClick={() => setShowWhy(showWhy === row.id ? null : row.id)}
+                          aria-expanded={showWhy === row.id}
+                          aria-label={`Why ${row.label} is off`}
+                          className="text-[#5a6a82] hover:text-[#0f1d33]"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
+                      </span>
+                      <div className="relative flex items-center" title="Always off">
+                        <div className="w-11 h-6 rounded-full bg-[#e8ecf2]">
+                          <span className="absolute top-0.5 left-0.5 bg-white w-5 h-5 rounded-full shadow-sm" />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#a0abbb] mt-0.5">Always off</p>
+                    {showWhy === row.id && <p className="mt-2 text-xs text-[#5a6a82] bg-white border border-[#e8ecf2] rounded p-2">{row.why}</p>}
+                  </div>
+                ))}
               </div>
             </div>
             <div className="p-4 border-t border-[#e8ecf2] bg-[#f7f8fa] flex justify-end gap-3 shrink-0">

@@ -1,17 +1,17 @@
 import { getLeads } from './actions'
 import { getLeadStatuses } from '../modules/actions'
 import LeadsClient from './LeadsClient'
-import { createClient } from '@/lib/supabase/server'
-import { requireAccess } from '@/lib/auth/permissions'
+import { requireAccess, getCrmStaff } from '@/lib/auth/permissions'
 
 export default async function LeadsPage() {
   await requireAccess('leads')
   const { data: initialLeads, count: totalCount } = await getLeads(1, 50)
   const { data: leadStatuses } = await getLeadStatuses()
   
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  const userRole = user?.user_metadata?.role || 'Admin'
+  // Role from `profiles`, not user_metadata — users can edit their own
+  // user_metadata, so it must never decide what the page lets them do.
+  const staff = await getCrmStaff()
+  const userRole = staff?.role || 'Admin'
 
   return (
     <div className="w-full">
