@@ -6,11 +6,12 @@ import Link from 'next/link';
 import SidebarUserCard from './SidebarUserCard';
 import SidebarNavSkeleton from './SidebarNavSkeleton';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Building2, Percent, Scale, ClipboardList, ClipboardPlus, Landmark, Blocks, Wallet, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
+import { LayoutDashboard, Users, Building2, Percent, Scale, ClipboardList, ClipboardPlus, Landmark, Blocks, Wallet, Settings, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { getPendingRegistrationCountAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access';
 import { onRegistrationsChanged } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/events/registrations-notify';
 import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules';
 import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/page-modules';
+import { SignOutButton } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/layouts/SignOutButton';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -168,10 +169,7 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
 
         <div className="p-3 border-t border-[#e8ecf2] shrink-0 flex flex-col gap-2">
           <SidebarUserCard roleLabel={roleLabel} isCollapsed={isCollapsed} />
-          <Link href="/REALESTATE_SOFTWARE/login" className="flex items-center gap-3 px-3 py-2.5 text-red-600 hover:bg-red-50 rounded-lg text-sm font-semibold transition-colors" title="Sign Out">
-            <LogOut className="w-5 h-5 shrink-0" />
-            {!isCollapsed && <span>Sign Out</span>}
-          </Link>
+          <SignOutButton isCollapsed={isCollapsed} />
         </div>
       </aside>
 
