@@ -43,9 +43,15 @@ export function applySidebarOrder<T extends NavItemLike>(items: T[], order: stri
 
 export function useSidebarOrder<T extends NavItemLike>(items: T[]) {
   const [savedOrder, setSavedOrder] = useState<string[] | null>(null);
+  // False until the saved order has been fetched, so layouts can hold the
+  // links back instead of drawing the default order and then re-sorting.
+  const [orderReady, setOrderReady] = useState(false);
 
   useEffect(() => {
-    getMySidebarOrderAction().then(setSavedOrder);
+    getMySidebarOrderAction()
+      .then(setSavedOrder)
+      .catch(() => {})
+      .finally(() => setOrderReady(true));
   }, []);
 
   const save = useCallback(async (order: string[] | null) => {
@@ -66,7 +72,7 @@ export function useSidebarOrder<T extends NavItemLike>(items: T[]) {
 
   const context = useMemo<SidebarOrderContextValue>(() => ({ defaultItems, savedOrder, save }), [defaultItems, savedOrder, save]);
 
-  return { orderedItems, context };
+  return { orderedItems, context, orderReady };
 }
 
 /** Settings card: reorder your own sidebar by dragging or with the

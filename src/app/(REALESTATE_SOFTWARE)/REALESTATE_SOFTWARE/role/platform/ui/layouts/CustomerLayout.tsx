@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import SidebarUserCard from './SidebarUserCard';
+import SidebarNavSkeleton from './SidebarNavSkeleton';
 import { usePathname } from 'next/navigation';
 import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules';
 import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/page-modules';
@@ -23,16 +24,18 @@ const NAV_ITEMS = [
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [modulesReady, setModulesReady] = useState(false);
   const [pageModules, setPageModules] = useState<Record<string, boolean>>({});
   const pathname = usePathname() || '';
 
   useEffect(() => {
-    getMyNavModulesAction().then(setPageModules);
+    getMyNavModulesAction().then(setPageModules).catch(() => {}).finally(() => setModulesReady(true));
   }, []);
 
   const navItems = NAV_ITEMS.filter((i) => !i.moduleKey || pageModules[i.moduleKey] !== false);
   // Per-user order from Settings (migration 017); none saved = role default.
-  const { orderedItems, context: sidebarOrder } = useSidebarOrder(navItems);
+  const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(navItems);
+  const navReady = orderReady && modulesReady;
   const basePath = '/REALESTATE_SOFTWARE/role/Customer';
 
   const isActive = (path: string, exact?: boolean) => {
@@ -82,7 +85,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         </button>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {orderedItems.map((item) => {
+          {!navReady ? <SidebarNavSkeleton isCollapsed={isCollapsed} /> : orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${basePath}${item.path}`;
             const active = isActive(item.path, item.exact);

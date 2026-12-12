@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import SidebarUserCard from './SidebarUserCard';
+import SidebarNavSkeleton from './SidebarNavSkeleton';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, ClipboardList, Landmark, Map, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { getPendingRegistrationCountAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access';
@@ -21,7 +22,8 @@ const NAV_ITEMS = [
 
 export default function OperationManagerLayout({ children }: { children: React.ReactNode }) {
   // Per-user order from Settings (migration 017); none saved = role default.
-  const { orderedItems, context: sidebarOrder } = useSidebarOrder(NAV_ITEMS);
+  const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(NAV_ITEMS);
+  const navReady = orderReady;
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -84,7 +86,7 @@ export default function OperationManagerLayout({ children }: { children: React.R
         </button>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {orderedItems.map((item) => {
+          {!navReady ? <SidebarNavSkeleton isCollapsed={isCollapsed} /> : orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${BASE_PATH}${item.path}`;
             const active = isActive(item.path, item.exact);
