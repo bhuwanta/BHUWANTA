@@ -152,18 +152,28 @@ export async function renameSalesRoleAction(roleCode: string, newLabel: string) 
   }
 }
 
+/** Lists commission rates for the signed-in caller. The Company (ceo)
+ * rate is confidential: it is only ever returned to the Company role
+ * itself — every other role (IT, Governing Council, ...) gets the list
+ * without it, and `canSeeCompany` tells the page not to draw that row. */
 export async function getCommissionRatesAction() {
   try {
+    const caller = await verifyCaller()
+    if (!caller) return { success: false, data: [], canSeeCompany: false }
+    const canSeeCompany = caller.role === 'ceo'
+
     const supabaseAdmin = createServiceClient()
-    const { data, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from('s_commission_rates')
       .select('role, percentage, updated_by, updated_at, updater:s_realestate_users!updated_by(full_name)')
+    if (!canSeeCompany) query = query.neq('role', 'ceo')
+    const { data, error } = await query
 
     if (error) throw error
-    return { success: true, data: data || [] }
+    return { success: true, data: data || [], canSeeCompany }
   } catch (error: any) {
     console.error('Error fetching commission rates:', error)
-    return { success: false, data: [] }
+    return { success: false, data: [], canSeeCompany: false }
   }
 }
 
