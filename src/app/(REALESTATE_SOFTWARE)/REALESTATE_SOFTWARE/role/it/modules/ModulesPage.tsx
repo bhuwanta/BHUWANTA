@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Blocks, Users, Key, Network, KeyRound, ClipboardPlus, ClipboardList, Wallet, LayoutDashboard, Map, Landmark, Settings, Building2, IndianRupee, FileText, Phone } from 'lucide-react';
 import { getModulesAction, ensurePasswordsModuleExists, ensureUserManagementModuleExists, ensureHierarchyModuleExists, ensureBulkPasswordResetModuleExists, ensureNewRegistrationModuleExists, ensureRegistrationStatusModuleExists, ensureWalletModuleExists, ensurePageModulesExist } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { ModuleCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/ModuleCard';
+import MfaModeCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/MfaModeCard';
 import { CustomerModuleGroup } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/CustomerModuleGroup';
 
 export default function ModulesPage() {
@@ -45,6 +46,7 @@ export default function ModulesPage() {
         <div className="flex-1 flex items-center justify-center text-[#5a6a82]">Loading modules...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <MfaModeCard />
           {modules.find((m) => m.module_key === 'dashboard') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} />
           )}

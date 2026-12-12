@@ -8,7 +8,8 @@ import SidebarNavSkeleton from './SidebarNavSkeleton';
 import { usePathname } from 'next/navigation';
 import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules';
 import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/page-modules';
-import { IndianRupee, FileText, ClipboardList, Phone, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
+import { IndianRupee, FileText, ClipboardList, Phone, Settings, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
+import { SignOutButton } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/layouts/SignOutButton';
 
 /** Every Customer page is switchable from the Modules page. Settings
  * included — note that switching it off also removes their only way to
@@ -108,10 +109,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
 
         <div className="p-3 border-t border-[#e8ecf2] shrink-0 flex flex-col gap-2">
           <SidebarUserCard roleLabel={'Customer'} isCollapsed={isCollapsed} />
-          <Link href="/REALESTATE_SOFTWARE/login" className="flex items-center gap-3 px-3 py-2.5 text-red-600 hover:bg-red-50 rounded-lg text-sm font-semibold transition-colors" title="Sign Out">
-            <LogOut className="w-5 h-5 shrink-0" />
-            {!isCollapsed && <span>Sign Out</span>}
-          </Link>
+          <SignOutButton isCollapsed={isCollapsed} />
         </div>
       </aside>
 

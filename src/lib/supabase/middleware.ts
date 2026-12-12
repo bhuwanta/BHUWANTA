@@ -1,5 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { evaluateMfaGate } from '@/lib/mfa/gate'
+import { getMfaMode } from '@/lib/mfa/mode'
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -140,6 +142,25 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/crm/leads'
     return NextResponse.redirect(url)
+  }
+
+  // MFA: a password-only session must not reach any software page when a
+  // second factor is owed — send it to the MFA step. Server Actions return
+  // earlier, so auth.ts's resolveCaller enforces the same rule for them.
+  // With MFA off (the default) this costs one cached mode read and no
+  // database query.
+  const mfaMode = user && request.nextUrl.pathname.startsWith('/REALESTATE_SOFTWARE/role/') ? await getMfaMode(supabase) : 'off'
+  if (user && mfaMode !== 'off') {
+    const { data: mfaProfile } = await supabase.from('s_realestate_users').select('role').eq('id', user.id).maybeSingle()
+    if (mfaProfile) {
+      const mfa = await evaluateMfaGate(supabase, user, mfaProfile.role as string, mfaMode)
+      if (!mfa.satisfied) {
+        const mfaUrl = request.nextUrl.clone()
+        mfaUrl.pathname = '/REALESTATE_SOFTWARE/mfa'
+        mfaUrl.search = ''
+        return NextResponse.redirect(mfaUrl)
+      }
+    }
   }
 
   // REALESTATE_SOFTWARE RBAC — defense-in-depth alongside each page's own
