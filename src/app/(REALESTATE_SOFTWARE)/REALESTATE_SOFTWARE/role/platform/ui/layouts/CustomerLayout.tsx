@@ -60,7 +60,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         <div className={`p-4 border-b border-[#e8ecf2] flex items-center justify-center h-[76px]`}>
           {isCollapsed ? (
             <img
-              src="/logo-icon.png"
+              src="/Bg_Removed_bdcp.png"
               alt="Bhuwanta"
               title="Bhuwanta"
               className="w-10 h-10 object-contain animate-in fade-in duration-300"
