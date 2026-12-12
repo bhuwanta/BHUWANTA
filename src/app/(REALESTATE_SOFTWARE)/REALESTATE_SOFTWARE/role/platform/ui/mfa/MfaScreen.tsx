@@ -5,6 +5,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { verifyMfaLoginAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/mfa-actions';
 import MfaEnrollPanel from './MfaEnrollPanel';
+import LostPhoneHelp from './LostPhoneHelp';
 
 async function signOutToLogin() {
   await createClient().auth.signOut();
@@ -59,7 +60,7 @@ export default function MfaScreen({ requirement }: { requirement: 'verify' | 'en
           <button type="submit" disabled={busy || code.length !== 6} className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 disabled:opacity-50 flex items-center justify-center gap-2">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}Verify
           </button>
-          <p className="text-xs text-center text-[#5a6a82]">Lost your phone? Contact IT to reset your two-step sign-in.</p>
+          <LostPhoneHelp afterReset="Then sign in again and scan a new QR code with your new phone." />
         </form>
       )}
 

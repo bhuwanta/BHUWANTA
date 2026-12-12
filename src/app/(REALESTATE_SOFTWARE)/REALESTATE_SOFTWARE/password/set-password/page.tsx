@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, ShieldCheck } from 'lu
 import { BrandLockup } from '@/components/layout/BrandLockup'
 import { createClient } from '@/lib/supabase/client'
 import { BackToWebsiteButton } from '@/components/ui/BackToWebsiteButton'
+import LostPhoneHelp from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/LostPhoneHelp'
 
 export default function SetPassword() {
   const router = useRouter()
@@ -252,7 +253,7 @@ export default function SetPassword() {
                 {codeBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                 Verify
               </button>
-              <p className="text-xs text-center text-[#5a6a82]">Lost your phone? Contact IT to reset your two-step sign-in, then request a new reset link.</p>
+              <LostPhoneHelp afterReset="Then request a new password reset link." />
             </form>
           </>
         ) : (
