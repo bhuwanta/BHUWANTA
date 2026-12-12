@@ -271,6 +271,9 @@ export async function getExecutivesAction(
       // Governing Council and sales tiers: only their own tree (§4
       // walling), never a peer's team, never anyone above them.
       downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
+      // A Governing Council member sees their own row at the top of their
+      // tree (the "Governing Council" tab) — but never another member's.
+      if (callerRole === 'governing_council') downlineIds.push(callerId);
       if (downlineIds.length === 0) return { success: true, data: [], count: 0 };
 
       if (roleFilter !== 'all' && callerRole === 'governing_council') {
@@ -799,7 +802,7 @@ export async function getFilterableRolesAction(callerRole: RealEstateRole): Prom
     // Governing Council never sees the roles above or beside it.
     // The Company sees its own tree, which excludes IT/Operation Manager.
     if (callerRole === 'ceo') return ['ceo', 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
-    if (callerRole === 'governing_council') return [...salesRoles, 'customer'] as RealEstateRole[]
+    if (callerRole === 'governing_council') return ['governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
     return ['it', 'operation_manager', ...(canSeeCompanyUsers(callerRole) ? ['ceo'] : []), 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
   }
   return creatable
