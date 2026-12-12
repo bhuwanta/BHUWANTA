@@ -3,11 +3,12 @@
 import MfaSettingsCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/MfaSettingsCard';
 import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import React, { useState } from 'react';
-import { ShieldAlert, KeyRound, Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, PanelLeft, KeyRound, Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { resetPasswordByEmailAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/admin-settings/actions';
 
 export default function SettingsPage() {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [openPanel, setOpenPanel] = useState<'mfa' | 'sidebar' | null>(null);
 
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -70,30 +71,52 @@ export default function SettingsPage() {
         <p className="text-[#5a6a82] text-sm mt-1">Manage system security, roles, and access controls.</p>
       </div>
 
-      <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6">
-        <h2 className="text-lg font-bold text-[#0f1d33] mb-4">Security Actions</h2>
+      {/* Module-style tiles: every setting is the same-size card; its controls
+          open in a popup so the grid stays even. */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <SettingTile
+          icon={<KeyRound className="w-5 h-5 text-[#1e3a5f]" />}
+          title="Force Password Reset"
+          description="Reset the password for any user using their Email Address."
+          action="Reset Password"
+          onClick={() => setIsResetModalOpen(true)}
+        />
+        <SettingTile
+          icon={<ShieldCheck className="w-5 h-5 text-[#1e3a5f]" />}
+          title="Two-step sign-in"
+          description="Add an extra step when you sign in, using Google Authenticator or Microsoft Authenticator on your phone."
+          action="Manage"
+          onClick={() => setOpenPanel('mfa')}
+        />
+        <SettingTile
+          icon={<PanelLeft className="w-5 h-5 text-[#1e3a5f]" />}
+          title="Sidebar Order"
+          description="Put your most-used pages first. Saved to your account, so it applies every time you sign in."
+          action="Customize"
+          onClick={() => setOpenPanel('sidebar')}
+        />
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="border border-[#e8ecf2] rounded-xl p-5 flex flex-col items-start bg-[#f7f8fa]/50 hover:bg-[#f7f8fa] transition-colors">
-            <div className="bg-white p-2.5 rounded-lg shadow-sm border border-[#e8ecf2] mb-4">
-              <KeyRound className="w-5 h-5 text-[#1e3a5f]" />
-            </div>
-            <h3 className="font-semibold text-[#0f1d33] mb-1">Force Password Reset</h3>
-            <p className="text-sm text-[#5a6a82] mb-4">Reset the password for any user using their Email Address.</p>
+      {openPanel && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm"
+          onClick={() => setOpenPanel(null)}
+        >
+          <div
+            className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl animate-in fade-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
-              onClick={() => setIsResetModalOpen(true)}
-              className="mt-auto w-full py-2 bg-white border border-[#e8ecf2] text-[#0f1d33] font-semibold rounded-lg text-sm hover:bg-[#f3f5f8] transition-colors shadow-sm"
+              onClick={() => setOpenPanel(null)}
+              aria-label="Close"
+              className="absolute top-3 right-3 z-10 text-[#5a6a82] hover:bg-[#f3f5f8] p-1.5 rounded-lg transition-colors"
             >
-              Reset Password
+              <X className="w-5 h-5" />
             </button>
+            {openPanel === 'mfa' ? <MfaSettingsCard /> : <SidebarOrderCard />}
           </div>
         </div>
-      </div>
-
-      <div className="mt-6 max-w-md">
-        <MfaSettingsCard />
-        <SidebarOrderCard />
-      </div>
+      )}
 
       {isResetModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm">
@@ -184,6 +207,34 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function SettingTile({
+  icon,
+  title,
+  description,
+  action,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  action: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 flex flex-col h-full">
+      <div className="bg-[#f7f8fa] p-2.5 rounded-lg border border-[#e8ecf2] mb-4 self-start">{icon}</div>
+      <h2 className="text-base font-bold text-[#0f1d33] mb-1">{title}</h2>
+      <p className="text-sm text-[#5a6a82] mb-5">{description}</p>
+      <button
+        onClick={onClick}
+        className="mt-auto w-full py-2 bg-white border border-[#e8ecf2] text-[#0f1d33] font-semibold rounded-lg text-sm hover:bg-[#f3f5f8] transition-colors shadow-sm"
+      >
+        {action}
+      </button>
     </div>
   );
 }
