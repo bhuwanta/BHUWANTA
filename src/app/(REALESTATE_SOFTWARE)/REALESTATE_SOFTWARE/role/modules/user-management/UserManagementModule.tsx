@@ -966,12 +966,13 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-[#0f1d33] mb-1.5">Full Name</label>
+                    <label className="block text-sm font-medium text-[#0f1d33] mb-1.5">Full Name <span className="text-[#5a6a82] font-normal">({formData.fullName.length}/15)</span></label>
                     <input
                       type="text"
                       required
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      maxLength={15}
                       placeholder="e.g. Ramesh Kumar"
                       className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
                     />

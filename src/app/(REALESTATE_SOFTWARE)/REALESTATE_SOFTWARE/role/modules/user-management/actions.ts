@@ -68,6 +68,15 @@ async function verifyOrReject() {
   return { ok: true as const, id: caller.id, role: caller.role };
 }
 
+/** Full names are capped at 15 characters (trimmed), on create and edit. */
+const FULL_NAME_MAX = 15
+function validateFullName(name: string): string | null {
+  const n = (name || '').trim()
+  if (!n) return 'Enter a full name.'
+  if (n.length > FULL_NAME_MAX) return `Full name can be at most ${FULL_NAME_MAX} characters.`
+  return null
+}
+
 export async function createExecutiveAction(
   _callerRole: RealEstateRole,
   _callerId: string,
@@ -109,6 +118,10 @@ export async function createExecutiveAction(
     // value is always bare digits — the phone is the login ID and the
     // key a returning customer is matched on, so "+91 98765 43210" and
     // "9876543210" must never end up as two different accounts.
+    const nameError = validateFullName(data.fullName)
+    if (nameError) return { success: false, error: nameError };
+    data = { ...data, fullName: data.fullName.trim() }
+
     const phone = normalizePhone(data.phone)
     const phoneError = validatePhone(phone)
     if (phoneError) return { success: false, error: phoneError };
@@ -422,6 +435,10 @@ export async function updateExecutiveAction(
     const { id: callerId, role: callerRole } = verified;
 
     const supabaseAdmin = createServiceClient()
+
+    const nameError = validateFullName(data.fullName)
+    if (nameError) return { success: false, error: nameError };
+    data = { ...data, fullName: data.fullName.trim() }
 
     const rankOrder = await getSalesRoleOrder(supabaseAdmin)
     if (!canManageRoleDynamic(callerRole, data.role, rankOrder)) {
