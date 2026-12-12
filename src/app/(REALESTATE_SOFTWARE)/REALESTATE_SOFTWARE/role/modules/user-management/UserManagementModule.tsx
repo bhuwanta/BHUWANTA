@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserPlus, UserCheck, Loader2, AlertCircle, Search, ChevronLeft, ChevronRight, X, Eye, EyeOff, Network, Edit2, Trash2, CheckCircle2, Users, GitBranch, Clock, KeyRound, ShieldAlert, Percent } from 'lucide-react';
+import { UserPlus, UserCheck, Loader2, AlertCircle, Search, ChevronLeft, ChevronRight, X, Eye, EyeOff, Network, Edit2, Trash2, CheckCircle2, Users, GitBranch, Clock, KeyRound, ShieldAlert, ShieldOff, Percent } from 'lucide-react';
 import {
   createExecutiveAction,
   getExecutivesAction,
@@ -827,14 +827,14 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         {currentUserRole === 'it' && (
                           <button
                             onClick={async () => {
-                              if (!window.confirm(`Reset two-step sign-in for ${user.full_name}? Their authenticator app and backup codes are removed.`)) return;
+                              if (!window.confirm(`Reset two-step sign-in for ${user.full_name}? Their authenticator app is removed, and they set up a new one at their next sign-in.`)) return;
                               const res = await resetUserMfaAction(user.id);
                               alert(res.success ? (res.removed ? 'Two-step sign-in was reset.' : 'This user had no authenticator app set up.') : res.error);
                             }}
                             className="flex items-center justify-center text-[#5a6a82] hover:text-[#c4a55a] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
                             title="Reset two-step sign-in (lost phone)"
                           >
-                            <ShieldAlert className="w-4 h-4" />
+                            <ShieldOff className="w-4 h-4" />
                           </button>
                         )}
                         <button
