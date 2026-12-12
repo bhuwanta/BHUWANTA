@@ -7,6 +7,10 @@ import { ModuleCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role
 import MfaModeCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/MfaModeCard';
 import { CustomerModuleGroup } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/CustomerModuleGroup';
 
+// My Projects lists a salesperson's assigned projects. These roles see
+// every project on Areas & Projects instead, so they're shown locked off.
+const MY_PROJECTS_LOCKED = ['ceo', 'governing_council', 'operation_manager'];
+
 export default function ModulesPage() {
   const [modules, setModules] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +58,7 @@ export default function ModulesPage() {
             <ModuleCard mod={modules.find((m) => m.module_key === 'areas_projects')} icon={Map} onUpdate={loadModules} includeAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'my_projects') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} lockedAdminRoles={MY_PROJECTS_LOCKED} />
           )}
           {modules.find((m) => m.module_key === 'payouts') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="payouts" />

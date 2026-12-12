@@ -38,6 +38,10 @@ export async function toggleModuleRoleAction(moduleId: string, roles: string[]) 
     let cleanRoles = mod.module_key === 'payouts' ? roles.filter((r) => r !== 'governing_council') : roles;
     // User Management is never for the lowest sales tier (Land Advisor):
     // they'd create users of their own rank and break the tree.
+    // My Projects is a sales-tier page; these roles have no such page.
+    if (mod.module_key === 'my_projects') {
+      cleanRoles = cleanRoles.filter((r) => !['ceo', 'governing_council', 'operation_manager'].includes(r));
+    }
     if (mod.module_key === 'user_management') {
       const order = await getSalesRoleOrder(supabaseAdmin);
       const bottom = order[order.length - 1]?.role_code;
