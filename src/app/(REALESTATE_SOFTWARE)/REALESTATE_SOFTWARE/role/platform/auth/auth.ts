@@ -21,7 +21,7 @@ import type { RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFT
  * security properties are unchanged, only the repetition is gone.
  */
 const resolveCaller = cache(
-  async (): Promise<{ id: string; role: RealEstateRole; fullName: string | null; isActive: boolean } | null> => {
+  async (): Promise<{ id: string; role: RealEstateRole; fullName: string | null; email: string | null; isActive: boolean } | null> => {
     const supabase = await createClient()
     const {
       data: { user },
@@ -42,6 +42,7 @@ const resolveCaller = cache(
       id: user.id,
       role: profile.role as RealEstateRole,
       fullName: (profile.full_name as string) ?? null,
+      email: user.email ?? null,
       isActive: profile.is_active !== false,
     }
   }
@@ -99,4 +100,14 @@ export async function verifyCaller(): Promise<{ id: string; role: RealEstateRole
   const caller = await resolveCaller()
   if (!caller || !caller.isActive) return null
   return { id: caller.id, role: caller.role }
+}
+
+/**
+ * Display identity for the sidebar footer (name/email above Sign Out).
+ * Read-only and limited to the caller's own record; null when signed out.
+ */
+export async function getCallerIdentity(): Promise<{ fullName: string | null; email: string | null } | null> {
+  const caller = await resolveCaller()
+  if (!caller || !caller.isActive) return null
+  return { fullName: caller.fullName, email: caller.email }
 }
