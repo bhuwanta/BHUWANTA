@@ -57,7 +57,7 @@ export default function ModulesPage() {
             <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} />
           )}
           {modules.find((m) => m.module_key === 'payouts') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="company" />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="payouts" />
           )}
           {modules.find((m) => m.module_key === 'settings') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'settings')} icon={Settings} onUpdate={loadModules} includeAdminPeers />

@@ -16,3 +16,9 @@ where m.module_key in ('dashboard','areas_projects','settings','new_registration
 update public.s_modules
 set enabled_roles = coalesce(enabled_roles, '[]'::jsonb) - 'governing_council'
 where module_key = 'payouts';
+
+-- Payouts: the Operation Manager becomes switchable too; added as enabled
+-- so nothing changes until IT switches it off.
+update public.s_modules
+set enabled_roles = coalesce(enabled_roles, '[]'::jsonb) || '["operation_manager"]'::jsonb
+where module_key = 'payouts' and not (coalesce(enabled_roles, '[]'::jsonb) ? 'operation_manager');

@@ -26,7 +26,7 @@ export function ModuleCard({
    * sales cascade; 'customer' is the Customer role alone (its own
    * pages); 'adminPeers' is Company + Governing Council alone (Payouts,
    * which has no sales-tier audience at all). */
-  audience?: 'sales' | 'customer' | 'adminPeers' | 'company';
+  audience?: 'sales' | 'customer' | 'adminPeers' | 'payouts';
   /** Another module this one is subordinate to — a role can only be
    * enabled here if it's already enabled there. Settings/Passwords use
    * this: the password controls live inside the Settings page, so
@@ -71,10 +71,13 @@ export function ModuleCard({
         setToggleableRoles([{ id: 'customer', label: labelOf('customer') }]);
         return;
       }
-      // Company alone — Payouts: the Operation Manager always has it and
-      // Governing Council never does, so Company is the only switch.
-      if (audience === 'company') {
-        setToggleableRoles([{ id: 'ceo', label: labelOf('ceo') }]);
+      // Payouts: Company and the Operation Manager. Governing Council
+      // never has Payouts, so it isn't offered.
+      if (audience === 'payouts') {
+        setToggleableRoles([
+          { id: 'ceo', label: labelOf('ceo') },
+          { id: 'operation_manager', label: labelOf('operation_manager') },
+        ]);
         return;
       }
       if (audience === 'adminPeers') {

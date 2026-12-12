@@ -22,22 +22,24 @@ async function requireCanViewPayouts() {
   if (!caller || caller.role === 'governing_council' || !(isAdminPeer(caller.role) || isOperationManager(caller.role))) {
     return { ok: false as const, error: 'Only IT, Company or the Operation Manager can view payouts.' }
   }
-  // On top of the role check: Company and Governing Council also need
-  // the Payouts module switched on for them. IT and the Operation
-  // Manager aren't governed by it (requirePageModule waves them
-  // through), so this can't take the page away from the two roles that
-  // have to run the disbursement pipeline.
+  // On top of the role check: Company and the Operation Manager also need
+  // the Payouts module switched on for them by IT. IT itself isn't
+  // governed (requirePageModule waves it through), so IT can always
+  // reach Payouts to fix things.
   const mod = await requirePageModule('payouts')
   if (!mod.ok) return { ok: false as const, error: mod.error }
   return { ok: true as const, role: caller.role, id: caller.id }
 }
 
-/** The sole authorized approver for actually marking a payout paid. */
+/** The sole authorized approver for actually marking a payout paid —
+ * and only while IT has Payouts switched on for the Operation Manager. */
 async function requireOperationManager() {
   const caller = await verifyCaller()
   if (!caller || !isOperationManager(caller.role)) {
     return { ok: false as const, error: 'Only the Operation Manager can approve payouts.' }
   }
+  const mod = await requirePageModule('payouts')
+  if (!mod.ok) return { ok: false as const, error: mod.error }
   return { ok: true as const, id: caller.id }
 }
 

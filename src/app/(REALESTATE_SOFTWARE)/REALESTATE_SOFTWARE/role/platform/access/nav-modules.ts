@@ -22,12 +22,12 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
       return isSalesRole(role) || isCompanyOrGc(role)
     case PAGE_MODULES.myProjects:
       return isSalesRole(role)
-    // Payouts: Company is switchable; the Operation Manager always has it
-    // (marking a payout paid is their job, §7d). Governing Council is
-    // governed too and never enabled — requireCanViewPayouts refuses GC
-    // outright and the toggle can't add them — so their flag reads off.
+    // Payouts: Company and the Operation Manager are each switchable by
+    // IT. Governing Council is governed too and never enabled —
+    // requireCanViewPayouts refuses GC outright and the toggle can't add
+    // them — so their flag always reads off.
     case PAGE_MODULES.payouts:
-      return isCompanyOrGc(role)
+      return isCompanyOrGc(role) || isOperationManager(role)
     case PAGE_MODULES.customerPayment:
     case PAGE_MODULES.customerDocuments:
     case PAGE_MODULES.customerRegistrationStatus:

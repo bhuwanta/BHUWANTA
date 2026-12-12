@@ -10,6 +10,8 @@ import { LayoutDashboard, ClipboardList, Landmark, Map, Settings, ChevronLeft, C
 import { getPendingRegistrationCountAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access';
 import { onRegistrationsChanged } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/events/registrations-notify';
 import { SignOutButton } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/layouts/SignOutButton';
+import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules';
+import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/page-modules';
 
 const BASE_PATH = '/REALESTATE_SOFTWARE/role/OperationManager';
 
@@ -22,9 +24,17 @@ const NAV_ITEMS = [
 ];
 
 export default function OperationManagerLayout({ children }: { children: React.ReactNode }) {
+  // Payouts follows IT's module switch for the Operation Manager; the
+  // link is held back (skeleton) until that's known, so it never flashes.
+  const [modulesReady, setModulesReady] = useState(false);
+  const [pageModules, setPageModules] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    getMyNavModulesAction().then(setPageModules).catch(() => {}).finally(() => setModulesReady(true));
+  }, []);
+  const navItems = NAV_ITEMS.filter((item) => item.path !== '/payouts' || pageModules[PAGE_MODULES.payouts] !== false);
   // Per-user order from Settings (migration 017); none saved = role default.
-  const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(NAV_ITEMS);
-  const navReady = orderReady;
+  const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(navItems);
+  const navReady = orderReady && modulesReady;
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
