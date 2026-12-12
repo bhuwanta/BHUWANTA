@@ -42,12 +42,11 @@ export default function ModulesPage() {
         <p className="text-[#5a6a82] text-sm mt-1">Configure and manage ERP system micro-service modules.</p>
       </div>
 
-      <MfaModeCard />
-
       {loading ? (
         <div className="flex-1 flex items-center justify-center text-[#5a6a82]">Loading modules...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <MfaModeCard />
           {modules.find((m) => m.module_key === 'dashboard') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} />
           )}
