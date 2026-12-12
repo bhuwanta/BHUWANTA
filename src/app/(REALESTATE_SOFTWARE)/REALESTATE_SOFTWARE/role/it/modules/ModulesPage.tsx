@@ -48,10 +48,10 @@ export default function ModulesPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <MfaModeCard />
           {modules.find((m) => m.module_key === 'dashboard') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'dashboard')} icon={LayoutDashboard} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'areas_projects') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'areas_projects')} icon={Map} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'areas_projects')} icon={Map} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'my_projects') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'my_projects')} icon={Building2} onUpdate={loadModules} />
@@ -60,7 +60,7 @@ export default function ModulesPage() {
             <ModuleCard mod={modules.find((m) => m.module_key === 'payouts')} icon={Landmark} onUpdate={loadModules} audience="adminPeers" />
           )}
           {modules.find((m) => m.module_key === 'settings') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'settings')} icon={Settings} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'settings')} icon={Settings} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'passwords') && (
             <ModuleCard
@@ -107,13 +107,13 @@ export default function ModulesPage() {
             />
           )}
           {modules.find((m) => m.module_key === 'new_registration') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'new_registration')} icon={ClipboardPlus} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'new_registration')} icon={ClipboardPlus} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'registration_status') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'registration_status')} icon={ClipboardList} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'registration_status')} icon={ClipboardList} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {modules.find((m) => m.module_key === 'wallet') && (
-            <ModuleCard mod={modules.find((m) => m.module_key === 'wallet')} icon={Wallet} onUpdate={loadModules} />
+            <ModuleCard mod={modules.find((m) => m.module_key === 'wallet')} icon={Wallet} onUpdate={loadModules} alwaysOnAdminPeers />
           )}
           {(() => {
             const customerEntries = [

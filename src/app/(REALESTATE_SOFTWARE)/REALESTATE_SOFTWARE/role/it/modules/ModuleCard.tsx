@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, ShieldAlert, X, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Lock, X, type LucideIcon } from 'lucide-react';
 import { toggleModuleRoleAction, getModuleEnabledRolesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { getSalesRoleOrderAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
@@ -14,6 +14,7 @@ export function ModuleCard({
   includeAdminPeers,
   audience = 'sales',
   dependsOn,
+  alwaysOnAdminPeers,
 }: {
   mod: any;
   icon: LucideIcon;
@@ -42,6 +43,11 @@ export function ModuleCard({
    * explicitly enabled here like any sales-tier role, same as this
    * session's live-verified Director test for Bulk Change Passwords. */
   includeAdminPeers?: boolean;
+  /** Company and Governing Council always have this module: their pages
+   * and sidebars include it unconditionally, so it can't be toggled for
+   * them. Shown as read-only "Always on" chips so the card doesn't look
+   * like it forgot them. */
+  alwaysOnAdminPeers?: boolean;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeRoles, setActiveRoles] = useState<string[]>([]);
@@ -61,11 +67,14 @@ export function ModuleCard({
    * Company/Governing Council — who always have Settings — must never
    * be shown locked just because they're absent from its enabled_roles. */
   const [salesRoleCodes, setSalesRoleCodes] = useState<string[]>([]);
+  /** Labels for the "Always on" chips (Company, Governing Council). */
+  const [alwaysOnLabels, setAlwaysOnLabels] = useState<string[]>([]);
 
   useEffect(() => {
     Promise.all([getSalesRoleOrderAction(), getFixedRoleLabelsAction()]).then(([roleOrderRes, fixedLabelsRes]) => {
       setSalesRoleCodes(roleOrderRes.data.map((r) => r.role_code));
       const labelOf = (code: string) => fixedLabelsRes.data.find((r) => r.role_code === code)?.label || code;
+      setAlwaysOnLabels(alwaysOnAdminPeers ? [labelOf('ceo'), labelOf('governing_council')] : []);
 
       if (audience === 'customer') {
         setToggleableRoles([{ id: 'customer', label: labelOf('customer') }]);
@@ -88,7 +97,7 @@ export function ModuleCard({
         : [];
       setToggleableRoles([...adminPeerRoles, ...roles.map((r) => ({ id: r.role_code, label: r.label }))]);
     });
-  }, [excludeBottomTier, includeAdminPeers, audience]);
+  }, [excludeBottomTier, includeAdminPeers, audience, alwaysOnAdminPeers]);
 
   useEffect(() => {
     if (!dependsOn) {
@@ -144,7 +153,12 @@ export function ModuleCard({
         <div className="mb-4">
           <p className="text-xs font-semibold text-[#0f1d33] mb-2 uppercase tracking-wider">Enabled For Roles:</p>
           <div className="flex flex-wrap gap-2">
-            {!mod.enabled_roles || mod.enabled_roles.length === 0 ? (
+            {alwaysOnLabels.map((label) => (
+              <span key={label} className="text-xs bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2] px-2 py-1 rounded font-medium flex items-center gap-1" title={`${label} always has this module`}>
+                <Lock className="w-3 h-3" /> {label} · Always on
+              </span>
+            ))}
+            {(!mod.enabled_roles || mod.enabled_roles.length === 0) && alwaysOnLabels.length > 0 ? null : !mod.enabled_roles || mod.enabled_roles.length === 0 ? (
               <span className="text-xs text-[#a0abbb] italic">No roles enabled</span>
             ) : (
               mod.enabled_roles.map((role: string) => {
@@ -183,6 +197,15 @@ export function ModuleCard({
               </div>
 
               <div className="space-y-3">
+                {alwaysOnLabels.map((label) => (
+                  <div key={label} className="flex items-center justify-between p-3 rounded-lg border bg-[#f7f8fa] border-[#e8ecf2]" title={`${label} always has this module`}>
+                    <span className="text-sm font-medium text-[#5a6a82]">
+                      {label}
+                      <span className="block text-[11px] font-normal text-[#a0abbb]">Always on — can&apos;t be turned off</span>
+                    </span>
+                    <Lock className="w-4 h-4 text-[#a0abbb]" />
+                  </div>
+                ))}
                 {toggleableRoles.map((role) => {
                   const isChecked = activeRoles.includes(role.id);
                   const isLocked = parentRoles !== null && salesRoleCodes.includes(role.id) && !parentRoles.includes(role.id);
