@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
+import SidebarUserCard from './SidebarUserCard';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, Users, Building2, Percent, Scale, ClipboardList, ClipboardPlus, Landmark, Blocks, Wallet, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { getPendingRegistrationCountAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access';
@@ -118,7 +119,6 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
           ) : (
             <div className="overflow-hidden whitespace-nowrap animate-in fade-in duration-300 text-center">
               <img src="/logo.png" alt="Bhuwanta Developers" className="h-9 w-auto object-contain mx-auto" />
-              <p className="text-[10px] text-[#5a6a82] mt-1 font-bold uppercase tracking-widest">Role : {roleLabel}</p>
             </div>
           )}
         </div>
@@ -162,6 +162,7 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
         </nav>
 
         <div className="p-3 border-t border-[#e8ecf2] shrink-0 flex flex-col gap-2">
+          <SidebarUserCard roleLabel={roleLabel} isCollapsed={isCollapsed} />
           <Link href="/REALESTATE_SOFTWARE/login" className="flex items-center gap-3 px-3 py-2.5 text-red-600 hover:bg-red-50 rounded-lg text-sm font-semibold transition-colors" title="Sign Out">
             <LogOut className="w-5 h-5 shrink-0" />
             {!isCollapsed && <span>Sign Out</span>}
