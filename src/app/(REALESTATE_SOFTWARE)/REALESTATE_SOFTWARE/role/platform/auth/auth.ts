@@ -1,6 +1,7 @@
 import { cache } from 'react'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { evaluateMfaGate } from '@/lib/mfa/gate'
 import type { RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 
 /**
@@ -37,6 +38,13 @@ const resolveCaller = cache(
       .single()
 
     if (!profile) return null
+
+    // A password-only session is NOT a login when this person owes a second
+    // factor (MFA mode + their authenticator setup + session level). This is
+    // what stops anyone skipping the code screen and calling pages or Server
+    // Actions directly — the proxy does not run for Server Actions.
+    const mfa = await evaluateMfaGate(supabase, user, profile.role as string)
+    if (!mfa.satisfied) return null
 
     return {
       id: user.id,

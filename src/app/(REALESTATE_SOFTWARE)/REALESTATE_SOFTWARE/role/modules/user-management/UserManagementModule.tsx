@@ -20,6 +20,7 @@ import {
   type BulkPasswordUser,
 } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/bulk-password-reset/actions';
 import { getDirectorGcAssignmentsAction, setDirectorGcAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payout-rules/actions';
+import { resetUserMfaAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/mfa-admin-actions';
 import { checkMyHierarchyModuleStatusAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
 import { getSalesRoleOrderAction, getCommissionRatesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
@@ -822,6 +823,19 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         >
                           <Network className="w-4 h-4" />
                         </a>
+                        )}
+                        {currentUserRole === 'it' && (
+                          <button
+                            onClick={async () => {
+                              if (!window.confirm(`Reset two-step sign-in for ${user.full_name}? Their authenticator app and backup codes are removed.`)) return;
+                              const res = await resetUserMfaAction(user.id);
+                              alert(res.success ? (res.removed ? 'Two-step sign-in was reset.' : 'This user had no authenticator app set up.') : res.error);
+                            }}
+                            className="flex items-center justify-center text-[#5a6a82] hover:text-[#c4a55a] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
+                            title="Reset two-step sign-in (lost phone)"
+                          >
+                            <ShieldAlert className="w-4 h-4" />
+                          </button>
                         )}
                         <button
                           onClick={() => openEditModal(user)}
