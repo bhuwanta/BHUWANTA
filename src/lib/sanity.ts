@@ -5,7 +5,10 @@ export const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
   dataset: process.env.NEXT_PUBLIC_SANITY_DATASET!,
   apiVersion: '2024-01-01',
-  useCdn: process.env.NODE_ENV === 'production',
+  // Off: Next.js already caches these fetches (ISR + tags, busted by the Sanity
+  // webhook at /api/revalidate). The Sanity API CDN added a second cache layer,
+  // so a revalidated page could still rebuild with stale content after publish.
+  useCdn: false,
 })
 
 const builder = createImageUrlBuilder(client)
