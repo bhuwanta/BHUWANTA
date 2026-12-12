@@ -827,9 +827,9 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         {currentUserRole === 'it' && (
                           <button
                             onClick={async () => {
-                              if (!window.confirm(`Reset two-step sign-in for ${user.full_name}? Their authenticator app is removed, and they set up a new one at their next sign-in.`)) return;
+                              if (!window.confirm(`Reset two-step sign-in for ${user.full_name}? Their authenticator app is removed and they are signed out on every device. They set up a new one at their next sign-in.`)) return;
                               const res = await resetUserMfaAction(user.id);
-                              alert(res.success ? (res.removed ? 'Two-step sign-in was reset.' : 'This user had no authenticator app set up.') : res.error);
+                              alert(res.success ? (res.removed ? 'Two-step sign-in was reset and they were signed out everywhere.' : 'This user had no authenticator app set up.') : res.error);
                             }}
                             className="flex items-center justify-center text-[#5a6a82] hover:text-[#c4a55a] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
                             title="Reset two-step sign-in (lost phone)"
