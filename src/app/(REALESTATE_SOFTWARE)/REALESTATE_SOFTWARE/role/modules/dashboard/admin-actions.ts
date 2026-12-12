@@ -5,6 +5,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { ROLE_LABELS, getSalesRoleOrder } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
+import { getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 
 /** CEO/GC earn commission (§3a); IT doesn't, so IT's dashboard skips
  * this call entirely (see AdminDashboard.tsx). Deliberately takes no
@@ -74,7 +75,8 @@ export async function getAdminDashboardStatsAction() {
     // Company (role code `ceo`) sits above Governing Council: its head
     // count is shown only to the Company itself and to IT.
     const showCompany = caller?.role === 'ceo' || caller?.role === 'it'
-    const roleOrder = ['it', ...(showCompany ? ['ceo'] : []), 'governing_council', ...salesRoleOrder.map((r) => r.role_code), 'customer'];
+    // IT is separate from the Company tree, so the Company's counts skip it.
+    const roleOrder = [...(caller?.role === 'ceo' ? [] : ['it']), ...(showCompany ? ['ceo'] : []), 'governing_council', ...salesRoleOrder.map((r) => r.role_code), 'customer'];
     const dynamicLabels = new Map(salesRoleOrder.map((r) => [r.role_code, r.label]));
     // CEO/Governing Council's renamed labels (migration 011) — a direct
     // query rather than going through getFixedRoleLabelsAction, since
@@ -92,9 +94,22 @@ export async function getAdminDashboardStatsAction() {
     // per-role breakdown was similarly short for the deepest sales
     // tiers. head:true requests return no body rows at all, so the cap
     // never applies; the count itself is still exact regardless of size.
-    const roleCounts = await Promise.all(
-      roleOrder.map((role) => supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', role))
-    )
+    // Governing Council counts only its own tree (same scope as User
+    // Management) — never the roles above or beside it.
+    let roleCounts: { count: number | null }[]
+    if (caller?.role === 'governing_council') {
+      const treeIds = await getVisibleTreeIds(supabaseAdmin, caller)
+      const byRole = new Map<string, number>()
+      for (let i = 0; i < treeIds.length; i += 200) {
+        const { data } = await supabaseAdmin.from('s_realestate_users').select('role').in('id', treeIds.slice(i, i + 200))
+        for (const r of data || []) byRole.set((r as any).role, (byRole.get((r as any).role) || 0) + 1)
+      }
+      roleCounts = roleOrder.map((role) => ({ count: byRole.get(role) || 0 }))
+    } else {
+      roleCounts = await Promise.all(
+        roleOrder.map((role) => supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', role))
+      )
+    }
     const usersByRoleOrdered = roleOrder
       .map((role, i) => ({
         role,

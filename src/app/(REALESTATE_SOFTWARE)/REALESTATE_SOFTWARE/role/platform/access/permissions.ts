@@ -169,6 +169,12 @@ export function canCreateRoleDynamic(callerRole: RealEstateRole, targetRole: Rea
   // general-purpose check, which would otherwise let Governing Council
   // (also an admin peer) create a second one.
   if (targetRole === 'ceo') return false
+  // IT and Operation Manager are separate from the Company tree: only IT
+  // creates or manages them. Governing Council sits directly under the
+  // Company, so only IT or the Company create or manage it — never a
+  // Governing Council member (a peer) or anyone below.
+  if (targetRole === 'it' || targetRole === 'operation_manager') return callerRole === 'it'
+  if (targetRole === 'governing_council') return callerRole === 'it' || callerRole === 'ceo'
   if (isAdminPeer(callerRole)) {
     return true
   }

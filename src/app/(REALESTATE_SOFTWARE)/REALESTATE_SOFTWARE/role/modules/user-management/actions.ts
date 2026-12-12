@@ -7,7 +7,7 @@ import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 import { sendSetupPasswordEmail, sendPasswordChangedEmail } from '@/lib/emails/resend'
 import { canCreateRoleDynamic, canManageRoleDynamic, canViewRole, isAdminPeer, isOperationManager, isSalesRole, getSalesRoleOrder, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { normalizePhone, validatePhone } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/phone-policy'
-import { getDownlineIds, getSubtreePendingSales } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { getDownlineIds, getSubtreePendingSales, getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
 import { getSetPasswordUrl } from '@/lib/site-url'
 
@@ -242,6 +242,13 @@ function canSeeCompanyUsers(role: RealEstateRole): boolean {
   return role === 'ceo' || role === 'it'
 }
 
+/** Company, IT and Operation Manager see and manage every user; every
+ * other role (Governing Council and the sales tiers) only the people
+ * below them in their own tree — never anyone above or beside them. */
+function isTreeScoped(role: RealEstateRole): boolean {
+  return role !== 'ceo' && role !== 'it' && role !== 'operation_manager'
+}
+
 export async function getExecutivesAction(
   _callerRole: RealEstateRole,
   _callerId: string,
@@ -260,13 +267,18 @@ export async function getExecutivesAction(
     const supabaseAdmin = createServiceClient()
 
     let downlineIds: string[] | null = null
-    if (!isAdminPeer(callerRole)) {
-      // Sales tiers: only their own whole downline (§4 walling), never
-      // a peer's team, never anyone above them.
-      downlineIds = await getDownlineIds(supabaseAdmin, callerId);
+    if (isTreeScoped(callerRole)) {
+      // Governing Council and sales tiers: only their own tree (§4
+      // walling), never a peer's team, never anyone above them.
+      downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
       if (downlineIds.length === 0) return { success: true, data: [], count: 0 };
 
-      if (roleFilter !== 'all') {
+      if (roleFilter !== 'all' && callerRole === 'governing_council') {
+        const allowed = await getFilterableRolesAction(callerRole)
+        if (!allowed.includes(roleFilter as RealEstateRole)) {
+          return { success: false, data: [], count: 0, error: 'Unauthorized role filter' };
+        }
+      } else if (roleFilter !== 'all') {
         const rankOrder = await getSalesRoleOrder(supabaseAdmin)
         if (!canCreateRoleDynamic(callerRole, roleFilter as RealEstateRole, rankOrder)) {
           return { success: false, data: [], count: 0, error: 'Unauthorized role filter' };
@@ -283,9 +295,12 @@ export async function getExecutivesAction(
       let q = supabaseAdmin
         .from('s_realestate_users')
         .select('id, bhuwanta_id, full_name, role, phone, parent_id, is_active, created_at', { count: 'exact' })
-      if (isAdminPeer(callerRole)) {
-        // IT/CEO/Governing Council: see everyone, no downline scoping.
+      if (!isTreeScoped(callerRole)) {
+        // Company/IT/Operation Manager: no tree scoping.
         if (roleFilter !== 'all') q = q.eq('role', roleFilter)
+        // IT and Operation Manager are separate from the Company tree:
+        // the Company sees its whole tree but never those accounts.
+        if (callerRole === 'ceo') q = q.not('role', 'in', '(it,operation_manager)')
         // The Company (role code `ceo`) account is visible only to the
         // Company itself and to IT, which manages it.
         if (!canSeeCompanyUsers(callerRole)) q = q.neq('role', 'ceo')
@@ -414,13 +429,18 @@ export async function updateExecutiveAction(
     // Company account into another role and leave none behind.
     {
       const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).single();
+      // The person's CURRENT role must be manageable too, not just the
+      // role they're being changed to (e.g. the Company can't edit IT).
+      if (existing && !canManageRoleDynamic(callerRole, existing.role as RealEstateRole, rankOrder)) {
+        return { success: false, error: 'You cannot manage this profile.' };
+      }
       if (existing && (existing.role === 'ceo') !== (data.role === 'ceo')) {
         return { success: false, error: 'The Company role cannot be changed by editing. Create a Company account from Add User instead.' };
       }
     }
 
-    if (!isAdminPeer(callerRole)) {
-      const downlineIds = await getDownlineIds(supabaseAdmin, callerId);
+    if (isTreeScoped(callerRole)) {
+      const downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
       if (!downlineIds.includes(id)) {
         return { success: false, error: 'You can only manage people in your own downline.' };
       }
@@ -502,12 +522,18 @@ export async function toggleExecutiveStatusAction(
     // Toggle from the REAL current status, not what the caller's
     // (possibly stale) screen showed — a second tab or another admin may
     // have changed it since. The guards below all key off this value.
-    const { data: statusRow } = await supabaseAdmin.from('s_realestate_users').select('is_active').eq('id', id).maybeSingle()
+    const { data: statusRow } = await supabaseAdmin.from('s_realestate_users').select('is_active, role').eq('id', id).maybeSingle()
     if (!statusRow) return { success: false, error: 'User not found.' }
+    // Protected roles (Company, IT, Operation Manager, Governing Council)
+    // can only be switched on/off by the roles allowed to manage them.
+    if (['ceo', 'it', 'operation_manager', 'governing_council'].includes(statusRow.role as string) &&
+        !canManageRoleDynamic(callerRole, statusRow.role as RealEstateRole, await getSalesRoleOrder(supabaseAdmin))) {
+      return { success: false, error: 'You cannot manage this profile.' };
+    }
     const currentStatus = statusRow.is_active !== false
 
-    if (!isAdminPeer(callerRole)) {
-      const downlineIds = await getDownlineIds(supabaseAdmin, callerId);
+    if (isTreeScoped(callerRole)) {
+      const downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
       if (!downlineIds.includes(id)) {
         return { success: false, error: 'You can only manage people in your own downline.' };
       }
@@ -625,8 +651,8 @@ export async function deleteExecutiveAction(
       }
     }
 
-    if (!isAdminPeer(callerRole)) {
-      const downlineIds = await getDownlineIds(supabaseAdmin, callerId);
+    if (isTreeScoped(callerRole)) {
+      const downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
       if (!downlineIds.includes(id)) {
         return { success: false, error: 'You can only manage people in your own downline.' };
       }
@@ -725,7 +751,7 @@ export async function getCreatableRolesAction(callerRole: RealEstateRole): Promi
     // CEO→LIA run — everyone from CEO down to LIA reads as one
     // unbroken, strictly descending-by-percentage ladder (salesRoleCodes
     // is already highest-rank-first from getSalesRoleOrder).
-    const creatable: RealEstateRole[] = ['it', 'operation_manager', 'governing_council', ...salesRoleCodes];
+    const creatable = (['it', 'operation_manager', 'governing_council', ...salesRoleCodes] as RealEstateRole[]).filter((r) => canCreateRoleDynamic(callerRole, r, rankOrder));
 
     // The top tier (ceo, labelled "Company") is a singleton, IT-only
     // creation (createExecutiveAction enforces this server-side
@@ -768,6 +794,10 @@ export async function getFilterableRolesAction(callerRole: RealEstateRole): Prom
     // creatable list as a singleton), Governing Council, then the sales
     // cascade, Customer last.
     const salesRoles = creatable.filter((r) => r !== 'it' && r !== 'operation_manager' && r !== 'governing_council' && r !== 'ceo')
+    // Governing Council never sees the roles above or beside it.
+    // The Company sees its own tree, which excludes IT/Operation Manager.
+    if (callerRole === 'ceo') return ['ceo', 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
+    if (callerRole === 'governing_council') return [...salesRoles, 'customer'] as RealEstateRole[]
     return ['it', 'operation_manager', ...(canSeeCompanyUsers(callerRole) ? ['ceo'] : []), 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
   }
   return creatable
