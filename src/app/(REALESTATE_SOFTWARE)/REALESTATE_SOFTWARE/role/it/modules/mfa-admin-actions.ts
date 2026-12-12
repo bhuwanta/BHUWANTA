@@ -2,9 +2,8 @@
 
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
-import { getMfaMode, clearMfaModeCache } from '@/lib/mfa/mode'
-import { isMfaMode, hasVerifiedTotp, type MfaMode } from '@/lib/mfa/policy.mjs'
+import { getMfaMode, setCachedMfaMode } from '@/lib/mfa/mode'
+import { isMfaMode, type MfaMode } from '@/lib/mfa/policy.mjs'
 
 /** MFA settings are IT-only — deliberately NOT requireAdminPeer, which
  * would also let Company and Governing Council change them. */
@@ -22,21 +21,12 @@ export async function getMfaAdminOverviewAction() {
     const admin = createServiceClient()
     const mode = await getMfaMode(await createClient())
 
-    const { data: profiles } = await fetchAllRows<{ id: string; role: string }>(() => admin.from('s_realestate_users').select('id, role'))
-    const roleById = new Map(profiles.map((p) => [p.id, p.role]))
-    let staffTotal = 0
-    let staffEnrolled = 0
-    for (const role of roleById.values()) if (role !== 'customer') staffTotal++
-    for (let page = 1; ; page++) {
-      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
-      if (error) throw error
-      for (const u of data.users) {
-        const role = roleById.get(u.id)
-        if (role && role !== 'customer' && hasVerifiedTotp(u)) staffEnrolled++
-      }
-      if (data.users.length < 1000) break
-    }
-    return { success: true as const, mode, staffTotal, staffEnrolled }
+    // One database call (migration 019) instead of paging through every
+    // auth user; TEST accounts (@bhuwanta-test.local) are not counted.
+    const { data, error } = await admin.rpc('s_mfa_staff_counts')
+    if (error) throw error
+    const row = (Array.isArray(data) ? data[0] : data) as { staff_total: number; staff_enrolled: number } | null
+    return { success: true as const, mode, staffTotal: Number(row?.staff_total ?? 0), staffEnrolled: Number(row?.staff_enrolled ?? 0) }
   } catch (e: any) {
     console.error('getMfaAdminOverviewAction', e)
     return { success: false as const, error: 'Could not load MFA settings.' }
@@ -51,7 +41,7 @@ export async function setMfaModeAction(mode: MfaMode) {
     const admin = createServiceClient()
     const { error } = await admin.from('s_security_settings').upsert({ id: 1, mfa_mode: mode, updated_by: gate.id, updated_at: new Date().toISOString() })
     if (error) throw error
-    await clearMfaModeCache()
+    await setCachedMfaMode(mode)
     return { success: true as const }
   } catch (e: any) {
     console.error('setMfaModeAction', e)
