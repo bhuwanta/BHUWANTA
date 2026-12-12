@@ -25,8 +25,8 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
 
   return (
     <div className="px-2 py-2 rounded-lg bg-[#f7f8fa] text-center" title={tooltip}>
-      {identity?.fullName && <p className="text-sm font-semibold text-[#1e3a5f] break-words">{identity.fullName}</p>}
-      {identity?.email && <p className="text-xs text-[#5a6a82] break-all">{identity.email}</p>}
+      {identity?.fullName && <p className="text-sm font-semibold text-[#1e3a5f] break-words">Name : {identity.fullName}</p>}
+      {identity?.email && <p className="text-xs text-[#5a6a82] break-all">Email : {identity.email}</p>}
       <p className="text-[10px] text-[#c4a55a] mt-0.5 font-bold uppercase tracking-widest break-words">Role : {roleLabel}</p>
     </div>
   );
