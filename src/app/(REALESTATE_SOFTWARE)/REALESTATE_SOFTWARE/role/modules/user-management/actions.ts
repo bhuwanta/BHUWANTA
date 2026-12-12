@@ -301,6 +301,8 @@ export async function getExecutivesAction(
         // IT and Operation Manager are separate from the Company tree:
         // the Company sees its whole tree but never those accounts.
         if (callerRole === 'ceo') q = q.not('role', 'in', '(it,operation_manager)')
+        // IT sits above Operation Manager, so Operation Manager never sees IT.
+        if (callerRole === 'operation_manager') q = q.neq('role', 'it')
         // The Company (role code `ceo`) account is visible only to the
         // Company itself and to IT, which manages it.
         if (!canSeeCompanyUsers(callerRole)) q = q.neq('role', 'ceo')
