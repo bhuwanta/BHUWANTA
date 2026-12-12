@@ -71,7 +71,10 @@ export async function getAdminDashboardStatsAction() {
     // admin-created roles, from S_role_definitions) rather than
     // whatever order the DB returns.
     const salesRoleOrder = await getSalesRoleOrder(supabaseAdmin)
-    const roleOrder = ['it', 'ceo', 'governing_council', ...salesRoleOrder.map((r) => r.role_code), 'customer'];
+    // Company (role code `ceo`) sits above Governing Council: its head
+    // count is shown only to the Company itself and to IT.
+    const showCompany = caller?.role === 'ceo' || caller?.role === 'it'
+    const roleOrder = ['it', ...(showCompany ? ['ceo'] : []), 'governing_council', ...salesRoleOrder.map((r) => r.role_code), 'customer'];
     const dynamicLabels = new Map(salesRoleOrder.map((r) => [r.role_code, r.label]));
     // CEO/Governing Council's renamed labels (migration 011) — a direct
     // query rather than going through getFixedRoleLabelsAction, since
