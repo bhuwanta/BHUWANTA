@@ -2,6 +2,8 @@
 
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { evaluateMfaGate } from '@/lib/mfa/gate'
+import { roleHomePath } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/role-home'
 import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
 
@@ -55,23 +57,14 @@ export async function loginAction(email: string, password: string) {
       .single()
       
     if (userData) {
-      switch(userData.role) {
-        case 'it': redirectPath = '/REALESTATE_SOFTWARE/role/it'; break;
-        case 'ceo': redirectPath = '/REALESTATE_SOFTWARE/role/ceo'; break;
-        case 'governing_council': redirectPath = '/REALESTATE_SOFTWARE/role/GoverningCouncil'; break;
-        case 'operation_manager': redirectPath = '/REALESTATE_SOFTWARE/role/OperationManager'; break;
-        case 'customer': redirectPath = '/REALESTATE_SOFTWARE/role/Customer/payment'; break;
-        default:
-          // Every sales-tier role — director/sr_core/.../lia, or a
-          // role created via the Commission Rates page (migration 008 /
-          // S_role_definitions) — shares one route pattern, the role
-          // string IS the URL segment (HIERARCHY.md §8, §10 item 6).
-          // No allow-list needed here: createExecutiveAction never lets
-          // a role reach the DB that isn't one of the 5 cases above or
-          // a real S_role_definitions row, so anything falling through
-          // to this branch is valid by construction.
-          redirectPath = `/REALESTATE_SOFTWARE/role/${userData.role}`;
-      }
+      redirectPath = roleHomePath(userData.role)
+
+      // Password accepted. If this person owes a second factor (a code from
+      // their authenticator app, or first-time setup), send them to the MFA
+      // step instead of the software. The session so far is password-only
+      // and gets no access until the code is verified (see auth.ts).
+      const mfa = await evaluateMfaGate(supabase, signInData.user, userData.role as string)
+      if (!mfa.satisfied) redirectPath = '/REALESTATE_SOFTWARE/mfa'
     } else {
       // No S_realestate_users row means this account is not a BDCP user —
       // most likely a CRM-only account signing in at the wrong portal, since

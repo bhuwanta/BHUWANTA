@@ -1,5 +1,6 @@
 'use client';
 
+import MfaSettingsCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/MfaSettingsCard';
 import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import React, { useState } from 'react';
 import { ShieldAlert, KeyRound, Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
@@ -90,6 +91,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="mt-6 max-w-md">
+        <MfaSettingsCard />
         <SidebarOrderCard />
       </div>
 

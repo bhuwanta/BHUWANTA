@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Blocks, Users, Key, Network, KeyRound, ClipboardPlus, ClipboardList, Wallet, LayoutDashboard, Map, Landmark, Settings, Building2, IndianRupee, FileText, Phone } from 'lucide-react';
 import { getModulesAction, ensurePasswordsModuleExists, ensureUserManagementModuleExists, ensureHierarchyModuleExists, ensureBulkPasswordResetModuleExists, ensureNewRegistrationModuleExists, ensureRegistrationStatusModuleExists, ensureWalletModuleExists, ensurePageModulesExist } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { ModuleCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/ModuleCard';
+import MfaModeCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/MfaModeCard';
 import { CustomerModuleGroup } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/CustomerModuleGroup';
 
 export default function ModulesPage() {
@@ -40,6 +41,8 @@ export default function ModulesPage() {
         </h1>
         <p className="text-[#5a6a82] text-sm mt-1">Configure and manage ERP system micro-service modules.</p>
       </div>
+
+      <MfaModeCard />
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center text-[#5a6a82]">Loading modules...</div>
