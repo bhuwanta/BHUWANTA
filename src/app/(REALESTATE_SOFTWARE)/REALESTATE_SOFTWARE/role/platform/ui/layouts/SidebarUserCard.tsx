@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getMyIdentityAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/identity-action';
 
 /** Signed-in user's name/email and role, shown just above Sign Out. */
@@ -23,11 +23,25 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
     );
   }
 
+  // One line per field, labels and colons lined up in their own columns.
+  // A value too long for the sidebar ends in "…"; hover shows it in full.
+  const rows: { label: string; value: string; valueClass: string }[] = [
+    ...(identity?.fullName ? [{ label: 'Name', value: identity.fullName, valueClass: 'font-semibold text-[#1e3a5f]' }] : []),
+    ...(identity?.email ? [{ label: 'Email', value: identity.email, valueClass: 'text-[#5a6a82]' }] : []),
+    { label: 'Role', value: roleLabel, valueClass: 'font-bold text-[#c4a55a]' },
+  ];
+
   return (
-    <div className="px-2 py-2 rounded-lg bg-[#f7f8fa] text-center" title={tooltip}>
-      {identity?.fullName && <p className="text-sm font-semibold text-[#1e3a5f] break-words">Name : {identity.fullName}</p>}
-      {identity?.email && <p className="text-xs text-[#5a6a82] break-all">Email : {identity.email}</p>}
-      <p className="text-[10px] text-[#c4a55a] mt-0.5 font-bold uppercase tracking-widest break-words">Role : {roleLabel}</p>
+    <div className="px-3 py-2 rounded-lg bg-[#f7f8fa]" title={tooltip}>
+      <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-1.5 gap-y-1 text-xs items-baseline">
+        {rows.map((r) => (
+          <React.Fragment key={r.label}>
+            <span className="text-[#5a6a82] font-medium whitespace-nowrap">{r.label}</span>
+            <span className="text-[#5a6a82]">:</span>
+            <span className={`truncate whitespace-nowrap ${r.valueClass}`} title={r.value}>{r.value}</span>
+          </React.Fragment>
+        ))}
+      </div>
     </div>
   );
 }
