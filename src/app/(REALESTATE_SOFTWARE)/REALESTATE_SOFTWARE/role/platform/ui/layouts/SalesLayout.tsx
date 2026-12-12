@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useSidebarOrder, SidebarOrderContext } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
 import Link from 'next/link';
 import SidebarUserCard from './SidebarUserCard';
+import SidebarNavSkeleton from './SidebarNavSkeleton';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, ClipboardPlus, ClipboardList, Users, Building2, Map, Wallet, Settings, LogOut, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { getPendingRegistrationCountAction, checkMyRegistrationModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access';
@@ -33,13 +34,14 @@ export default function SalesLayout({ children, basePath, roleLabel, showUserMan
   // gate is server-side, so an optimistic render costs nothing.
   const [regModules, setRegModules] = useState({ newRegistration: true, registrationStatus: true });
   const [walletEnabled, setWalletEnabled] = useState(true);
+  const [modulesReady, setModulesReady] = useState(false);
   const [pageModules, setPageModules] = useState<Record<string, boolean>>({});
   const pathname = usePathname() || '';
 
   useEffect(() => {
     checkMyRegistrationModulesAction().then(setRegModules);
     checkMyWalletModuleAction().then(setWalletEnabled);
-    getMyNavModulesAction().then(setPageModules);
+    getMyNavModulesAction().then(setPageModules).catch(() => {}).finally(() => setModulesReady(true));
   }, []);
 
   useEffect(() => {
@@ -65,7 +67,8 @@ export default function SalesLayout({ children, basePath, roleLabel, showUserMan
     ...(pageModules[PAGE_MODULES.settings] !== false ? [{ path: '/settings', label: 'Settings', icon: Settings }] : []),
   ];
   // Per-user order from Settings (migration 017); none saved = role default.
-  const { orderedItems, context: sidebarOrder } = useSidebarOrder(navItems);
+  const { orderedItems, context: sidebarOrder, orderReady } = useSidebarOrder(navItems);
+  const navReady = orderReady && modulesReady;
 
   const isActive = (path: string, exact?: boolean) => {
     const full = `${basePath}${path}`;
@@ -114,7 +117,7 @@ export default function SalesLayout({ children, basePath, roleLabel, showUserMan
         </button>
 
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto mt-2">
-          {orderedItems.map((item) => {
+          {!navReady ? <SidebarNavSkeleton isCollapsed={isCollapsed} /> : orderedItems.map((item) => {
             const Icon = item.icon;
             const href = `${basePath}${item.path}`;
             const active = isActive(item.path, item.exact);
