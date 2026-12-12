@@ -2,6 +2,19 @@
 
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { Ratelimit } from '@upstash/ratelimit'
+import { redis } from '@/lib/redis'
+
+// Same limit as the Real Estate login: 10 tries per email per 15 minutes,
+// so a password can't be guessed by brute force.
+const crmLoginRateLimiter = redis
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(10, '15 m'),
+      analytics: true,
+      prefix: 'ratelimit:crm-login',
+    })
+  : null
 
 export async function login(formData: FormData) {
   const email = formData.get('email') as string
@@ -9,6 +22,13 @@ export async function login(formData: FormData) {
 
   if (!email || !password) {
     return { error: 'Email and password are required' }
+  }
+
+  if (crmLoginRateLimiter) {
+    const { success } = await crmLoginRateLimiter.limit(email.trim().toLowerCase())
+    if (!success) {
+      return { error: 'Too many login attempts. Please wait a few minutes and try again.' }
+    }
   }
 
   const supabase = await createClient()
@@ -22,7 +42,7 @@ export async function login(formData: FormData) {
     return { error: error.message }
   }
 
-  if (data?.user?.user_metadata?.is_disabled) {
+  if (data?.user?.app_metadata?.crm_disabled === true || data?.user?.user_metadata?.is_disabled) {
     await supabase.auth.signOut()
     return { error: 'This account has been disabled by the administrator.' }
   }
