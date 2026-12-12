@@ -107,7 +107,7 @@ export default function SalesLayout({ children, basePath, roleLabel, showUserMan
         <button
           type="button"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`hidden md:flex items-center gap-2 w-full px-4 py-2.5 border-b border-[#e8ecf2] text-sm font-semibold text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#c4a55a] transition-colors ${isCollapsed ? 'justify-center' : 'justify-start'}`}
+          className={`hidden md:flex items-center gap-2 w-full px-4 py-2.5 border-b border-[#e8ecf2] text-sm font-semibold text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#c4a55a] transition-colors justify-center`}
           title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
         >
           {isCollapsed ? <ChevronRight className="w-4 h-4" /> : (<><ChevronLeft className="w-4 h-4" /><span>Collapse</span></>)}
