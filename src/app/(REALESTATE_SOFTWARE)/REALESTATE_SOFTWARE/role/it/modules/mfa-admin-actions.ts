@@ -49,8 +49,10 @@ export async function setMfaModeAction(mode: MfaMode) {
   }
 }
 
-/** Lost phone: remove someone's authenticator. They set up
- * a new one at their next sign-in where MFA is required. */
+/** Lost phone: remove someone's authenticator and sign them out on every
+ * device (migration 021), so a browser where the code was already entered
+ * — possibly the stolen phone itself — can't stay signed in. They set up a
+ * new one at their next sign-in where MFA is required. */
 export async function resetUserMfaAction(userId: string) {
   try {
     const gate = await requireIt()
@@ -64,6 +66,8 @@ export async function resetUserMfaAction(userId: string) {
       const { error: dErr } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId })
       if (dErr) throw dErr
     }
+    const { error: sErr } = await admin.rpc('s_revoke_user_sessions', { target: userId })
+    if (sErr) throw sErr
     return { success: true as const, removed: factors?.all?.length ?? 0 }
   } catch (e: any) {
     console.error('resetUserMfaAction', e)
