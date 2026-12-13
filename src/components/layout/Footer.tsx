@@ -151,7 +151,8 @@ export async function Footer() {
     { label: 'Sangareddy', href: '/sangareddy-open-plots' },
     { label: 'Sadashivpet', href: '/sadashivpet-open-plots' },
     { label: 'Yadagirigutta', href: '/yadagirigutta-open-plots' },
-    { label: 'Kothur', href: '/projects?category=bangalore-highway' },
+    // Arudra is the project on sale near Kothur; the Projects page filter is client-side only.
+    { label: 'Kothur', href: '/projects/arudra' },
   ]
 
   return (

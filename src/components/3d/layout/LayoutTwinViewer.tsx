@@ -501,13 +501,15 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           }, {})
         ).map((r) => ({
           key: r.key,
-          label: `${r.parts.length > 1 ? `${r.group} plots` : r.label} (${r.n})`,
+          // Counts appear once the plot data has loaded; before that they would all read 0,
+          // which is also what the server-rendered page (and a search engine's first look) showed.
+          label: `${r.parts.length > 1 ? `${r.group} plots` : r.label}${data ? ` (${r.n})` : ''}`,
           sub: r.parts.length > 1 ? r.parts.join(', ') : undefined,
           color: r.color,
           group: r.group,
         }))
       : colorMode === 'status'
-      ? activeStatuses.map((k) => ({ key: k, label: `${STATUS_LABELS[k]} (${counts[k]})`, color: STATUS_COLORS[k] }))
+      ? activeStatuses.map((k) => ({ key: k, label: `${STATUS_LABELS[k]}${data ? ` (${counts[k]})` : ''}`, color: STATUS_COLORS[k] }))
       : (Object.keys(CATEGORY_COLORS) as PlotCategory[]).map((k) => ({ key: k, label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k] }))
 
   /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
@@ -802,7 +804,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                     aria-pressed={groupFilter === g}
                   >
                     <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: color }} />
-                    {g} <span className="tabular-nums opacity-70">{n}</span>
+                    {g} {data && <span className="tabular-nums opacity-70">{n}</span>}
                   </button>
                 )
               })}
@@ -821,7 +823,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 aria-pressed={statusFilter === s}
               >
                 <span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLORS[s] }} />
-                {STATUS_LABELS[s]} <span className="tabular-nums opacity-70">{counts[s]}</span>
+                {STATUS_LABELS[s]} {data && <span className="tabular-nums opacity-70">{counts[s]}</span>}
               </button>
             ))}
           </div>

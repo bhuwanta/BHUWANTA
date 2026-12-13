@@ -2,6 +2,7 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export const metadata: Metadata = buildStaticOgMetadata({
   title: 'NRI Guide to Buying Open Plots in Hyderabad | Bhuwanta',
@@ -42,9 +43,11 @@ export default function NriOpenPlotsGuidePage() {
       description="A general guide for NRIs buying open plots near Hyderabad, FEMA eligibility, NRE/NRO/FCNR payment routing, the Power of Attorney process, and how to verify RERA/DTCP/HMDA approval before you buy."
       tag="NRI Guide"
       publishDate="2026-08-19"
+      updatedDate="2026-12-13"
       faqs={faqs}
       whatsappContext="buying an open plot in Hyderabad as an NRI"
       relatedLinks={[
+        { href: cc.path, label: `${cc.name}: HMDA & RERA plots in Shabad` },
         { href: '/hmda-vs-dtcp-plots-hyderabad', label: 'HMDA vs DTCP Approved Plots in Hyderabad' },
         { href: '/blog/nri-guide-uk-open-plots-hyderabad', label: 'See Also: UK-Specific NRI Guide' },
         { href: '/resources/hyderabad-plot-buyer-legal-checklist', label: "Free: Hyderabad Plot Buyer's Legal Checklist" },
@@ -180,27 +183,23 @@ export default function NriOpenPlotsGuidePage() {
 
       <h2>Where This Applies Across Bhuwanta&apos;s Projects</h2>
       <p>
-        Every Bhuwanta project is HMDA, DTCP, or YTDA approved and RERA registered, with approval documents and RERA
-        certificates available on request: we&apos;d rather an NRI buyer verify everything independently than take
-        our word for it.
+        Every project Bhuwanta sells has HMDA or DTCP layout approval, with approval documents, and RERA
+        certificates where registered, available on request: we&apos;d rather an NRI buyer verify everything
+        independently than take our word for it. Here&apos;s where that applies, project by project.
       </p>
 
-      <h3>Vian Valley: Shabad</h3>
+      <h3>{cc.name}: Shabad</h3>
       <p>
-        Located in Shabad, Telangana, southwest of Hyderabad. HMDA and RERA approved.{' '}
-        <Link href="/projects/vian-vally">View Vian Valley</Link>.
+        An HMDA approved (L.P. No. {cc.hmdaLpNumber}), TG RERA registered ({cc.reraNumber}) layout in Shabad,
+        southwest of Hyderabad: {cc.totalPlots} plots from {cc.minSqYds} to {cc.maxSqYds} sq. yds, starting from{' '}
+        {COLLABORATE_PRICE_LABEL} per sq. yd. The published approval numbers let you check the layout on the
+        official portals from abroad. <Link href={cc.path}>View {cc.name}</Link>.
       </p>
 
-      <h3>S.V. Kanaka Maple Homes: Yadagirigutta / Warangal Highway</h3>
+      <h3>Arudra Exotica Earthstay Villas: Near Kothur / Bengaluru Highway</h3>
       <p>
-        Located on the Warangal Highway, near the Yadagirigutta Temple corridor. DTCP and RERA approved.{' '}
-        <Link href="/projects/sv-kanaka-maple-homes">View S.V. Kanaka Maple Homes</Link>.
-      </p>
-
-      <h3>TJR Township: Sangareddy / Mumbai Highway, Near the Regional Ring Road</h3>
-      <p>
-        Located at Sangareddy Junction on the Mumbai Highway, close to the Regional Ring Road corridor. HMDA and
-        RERA approved. <Link href="/projects/tjr-township">View TJR Township</Link>.
+        HMDA approved villa plots near Kothur on the NH-44 Bengaluru Highway, south of Hyderabad.{' '}
+        <Link href="/projects/arudra">View Arudra</Link>.
       </p>
 
       <h3>Vaibhav County: Sadashivpet</h3>
@@ -210,8 +209,13 @@ export default function NriOpenPlotsGuidePage() {
       </p>
 
       <p>
+        In Shabad, you can also ask about current plots in Vian Valley, Bhuwanta&apos;s other layout there.
+        Bhuwanta&apos;s TJR Township and S.V. Kanaka Maple Homes are not currently on sale.
+      </p>
+
+      <p>
         Ready to see the approval documents for yourself, or want to talk through the process for your specific
-        country of residence? Reach out via WhatsApp or the <Link href="/contact">contact form</Link>, and our team
+        country of residence? Reach out via WhatsApp or the <Link href="/#book-visit">enquiry form</Link>, and our team
         will walk you through what to expect, step by step.
       </p>
     </ArticleLayout>

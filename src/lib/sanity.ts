@@ -287,6 +287,7 @@ export const projectVideosBySlugQuery = `*[_type == "projects"][0].projectEntrie
     youtubeUrl,
     recordedAt,
     "videoUrl": videoFile.asset->url,
+    "uploadedAt": videoFile.asset->_createdAt,
     "thumbnailUrl": thumbnail.asset->url
   },
   highlightImages[defined(asset._ref)]{
@@ -296,9 +297,9 @@ export const projectVideosBySlugQuery = `*[_type == "projects"][0].projectEntrie
     "lqip": asset->metadata.lqip,
     "dimensions": asset->metadata.dimensions
   },
-  "legacyVideoUrls": videoFiles[].asset->url,
+  "legacyVideoFiles": videoFiles[]{ "url": asset->url, "uploadedAt": asset->_createdAt },
   "legacyYoutubeUrls": youtubeUrls,
-  "legacyVideoUrl": videoFile.asset->url,
+  "legacyVideoFile": videoFile{ "url": asset->url, "uploadedAt": asset->_createdAt },
   "legacyYoutubeUrl": youtubeUrl
 }`
 

@@ -36,7 +36,10 @@ export default async function PublicLayout({
   })
 
   const localBusinessSchema = buildLocalBusinessSchema({
+    // Project listings reference this @id as their provider, tying each project to the company.
+    id: `${siteUrl}/#organization`,
     name: settings?.siteName || 'Bhuwanta Developers',
+    description: 'Hyderabad real estate company selling HMDA and DTCP approved, RERA registered open plots near Hyderabad, including Collaborate County in Shabad.',
     type: 'RealEstateAgent',
     streetAddress: settings?.footerAddress || 'Alluri Trade Center, Floor #5, Unit #406, KPHB, Near KPHB Metro Station',
     city: 'Hyderabad',
@@ -57,6 +60,7 @@ export default async function PublicLayout({
     areaServed: [
       { type: 'State', name: 'Telangana' },
       { type: 'Place', name: 'Shabad, Telangana' },
+      { type: 'Place', name: 'Kothur, Telangana' },
       { type: 'Place', name: 'Yadagirigutta, Telangana' },
       { type: 'Place', name: 'Sangareddy, Telangana' },
       { type: 'Place', name: 'Sadashivpet, Telangana' },

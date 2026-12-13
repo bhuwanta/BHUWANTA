@@ -12,6 +12,8 @@ export interface ProjectVideo {
   youtubeUrl?: string
   recordedAt?: string
   videoUrl?: string
+  /** When the video file was uploaded to Sanity; the fallback upload date for search engines. */
+  uploadedAt?: string
   thumbnailUrl?: string
 }
 

@@ -2,6 +2,7 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export const metadata: Metadata = buildStaticOgMetadata({
   title: 'Best Areas for Open Plots Near Hyderabad 2026 | Bhuwanta',
@@ -18,7 +19,7 @@ const faqs = [
   },
   {
     question: 'Which corridor has the most affordable entry point?',
-    answer: 'Entry pricing varies by project and approval type rather than by corridor alone, DTCP-approved layouts generally offer a more affordable entry point than HMDA-jurisdiction land, regardless of which corridor they\'re in. Bhuwanta doesn\'t publish pricing; enquire through WhatsApp or the contact form for current investor pricing on any specific project.',
+    answer: `Entry pricing varies by project and approval type rather than by corridor alone, DTCP-approved layouts generally offer a more affordable entry point than HMDA-jurisdiction land, regardless of which corridor they\'re in. ${cc.name} in Shabad starts from ${COLLABORATE_PRICE_LABEL} per sq. yd.; for other projects, enquire through WhatsApp or the contact form for current pricing.`,
   },
   {
     question: 'Is HMDA or DTCP approval better for these corridors?',
@@ -29,8 +30,8 @@ const faqs = [
     answer: 'At minimum: HMDA or DTCP approval verified on the official government portal (never take a brochure claim at face value), an active RERA registration checked on the TS-RERA portal, a clean Encumbrance Certificate, and a physical site visit to confirm road access and layout accuracy against what was promised.',
   },
   {
-    question: 'Does Bhuwanta have verified projects in all three corridors?',
-    answer: 'Yes. Bhuwanta has live, HMDA/DTCP and RERA approved projects across Southwest Hyderabad (Vian Valley, Shabad), Mumbai Highway West (TJR Township at Sangareddy, Vaibhav County at Sadashivpet), and Warangal Highway East (S.V. Kanaka Maple Homes, near Yadagirigutta).',
+    question: 'Which Bhuwanta projects are on sale in these corridors?',
+    answer: `In Southwest Hyderabad, ${cc.name} in Shabad (HMDA approved, TG RERA registered, from ${COLLABORATE_PRICE_LABEL} per sq. yd.) and Arudra Exotica Earthstay Villas near Kothur (HMDA approved). On the Mumbai Highway, Vaibhav County in Sadashivpet (DTCP and RERA). Bhuwanta's TJR Township (Sangareddy) and S.V. Kanaka Maple Homes (near Yadagirigutta) are not currently on sale.`,
   },
 ]
 
@@ -42,10 +43,12 @@ export default function BestAreasOpenPlotsPage() {
       description="A 2026 guide comparing Hyderabad's three main open-plot growth corridors, NH-44 South, Mumbai Highway West, and Warangal Highway East, with a due-diligence checklist for buyers."
       tag="Investment Guide"
       publishDate="2026-08-19"
+      updatedDate="2026-12-13"
       faqs={faqs}
       whatsappContext="which growth corridor near Hyderabad fits my investment goals"
       relatedLinks={[
         { href: '/shabad-open-plots', label: 'Open Plots in Shabad' },
+        { href: cc.path, label: `${cc.name}, Shabad` },
         { href: '/shadnagar-open-plots', label: 'Plots Near Shadnagar' },
         { href: '/sangareddy-open-plots', label: 'Open Plots in Sangareddy' },
         { href: '/sadashivpet-open-plots', label: 'Open Plots in Sadashivpet' },
@@ -56,7 +59,7 @@ export default function BestAreasOpenPlotsPage() {
     >
       <p>
         Hyderabad&apos;s open-plot market isn&apos;t one corridor: it&apos;s several, each growing for a different
-        reason. This guide compares the three corridors where Bhuwanta has verified, live inventory today, so you
+        reason. This guide compares the three corridors where Bhuwanta has developed layouts, so you
         can weigh them against your own priorities rather than a generic &quot;Hyderabad real estate is booming&quot;
         pitch.
       </p>
@@ -100,17 +103,18 @@ export default function BestAreasOpenPlotsPage() {
               <td className="px-4 py-3">NH-44 Bangalore Highway</td>
               <td className="px-4 py-3">Highway connectivity, airport-side growth belt</td>
               <td className="px-4 py-3">
-                <Link href="/projects/vian-vally">Vian Valley</Link> (Shabad)
+                <Link href={cc.path}>{cc.name}</Link> (Shabad),{' '}
+                <Link href="/projects/arudra">Arudra Exotica Earthstay Villas</Link> (near Kothur)
               </td>
-              <td className="px-4 py-3">HMDA &amp; RERA</td>
+              <td className="px-4 py-3">HMDA &amp; RERA (Collaborate County); HMDA (Arudra)</td>
             </tr>
             <tr className="border-t border-brand-border">
               <td className="px-4 py-3 font-semibold text-brand-ink">Mumbai Highway West</td>
               <td className="px-4 py-3">NH-65 Mumbai Highway</td>
               <td className="px-4 py-3">NIMZ industrial belt, education hub, district HQ</td>
               <td className="px-4 py-3">
-                <Link href="/projects/tjr-township">TJR Township</Link> (Sangareddy),{' '}
-                <Link href="/projects/vaibhav-county">Vaibhav County</Link> (Sadashivpet)
+                <Link href="/projects/vaibhav-county">Vaibhav County</Link> (Sadashivpet); TJR Township
+                (Sangareddy, not currently on sale)
               </td>
               <td className="px-4 py-3">HMDA / DTCP &amp; RERA</td>
             </tr>
@@ -119,7 +123,7 @@ export default function BestAreasOpenPlotsPage() {
               <td className="px-4 py-3">NH-163 Warangal Highway</td>
               <td className="px-4 py-3">Temple-tourism infrastructure, rail connectivity</td>
               <td className="px-4 py-3">
-                <Link href="/projects/sv-kanaka-maple-homes">S.V. Kanaka Maple Homes</Link> (near Yadagirigutta)
+                S.V. Kanaka Maple Homes (near Yadagirigutta, not currently on sale)
               </td>
               <td className="px-4 py-3">DTCP &amp; RERA</td>
             </tr>
@@ -131,8 +135,10 @@ export default function BestAreasOpenPlotsPage() {
       <p>
         Shadnagar is associated with the NH-44 Bangalore Highway. Shabad is a separate location southwest of Hyderabad;
         compare actual approach roads and travel routes for each project.
-        Bhuwanta&apos;s live, verified inventory here is <Link href="/projects/vian-vally">Vian Valley</Link> in
-        Shabad. See our dedicated <Link href="/shabad-open-plots">Shabad</Link> and{' '}
+        Bhuwanta&apos;s live projects here are <Link href={cc.path}>{cc.name}</Link> in Shabad, HMDA approved
+        and TG RERA registered with {cc.totalPlots} plots from {COLLABORATE_PRICE_LABEL} per sq. yd., and{' '}
+        <Link href="/projects/arudra">Arudra Exotica Earthstay Villas</Link>, HMDA approved villa plots near Kothur
+        on the Bengaluru Highway. Bhuwanta&apos;s other Shabad layout is Vian Valley. See our dedicated <Link href="/shabad-open-plots">Shabad</Link> and{' '}
         <Link href="/shadnagar-open-plots">Shadnagar</Link> pages, or our{' '}
         <Link href="/blog/shabad-vs-shadnagar-investment-comparison">direct comparison of the two towns</Link>.
       </p>
@@ -142,9 +148,9 @@ export default function BestAreasOpenPlotsPage() {
         This corridor combines highway connectivity with proximity to real industrial and educational infrastructure
 , the NIMZ industrial belt between Zaheerabad and Sadashivpet, and an education hub anchored by IIT
         Hyderabad&apos;s Kandi campus, GITAM Hyderabad, and Woxsen University. Sangareddy adds district-headquarters
-        weight to the mix; Sadashivpet, via DTCP approval, typically offers a more affordable entry point. Bhuwanta
-        is live here with <Link href="/projects/tjr-township">TJR Township</Link> at Sangareddy Junction and{' '}
-        <Link href="/projects/vaibhav-county">Vaibhav County</Link> in Sadashivpet: see our dedicated{' '}
+        weight to the mix; Sadashivpet, via DTCP approval, typically offers a more affordable entry point. Bhuwanta&apos;s
+        live project here is <Link href="/projects/vaibhav-county">Vaibhav County</Link> in Sadashivpet (DTCP and
+        RERA); TJR Township at Sangareddy Junction is not currently on sale. See our dedicated{' '}
         <Link href="/sangareddy-open-plots">Sangareddy</Link> and{' '}
         <Link href="/sadashivpet-open-plots">Sadashivpet</Link> pages for the full picture.
       </p>
@@ -154,8 +160,7 @@ export default function BestAreasOpenPlotsPage() {
         This corridor&apos;s growth story is distinct from the other two: it&apos;s anchored by the Yadagirigutta
         temple corridor and the Sri Lakshmi Narasimha Swamy Temple&apos;s ongoing redevelopment and
         tourism-infrastructure investment, backed by NH-163 highway access and rail connectivity via Yadagirigutta
-        station. Bhuwanta&apos;s live project here is{' '}
-        <Link href="/projects/sv-kanaka-maple-homes">S.V. Kanaka Maple Homes</Link>: see our full{' '}
+        station. Bhuwanta&apos;s project here, S.V. Kanaka Maple Homes, is not currently on sale: see our full{' '}
         <Link href="/yadagirigutta-open-plots">Yadagirigutta corridor page</Link> for details.
       </p>
 
@@ -186,7 +191,7 @@ export default function BestAreasOpenPlotsPage() {
       </p>
       <p>
         Want to talk through which corridor fits your goals, or see the approval documents for any project?{' '}
-        Reach out via WhatsApp or the <Link href="/contact">contact form</Link>.
+        Reach out via WhatsApp or the <Link href="/#book-visit">enquiry form</Link>.
       </p>
     </ArticleLayout>
   )

@@ -35,10 +35,6 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
   },
-  robots: {
-    index: true,
-    follow: true,
-  },
   icons: {
     icon: [
       { url: '/favicon.ico?v=20261114', sizes: '16x16 32x32 48x48', type: 'image/x-icon' },

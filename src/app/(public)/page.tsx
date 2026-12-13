@@ -30,6 +30,8 @@ import { TrustStrip } from '@/components/ui/TrustStrip'
 import { ImmersiveHero } from '@/components/ui/ImmersiveHero'
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter'
 import { LazyLeadPopup } from '@/components/ui/LazyLeadPopup'
+import { CollaborateCountyFeature } from '@/components/ui/CollaborateCountyFeature'
+import { COLLABORATE_COUNTY, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
   return generatePageMetadata(
@@ -62,6 +64,11 @@ const certifications: Array<{ icon: LucideIcon; title: string }> = [
 ]
 
 const homeFaqs = [
+  {
+    question: 'Does Bhuwanta have open plots in Shabad?',
+    answer:
+      `Yes. Bhuwanta's Shabad project is Collaborate County: ${COLLABORATE_COUNTY.totalPlots} HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}), TG RERA registered (${COLLABORATE_COUNTY.reraNumber}) residential plots from ${COLLABORATE_COUNTY.minSqYds} to ${COLLABORATE_COUNTY.maxSqYds} sq. yds in Shabad, Ranga Reddy district, from ${COLLABORATE_PRICE_LABEL} per sq. yd., about 8 km from the Sitarampur SEZ. Bhuwanta also has Vian Valley in Shabad.`,
+  },
   {
     question: 'Are Bhuwanta\'s open plots HMDA and DTCP approved?',
     answer:
@@ -97,9 +104,9 @@ const locations = [
   {
     name: 'Shabad',
     href: '/shabad-open-plots',
-    detail: 'Explore southwest Hyderabad',
+    detail: 'Collaborate County · HMDA & TG RERA',
     match: 'shabad',
-    projectMatch: 'vian',
+    projectMatch: 'collaborate',
   },
   {
     name: 'Sangareddy',
@@ -122,12 +129,14 @@ const locations = [
     match: 'yadagirigutta',
     projectMatch: 'kanaka',
   },
-  // Arudra and RPL County, near Kothur. There is no Kothur landing page yet,
-  // so this opens the Projects page on the Bangalore Highway filter.
+  // Arudra and RPL County, near Kothur. There is no Kothur landing page yet.
+  // The card used to open the Projects page on the Bangalore Highway filter, but
+  // that filter is applied in the browser, so search engines only saw the plain
+  // Projects page. It now opens Arudra, the project on sale near Kothur.
   {
     name: 'Kothur',
-    href: '/projects?category=bangalore-highway',
-    detail: 'Explore the Bangalore Highway corridor',
+    href: '/projects/arudra',
+    detail: 'Arudra · HMDA approved villa plots',
     match: 'bangalore',
     projectMatch: 'arudra',
   },
@@ -186,11 +195,14 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+      <CollaborateCountyFeature
+        imageUrl={projects.find((p) => p.name?.toLowerCase().startsWith('collaborate'))?.images?.[0]}
+      />
       <section className="home-why" id="why-choose">
         <div className="site-container home-marquee-heading">
           <span className="eyebrow">Why Invest with Us</span>
           <h2>
-            Why Invest in Bhuwanta's <em>HMDA &amp; DTCP Approved Layouts?</em>
+            Why Invest in Bhuwanta&apos;s <em>HMDA &amp; DTCP Approved Layouts?</em>
           </h2>
           <p>
             We go beyond selling plots: we deliver trust, transparency and
@@ -368,9 +380,14 @@ export default async function HomePage() {
                   The high-velocity southern corridor directly connected to Rajiv Gandhi International Airport (RGIA) Shamshabad. Surrounded by multinational logistics hubs, Amazon Data Center, and upcoming industrial clusters, plots here deliver exceptional connectivity and strong appreciation.
                 </p>
               </div>
-              <Link href="/projects?category=bangalore-highway" className="site-text-link mt-4 text-xs font-semibold">
-                Explore Bangalore Highway Plots <ArrowUpRight size={16} />
-              </Link>
+              <div className="mt-4 flex flex-wrap gap-x-6">
+                <Link href="/projects?category=bangalore-highway" className="site-text-link text-xs font-semibold">
+                  Explore Bangalore Highway Plots <ArrowUpRight size={16} />
+                </Link>
+                <Link href="/shadnagar-open-plots" className="site-text-link text-xs font-semibold">
+                  Plots near Shadnagar <ArrowUpRight size={16} />
+                </Link>
+              </div>
             </div>
           </div>
         </div>

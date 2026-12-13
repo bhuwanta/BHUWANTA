@@ -6,8 +6,11 @@ import { JsonLd, buildBreadcrumbSchema, buildFaqSchema } from '@/components/seo/
 import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { TrackedWhatsAppAnchor } from '@/components/ui/TrackedWhatsAppAnchor'
+import { COLLABORATE_COUNTY, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
-const PROJECT_NAME = 'VIAN VALLY'
+// Collaborate County supplies this page's photos and highlights. The old 'VIAN VALLY' lookup matched nothing
+// (the CMS name is VIAN VALLEY, and that project is switched off on the website), so the page showed neither.
+const PROJECT_NAME = COLLABORATE_COUNTY.sanityName
 const WHATSAPP_NUMBER = '919666504405'
 
 interface ProjectData {
@@ -21,7 +24,7 @@ interface ProjectData {
 export const revalidate = 60
 
 const PAGE_TITLE = 'Plots Near Shadnagar, NH-44 Corridor | Bhuwanta'
-const PAGE_DESCRIPTION = 'Exploring plots near Shadnagar? See Vian Valley, our HMDA & RERA approved project nearby in Shabad, southwest of Hyderabad.'
+const PAGE_DESCRIPTION = 'Looking near Shadnagar? Collaborate County, our HMDA approved and TG RERA registered plot layout in Shabad, is about 18 km from Shadnagar town.'
 const PAGE_URL = 'https://bhuwanta.com/shadnagar-open-plots'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
   }).catch(() => null)
 
   const ogImage = project?.images?.[0]
-    || `https://bhuwanta.com/api/og?title=${encodeURIComponent('Plots Near Shadnagar')}&subtitle=${encodeURIComponent('Nearest verified option: Vian Valley in Shabad')}`
+    || `https://bhuwanta.com/api/og?title=${encodeURIComponent('Plots Near Shadnagar')}&subtitle=${encodeURIComponent('Collaborate County, Shabad: about 18 km away')}`
 
   return {
     title: { absolute: PAGE_TITLE },
@@ -57,15 +60,15 @@ export async function generateMetadata(): Promise<Metadata> {
 const faqs = [
   {
     question: 'Does Bhuwanta have plots for sale in Shadnagar itself?',
-    answer: 'Not currently. Bhuwanta\'s live, verified project on this corridor is Vian Valley in Shabad, a separate town southwest of Hyderabad. We\'d rather point you to real, approved inventory nearby than list something we don\'t have.',
+    answer: 'Not currently. Bhuwanta\'s projects in the area are in Shabad, a separate town southwest of Hyderabad: Collaborate County, about 18 km from Shadnagar town, and Vian Valley. We\'d rather point you to real, approved inventory nearby than list something we don\'t have.',
   },
   {
     question: 'Is Shadnagar a good area to invest in 2026?',
     answer: 'Shadnagar sits on the NH-44 Bangalore Highway corridor southwest of Hyderabad and is part of the same broader growth belt as Shabad. See our comparison of the two towns for a fuller picture before deciding where to invest.',
   },
   {
-    question: 'What is the nearest verified, HMDA-approved project to Shadnagar?',
-    answer: 'Vian Valley, in Shabad, is Bhuwanta\'s nearest live and HMDA & RERA approved project to Shadnagar, on the same highway corridor.',
+    question: 'Which HMDA approved Bhuwanta projects are near Shadnagar?',
+    answer: `Collaborate County in Shabad is HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}) and TG RERA registered (${COLLABORATE_COUNTY.reraNumber}), with ${COLLABORATE_COUNTY.totalPlots} plots from ${COLLABORATE_PRICE_LABEL} per sq. yd., about 18 km from Shadnagar town. Arudra, near Kothur on the Bangalore Highway (NH-44), is also an HMDA approved Bhuwanta layout.`,
   },
 ]
 
@@ -78,7 +81,7 @@ export default async function ShadnagarOpenPlotsPage() {
 
   const siteUrl = 'https://bhuwanta.com'
   const pageUrl = `${siteUrl}/shadnagar-open-plots`
-  const waMessage = encodeURIComponent('Hi Bhuwanta, I was looking at plots near Shadnagar, can you tell me about Vian Valley in Shabad and today\'s investor pricing?')
+  const waMessage = encodeURIComponent('Hi Bhuwanta, I was looking at plots near Shadnagar. Can you tell me about Collaborate County in Shabad and current prices?')
   const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${waMessage}`
 
   const breadcrumb = buildBreadcrumbSchema([
@@ -102,10 +105,10 @@ export default async function ShadnagarOpenPlotsPage() {
             Plots Near Shadnagar / NH-44: <span className="text-brand-accent">Curated HMDA &amp; DTCP Options</span>
           </h1>
           <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto leading-relaxed mb-8">
-            We don&apos;t have live inventory in Shadnagar itself yet. What we do have is Vian Valley, a curated, HMDA &amp; RERA approved land asset in Shabad, southwest of Hyderabad, with clear legal documentation and real inventory today.
+            We don&apos;t have plots for sale in Shadnagar itself yet. What we do have is Collaborate County in Shabad, about 18 km from Shadnagar town: {COLLABORATE_COUNTY.totalPlots} HMDA approved, TG RERA registered plots with clear legal documentation.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/?project=Vian%20Vally#book-visit" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl btn-outline">
+            <Link href="/shabad-open-plots#book-visit" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl btn-outline">
               Request Price & Plot Details
             </Link>
             <TrackedWhatsAppAnchor href={whatsappUrl} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-white/10 border border-white/20 text-white font-bold rounded-xl hover:bg-white/20 transition-all">
@@ -120,9 +123,12 @@ export default async function ShadnagarOpenPlotsPage() {
       {/* Honest positioning */}
       <section className="py-16 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          <h2 className="text-2xl sm:text-3xl font-bold text-brand-ink mb-6">The Nearest Verified Option to Shadnagar</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold text-brand-ink mb-6">Bhuwanta Projects Near Shadnagar</h2>
           <p className="text-brand-muted leading-relaxed mb-6">
-            Shadnagar and Shabad are separate towns south and southwest of Hyderabad. Shadnagar is associated with NH-44; access to a Shabad project depends on its own approach roads. We&apos;d rather be direct about this than stretch the truth: Bhuwanta doesn&apos;t currently have plots for sale in Shadnagar itself. What we do have, in the wider region, is Vian Valley in Shabad, a live, HMDA approved and RERA registered project with real inventory and clear documentation.
+            Shadnagar and Shabad are separate towns south and southwest of Hyderabad. Shadnagar is associated with NH-44; access to a Shabad project depends on its own approach roads. We&apos;d rather be direct about this than stretch the truth: Bhuwanta doesn&apos;t currently have plots for sale in Shadnagar itself. What we do have, in the wider region, is{' '}
+            <Link href={COLLABORATE_COUNTY.path} className="font-semibold text-brand-primary hover:text-brand-accent">Collaborate County</Link>{' '}
+            in Shabad: HMDA L.P. No. {COLLABORATE_COUNTY.hmdaLpNumber}, TG RERA {COLLABORATE_COUNTY.reraNumber}, {COLLABORATE_COUNTY.totalPlots} plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds, about 18 km from Shadnagar town (approximate). Bhuwanta&apos;s other Shabad layout is Vian Valley; see{' '}
+            <Link href="/shabad-open-plots" className="font-semibold text-brand-primary hover:text-brand-accent">open plots in Shabad</Link>.
           </p>
           <p className="text-brand-muted leading-relaxed">
             If your interest is specifically Shadnagar, we&apos;d encourage you to compare the two towns directly: see our{' '}
@@ -136,7 +142,7 @@ export default async function ShadnagarOpenPlotsPage() {
 
           {project?.images && project.images.length > 0 && (
             <div className="mt-10 rounded-2xl overflow-hidden border border-brand-border aspect-[16/9] relative bg-brand-soft">
-              <ProjectImageCarousel images={project.images} projectName="Vian Valley" videoUrl={project.videoUrl} youtubeUrl={project.youtubeUrl} />
+              <ProjectImageCarousel images={project.images} projectName="Collaborate County" videoUrl={project.videoUrl} youtubeUrl={project.youtubeUrl} />
             </div>
           )}
 
