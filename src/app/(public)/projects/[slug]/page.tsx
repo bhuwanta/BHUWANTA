@@ -13,7 +13,14 @@ import { displayProjectName, displayProjectPlace, projectPageTitle } from '@/lib
 import { getLayoutProject } from '@/data/projects3d/registry'
 import { contactButtonsOff } from '@/lib/project-contact-visibility'
 import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
-import { COLLABORATE_COUNTY, COLLABORATE_FAQS } from '@/data/collaborateCounty'
+import {
+  COLLABORATE_COUNTY,
+  COLLABORATE_FAQS,
+  COLLABORATE_MIN_PLOT_BASE_LABEL,
+  COLLABORATE_PRICE_FAQ,
+  COLLABORATE_PRICE_LABEL,
+  COLLABORATE_PRICE_PER_SQ_YD,
+} from '@/data/collaborateCounty'
 
 interface ProjectDetail {
   name: string
@@ -42,7 +49,7 @@ const arudraRate = '₹21,XXX'
 const arudraBaseValue = '₹32,XX,XXX'
 
 const PROJECT_FAQ_DATA: Record<string, { question: string; answer: string }[]> = {
-  'collaborate-county': [...COLLABORATE_FAQS],
+  'collaborate-county': [COLLABORATE_PRICE_FAQ, ...COLLABORATE_FAQS],
   'vian-vally': [
     {
       question: 'Where is Vian Valley located?',
@@ -141,7 +148,7 @@ export async function generateMetadata({
   const description = slug === 'arudra'
     ? `Arudra villa plots near Kothur, from ${ARUDRA_MINIMUM_SQUARE_YARDS} sq. yd. Indicative rate: ${arudraRate} per sq. yd. Request your personalised quote and site visit.`
     : isCollaborate
-      ? 'Collaborate County, Shabad: 296 HMDA approved, TG RERA registered plots of 150 to 731 sq. yds. See approvals, amenities and distances; book a site visit.'
+      ? `Collaborate County, Shabad: 296 HMDA & TG RERA approved plots of 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. See approvals and distances.`
       : `${name}: open plots${place ? ` near ${place}` : ''}${badge ? `, ${badge}` : ''}. See plot sizes, approvals and pricing, and book a free site visit.`.slice(0, 160)
 
   return {
@@ -197,7 +204,13 @@ export default async function ProjectDetailPage({
     ...(project.images?.[0] ? { imageUrl: project.images[0] } : {}),
     locality: displayProjectPlace(project.location) || project.location,
     region: 'Telangana',
-    ...(isCollaborate ? { latitude: COLLABORATE_COUNTY.geo.latitude, longitude: COLLABORATE_COUNTY.geo.longitude } : {}),
+    ...(isCollaborate
+      ? {
+          latitude: COLLABORATE_COUNTY.geo.latitude,
+          longitude: COLLABORATE_COUNTY.geo.longitude,
+          pricePerSqYd: COLLABORATE_PRICE_PER_SQ_YD,
+        }
+      : {}),
     providerId: `${siteUrl}/#organization`,
   })
 
@@ -277,6 +290,28 @@ export default async function ProjectDetailPage({
                 <Link href="#book-visit" className="btn-solid mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-lg px-5 py-3 text-center text-sm font-semibold sm:w-auto">
                   Request Your Personalised Quote
                 </Link>
+              </section>
+            )}
+
+            {isCollaborate && (
+              <section aria-labelledby="collaborate-pricing-title" className="mb-8 rounded-xl border border-brand-gold/40 bg-brand-paper p-5 sm:p-6">
+                <p className="text-xs font-semibold uppercase tracking-widest text-brand-muted">Plot pricing</p>
+                <h2 id="collaborate-pricing-title" className="mt-2 text-xl font-bold text-brand-primary sm:text-2xl">Collaborate County plot prices</h2>
+                <dl className="mt-5 grid gap-3 sm:grid-cols-3 sm:gap-5">
+                  <div className="flex items-center justify-between gap-3 sm:block">
+                    <dt className="text-xs text-brand-muted">Starting rate per sq. yd.</dt>
+                    <dd className="text-xl font-bold text-brand-primary sm:mt-1">{COLLABORATE_PRICE_LABEL}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 sm:block">
+                    <dt className="text-xs text-brand-muted">Plot sizes</dt>
+                    <dd className="text-xl font-bold text-brand-primary sm:mt-1">{COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} <span className="text-sm font-medium">sq. yds</span></dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 sm:block">
+                    <dt className="text-xs text-brand-muted">Base value of a {COLLABORATE_COUNTY.minSqYds} sq. yd. plot</dt>
+                    <dd className="text-xl font-bold text-brand-primary sm:mt-1">{COLLABORATE_MIN_PLOT_BASE_LABEL}</dd>
+                  </div>
+                </dl>
+                <p className="mt-4 text-xs leading-relaxed text-brand-muted">Base value is the starting rate times the plot area, before registration and any other applicable charges. Ask Bhuwanta for a written quote for a specific plot.</p>
               </section>
             )}
 

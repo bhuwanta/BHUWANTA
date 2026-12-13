@@ -10,7 +10,9 @@
  * - Distances: the 3D layout's region data (public/data/layouts/collaborate-county-region.json), rounded to the
  *   nearest km. They are approximate, so pages say "about" and tell buyers to check the route.
  *
- * Update this file when the brochure, approvals or highlights change. Never add a price here without a source.
+ * - Starting price per sq. yd.: supplied by Bhuwanta (2026-12-13).
+ *
+ * Update this file when the brochure, approvals, highlights or price change.
  */
 
 export const COLLABORATE_COUNTY = {
@@ -33,6 +35,15 @@ export const COLLABORATE_COUNTY = {
   geo: { latitude: 17.176036, longitude: 78.149123 },
   reraPortalUrl: 'https://rera.telangana.gov.in/',
 } as const
+
+const inr = new Intl.NumberFormat('en-IN')
+
+/** Starting rate per sq. yd., supplied by Bhuwanta on 2026-12-13. Update it here and every page follows. */
+export const COLLABORATE_PRICE_PER_SQ_YD = 25999
+/** "₹25,999" */
+export const COLLABORATE_PRICE_LABEL = `₹${inr.format(COLLABORATE_PRICE_PER_SQ_YD)}`
+/** Base land cost of the smallest plot at the starting rate: arithmetic, before registration and other charges. */
+export const COLLABORATE_MIN_PLOT_BASE_LABEL = `₹${inr.format(COLLABORATE_PRICE_PER_SQ_YD * COLLABORATE_COUNTY.minSqYds)}`
 
 /** Most common sizes in the brochure plot data; larger plots run up to maxSqYds. */
 export const COLLABORATE_COMMON_SIZES = [
@@ -70,7 +81,14 @@ const c = COLLABORATE_COUNTY
 /** One sentence that names the project, the company and the key facts; reused wherever a summary is needed. */
 export const COLLABORATE_SUMMARY =
   `${c.name} is an HMDA approved, TG RERA registered open plot layout in ${c.locality}, ${c.district} district, ` +
-  `offered by Bhuwanta Developers: ${c.totalPlots} residential plots from ${c.minSqYds} to ${c.maxSqYds} sq. yds.`
+  `offered by Bhuwanta Developers: ${c.totalPlots} residential plots from ${c.minSqYds} to ${c.maxSqYds} sq. yds, ` +
+  `from ${COLLABORATE_PRICE_LABEL} per sq. yd.`
+
+/** Price question for the project's own page; the Shabad page asks it about Shabad instead. */
+export const COLLABORATE_PRICE_FAQ = {
+  question: `What is the price of ${c.name} plots?`,
+  answer: `${c.name} plots start from ${COLLABORATE_PRICE_LABEL} per sq. yd. At that rate, the base land cost of a ${c.minSqYds} sq. yd. plot is ${COLLABORATE_MIN_PLOT_BASE_LABEL}, before registration and any other applicable charges. Ask Bhuwanta for a written quote for a specific plot.`,
+}
 
 /** Question-and-answer pairs about the project itself; pages add their own page-specific questions around these. */
 export const COLLABORATE_FAQS = [

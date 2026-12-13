@@ -10,7 +10,7 @@ import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrackedWhatsAppAnchor } from '@/components/ui/TrackedWhatsAppAnchor'
 import { ContactForm } from '@/components/ui/ContactForm'
 import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
-import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
 
 export const revalidate = 60
 
@@ -30,7 +30,7 @@ const getProject = cache(() => sanityFetch<ProjectData | null>({
 }).catch(() => null))
 
 const title = 'Open Plots in Shabad | Collaborate County | Bhuwanta'
-const description = 'Collaborate County, Shabad: 296 HMDA approved, TG RERA registered open plots from 150 to 731 sq. yds. Request prices and book a site visit with Bhuwanta.'
+const description = `Collaborate County, Shabad: 296 HMDA & TG RERA approved open plots, 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. Book a site visit with Bhuwanta.`
 
 export async function generateMetadata(): Promise<Metadata> {
   const project = await getProject()
@@ -51,7 +51,7 @@ const faqs = [
   },
   {
     question: 'What is the price of open plots in Shabad?',
-    answer: 'Prices depend on the plot size, facing and road width. Request current Collaborate County prices from Bhuwanta and ask for a written quote for a specific plot, including all applicable charges. A per-yard rate is not the total purchase price.',
+    answer: `Collaborate County plots in Shabad start from ${COLLABORATE_PRICE_LABEL} per sq. yd. Ask Bhuwanta for a written quote for a specific plot, including its area, facing and all applicable charges. A per-yard rate is not the total purchase price.`,
   },
   ...COLLABORATE_FAQS,
   {
@@ -84,6 +84,7 @@ export default async function ShabadOpenPlotsPage() {
           latitude: COLLABORATE_COUNTY.geo.latitude,
           longitude: COLLABORATE_COUNTY.geo.longitude,
           providerId: `${siteUrl}/#organization`,
+          pricePerSqYd: COLLABORATE_PRICE_PER_SQ_YD,
           ...(project?.images?.[0] ? { imageUrl: project.images[0] } : {}),
         }),
       ]} />
@@ -102,8 +103,8 @@ export default async function ShabadOpenPlotsPage() {
           </p>
           <div className="mb-8">
             <p className="text-white/70 text-sm">HMDA L.P. No. {COLLABORATE_COUNTY.hmdaLpNumber} · TG RERA {COLLABORATE_COUNTY.reraNumber}</p>
-            <p className="text-2xl sm:text-3xl font-bold text-brand-accent">Request Current Plot Prices</p>
-            <p className="text-sm text-white/70 mt-2">Get a quote for your preferred size, facing and road width.</p>
+            <p className="text-2xl sm:text-3xl font-bold text-brand-accent">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
+            <p className="text-sm text-white/70 mt-2">Get a written quote for your preferred size, facing and road width.</p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link

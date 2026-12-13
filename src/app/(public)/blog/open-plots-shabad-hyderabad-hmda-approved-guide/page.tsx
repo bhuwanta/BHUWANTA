@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
-import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY, COLLABORATE_MIN_PLOT_BASE_LABEL, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
   const project = await sanityFetch<{ images?: string[] } | null>({ query: projectByNameQuery, params: { name: COLLABORATE_COUNTY.sanityName }, tags: ['projects'] }).catch(() => null)
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const faqs = [
   { question: 'Which Shabad projects does Bhuwanta offer?', answer: `Collaborate County: ${COLLABORATE_COUNTY.totalPlots} HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}), TG RERA registered (${COLLABORATE_COUNTY.reraNumber}) residential plots from ${COLLABORATE_COUNTY.minSqYds} to ${COLLABORATE_COUNTY.maxSqYds} sq. yds in Shabad, Ranga Reddy district. Bhuwanta also has Vian Valley, an HMDA and RERA approved layout in Shabad.` },
-  { question: 'What is Bhuwanta’s starting price for Shabad plots?', answer: 'Ask Bhuwanta for current Collaborate County prices. Request a written quote for the exact plot and a breakdown of all applicable charges.' },
+  { question: 'What is Bhuwanta’s starting price for Shabad plots?', answer: `Collaborate County plots start from ${COLLABORATE_PRICE_LABEL} per sq. yd. Request a written quote for the exact plot and a breakdown of all applicable charges.` },
   { question: 'Does an approval badge verify every plot in a township?', answer: 'No. Request the documents for the particular project phase and plot. Match the approval and registration details, survey numbers and plot number, and have the title documents reviewed independently.' },
   { question: 'Is Shabad the same as Shadnagar?', answer: 'No. They are separate towns. Compare actual routes from the project entrances rather than treating every southwest Hyderabad project as a highway-front property.' },
 ]
@@ -33,7 +33,7 @@ export default function ShabadOpenPlotsGuidePage() {
     <p>Ask for the project entrance pin and check the route from your home or workplace. A brochure showing a national highway nearby does not establish that the plot has direct highway frontage. Shabad and Shadnagar are distinct locations.</p>
     <h2>Shabad plot price: rate versus total cost</h2>
     <p>Explore <Link href="/shabad-open-plots">Collaborate County plots in Shabad with Bhuwanta</Link>. Request current prices and a written quote for your chosen plot, including its size, facing, phase and applicable charges. Rates and availability can differ between plots.</p>
-    <p>To estimate the base land cost, multiply the per-square-yard rate by the plot area: a 200 square yard plot costs 200 times the quoted rate. That is arithmetic, not an available-plot offer or an all-inclusive price. Confirm plot availability and any additional charges separately.</p>
+    <p>To estimate the base land cost, multiply the per-square-yard rate by the plot area: a 200 square yard plot costs 200 times the quoted rate. At Collaborate County’s starting rate of {COLLABORATE_PRICE_LABEL} per sq. yd., a {COLLABORATE_COUNTY.minSqYds} sq. yd. plot comes to {COLLABORATE_MIN_PLOT_BASE_LABEL}. That is arithmetic, not an available-plot offer or an all-inclusive price. Confirm plot availability and any additional charges separately.</p>
     <ul>
       <li>Plot area and dimensions, with the measurement unit stated clearly.</li>
       <li>Rate per square yard and any facing or corner premium.</li>

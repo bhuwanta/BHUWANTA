@@ -4,6 +4,7 @@ import {
   COLLABORATE_AMENITIES,
   COLLABORATE_COUNTY as c,
   COLLABORATE_DISTANCES,
+  COLLABORATE_PRICE_LABEL,
 } from '@/data/collaborateCounty'
 
 /**
@@ -20,11 +21,13 @@ export function CollaborateCountyFacts({
 }) {
   const facts = [
     { label: 'Location', value: `${c.locality}, ${c.district} district, ${c.state}` },
+    { label: 'Starting price', value: `From ${COLLABORATE_PRICE_LABEL} per sq. yd.` },
     { label: 'HMDA layout approval', value: `L.P. No. ${c.hmdaLpNumber}` },
     { label: 'TG RERA registration', value: c.reraNumber },
     { label: 'Total plots', value: `${c.totalPlots} residential plots` },
     { label: 'Plot sizes', value: `${c.minSqYds} to ${c.maxSqYds} sq. yds` },
     { label: 'Internal roads', value: c.roadWidths },
+    { label: 'Bank loans', value: 'Available' },
   ]
 
   return (
@@ -34,7 +37,7 @@ export function CollaborateCountyFacts({
         {c.name} is an HMDA approved, TG RERA registered open plot layout in {c.locality}, offered by Bhuwanta Developers.
       </p>
 
-      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {facts.map((fact) => (
           <div key={fact.label} className="rounded-xl border border-brand-border bg-white p-4">
             <dt className="text-xs font-semibold uppercase tracking-widest text-brand-muted">{fact.label}</dt>

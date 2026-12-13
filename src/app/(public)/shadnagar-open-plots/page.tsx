@@ -6,7 +6,7 @@ import { JsonLd, buildBreadcrumbSchema, buildFaqSchema } from '@/components/seo/
 import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { TrackedWhatsAppAnchor } from '@/components/ui/TrackedWhatsAppAnchor'
-import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 // Collaborate County supplies this page's photos and highlights. The old 'VIAN VALLY' lookup matched nothing
 // (the CMS name is VIAN VALLEY, and that project is switched off on the website), so the page showed neither.
@@ -68,7 +68,7 @@ const faqs = [
   },
   {
     question: 'Which HMDA approved Bhuwanta projects are near Shadnagar?',
-    answer: `Collaborate County in Shabad is HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}) and TG RERA registered (${COLLABORATE_COUNTY.reraNumber}), with ${COLLABORATE_COUNTY.totalPlots} plots about 18 km from Shadnagar town. Arudra, near Kothur on the Bangalore Highway (NH-44), is also an HMDA approved Bhuwanta layout.`,
+    answer: `Collaborate County in Shabad is HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}) and TG RERA registered (${COLLABORATE_COUNTY.reraNumber}), with ${COLLABORATE_COUNTY.totalPlots} plots from ${COLLABORATE_PRICE_LABEL} per sq. yd., about 18 km from Shadnagar town. Arudra, near Kothur on the Bangalore Highway (NH-44), is also an HMDA approved Bhuwanta layout.`,
   },
 ]
 

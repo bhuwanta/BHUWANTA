@@ -31,7 +31,7 @@ import { ImmersiveHero } from '@/components/ui/ImmersiveHero'
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter'
 import { LazyLeadPopup } from '@/components/ui/LazyLeadPopup'
 import { CollaborateCountyFeature } from '@/components/ui/CollaborateCountyFeature'
-import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
   return generatePageMetadata(
@@ -67,7 +67,7 @@ const homeFaqs = [
   {
     question: 'Does Bhuwanta have open plots in Shabad?',
     answer:
-      `Yes. Bhuwanta's Shabad project is Collaborate County: ${COLLABORATE_COUNTY.totalPlots} HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}), TG RERA registered (${COLLABORATE_COUNTY.reraNumber}) residential plots from ${COLLABORATE_COUNTY.minSqYds} to ${COLLABORATE_COUNTY.maxSqYds} sq. yds in Shabad, Ranga Reddy district, about 8 km from the Sitarampur SEZ. Bhuwanta also has Vian Valley in Shabad.`,
+      `Yes. Bhuwanta's Shabad project is Collaborate County: ${COLLABORATE_COUNTY.totalPlots} HMDA approved (L.P. No. ${COLLABORATE_COUNTY.hmdaLpNumber}), TG RERA registered (${COLLABORATE_COUNTY.reraNumber}) residential plots from ${COLLABORATE_COUNTY.minSqYds} to ${COLLABORATE_COUNTY.maxSqYds} sq. yds in Shabad, Ranga Reddy district, from ${COLLABORATE_PRICE_LABEL} per sq. yd., about 8 km from the Sitarampur SEZ. Bhuwanta also has Vian Valley in Shabad.`,
   },
   {
     question: 'Are Bhuwanta\'s open plots HMDA and DTCP approved?',

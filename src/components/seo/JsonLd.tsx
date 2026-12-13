@@ -254,6 +254,8 @@ export function buildRealEstateListingSchema(listing: {
   longitude?: number
   /** @id of the company schema in the site layout, so the listing is tied to Bhuwanta. */
   providerId?: string
+  /** Starting rate per square yard in INR, for plots priced by area rather than per plot. */
+  pricePerSqYd?: number
   status?: string
 }) {
   return {
@@ -268,6 +270,21 @@ export function buildRealEstateListingSchema(listing: {
         '@type': 'Offer',
         price: listing.price,
         priceCurrency: 'INR',
+      },
+    }),
+    ...(!listing.price && listing.pricePerSqYd && {
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'INR',
+        priceSpecification: {
+          '@type': 'UnitPriceSpecification',
+          price: listing.pricePerSqYd,
+          priceCurrency: 'INR',
+          // UN/CEFACT code for square yard
+          unitCode: 'YDK',
+          unitText: 'square yard',
+          referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'YDK' },
+        },
       },
     }),
     // RealEstateListing is a page type, so the plot's address and coordinates belong on the place it is about

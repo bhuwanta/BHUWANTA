@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpRight, Box, MapPin } from 'lucide-react'
 import { SanityImage } from '@/components/ui/SanityImage'
-import { COLLABORATE_COUNTY as c } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY as c, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 /**
  * Homepage feature for Collaborate County, Bhuwanta's Shabad project: the key facts as crawlable text with
@@ -9,6 +9,7 @@ import { COLLABORATE_COUNTY as c } from '@/data/collaborateCounty'
  */
 export function CollaborateCountyFeature({ imageUrl }: { imageUrl?: string }) {
   const chips = [
+    `From ${COLLABORATE_PRICE_LABEL} per sq. yd.`,
     `HMDA L.P. No. ${c.hmdaLpNumber}`,
     `TG RERA ${c.reraNumber}`,
     `${c.totalPlots} plots, ${c.minSqYds} to ${c.maxSqYds} sq. yds`,
