@@ -15,6 +15,7 @@ export function ArticleLayout({
   description,
   tag,
   publishDate,
+  updatedDate,
   children,
   faqs,
   relatedLinks,
@@ -26,6 +27,8 @@ export function ArticleLayout({
   description: string
   tag: string
   publishDate: string
+  /** Set when the article's content changes, so the page and its Article markup show the real update date. */
+  updatedDate?: string
   children: React.ReactNode
   faqs: ArticleFaq[]
   relatedLinks: { href: string; label: string }[]
@@ -45,6 +48,7 @@ export function ArticleLayout({
     description,
     url: pageUrl,
     datePublished: publishDate,
+    dateModified: updatedDate,
     authorName: 'Bhuwanta Team',
     publisherName: 'Bhuwanta',
   })
@@ -62,6 +66,12 @@ export function ArticleLayout({
                 <span className="flex items-center gap-1.5 text-brand-accent">
                   <Calendar className="w-4 h-4" /> <span className="text-brand-muted">{publishDate}</span>
                 </span>
+                {updatedDate && updatedDate !== publishDate && (
+                  <>
+                    <span className="text-brand-border">•</span>
+                    <span className="text-brand-muted">Updated <time dateTime={updatedDate}>{updatedDate}</time></span>
+                  </>
+                )}
                 <span className="text-brand-border">•</span>
                 <span className="text-brand-muted font-semibold">Bhuwanta Team</span>
                 <span className="text-brand-border">•</span>

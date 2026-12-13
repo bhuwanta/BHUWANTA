@@ -24,9 +24,9 @@ interface ProjectVideosData {
   videosPageIntro?: string
   projectVideos?: ProjectVideo[]
   highlightImages?: ProjectHighlightImage[]
-  legacyVideoUrls?: string[]
+  legacyVideoFiles?: Array<{ url?: string | null; uploadedAt?: string | null } | null>
   legacyYoutubeUrls?: string[]
-  legacyVideoUrl?: string
+  legacyVideoFile?: { url?: string | null; uploadedAt?: string | null } | null
   legacyYoutubeUrl?: string
 }
 
@@ -39,23 +39,29 @@ export const revalidate = 60
  * entries get shown too, rather than an empty page — just without real titles,
  * since those fields never had one. Re-entering them under Project Videos in
  * Sanity replaces these with properly titled cards.
+ *
+ * Until then each one is named after the project ("Collaborate County video 1")
+ * rather than a bare "Video 1", which told search engines nothing.
  */
 function withLegacyFallback(project: ProjectVideosData): ProjectVideo[] {
   const videos = (project.projectVideos || []).filter((v) => v && v.title)
   if (videos.length > 0) return videos
 
+  const projectName = displayProjectName(project.name)
   const legacy: ProjectVideo[] = []
   const seen = new Set<string>()
+  const nextTitle = () => `${projectName} video ${legacy.length + 1}`
 
   const addYoutube = (url?: string | null) => {
     if (!url || seen.has(url)) return
     seen.add(url)
-    legacy.push({ title: `Video ${legacy.length + 1}`, source: 'youtube', youtubeUrl: url })
+    legacy.push({ title: nextTitle(), source: 'youtube', youtubeUrl: url })
   }
-  const addUpload = (url?: string | null) => {
+  const addUpload = (file?: { url?: string | null; uploadedAt?: string | null } | null) => {
+    const url = file?.url
     if (!url || seen.has(url)) return
     seen.add(url)
-    legacy.push({ title: `Video ${legacy.length + 1}`, source: 'upload', videoUrl: url })
+    legacy.push({ title: nextTitle(), source: 'upload', videoUrl: url, uploadedAt: file?.uploadedAt || undefined })
   }
 
   // Both the singular legacy fields (what the project card carousel plays) and
@@ -63,8 +69,8 @@ function withLegacyFallback(project: ProjectVideosData): ProjectVideo[] {
   // both, and some entries have no resolvable asset at all.
   addYoutube(project.legacyYoutubeUrl)
   ;(project.legacyYoutubeUrls || []).forEach(addYoutube)
-  addUpload(project.legacyVideoUrl)
-  ;(project.legacyVideoUrls || []).forEach(addUpload)
+  addUpload(project.legacyVideoFile)
+  ;(project.legacyVideoFiles || []).forEach(addUpload)
 
   return legacy
 }
@@ -141,8 +147,11 @@ export default async function ProjectVideosPage({ params }: { params: Promise<{ 
   // empty state instead and stays safe to share.
   if (!project) return notFound()
 
-  const name = project.name.trim()
-  const projectEnquiryHref = slug === 'arudra' ? '/projects/arudra#book-visit' : enquiryHref(name)
+  // The CMS names are in capitals ("COLLABORATE COUNTY"); the page shows them in
+  // title case, like the project pages. The enquiry link still takes the CMS name.
+  const name = displayProjectName(project.name)
+  const place = slug === 'arudra' ? 'Near Kothur, Hyderabad' : displayProjectPlace(project.location || project.categoryTitle)
+  const projectEnquiryHref = slug === 'arudra' ? '/projects/arudra#book-visit' : enquiryHref(project.name.trim())
   const videos = withLegacyFallback(project)
   const images = usableImages(project)
   const siteUrl = getSiteUrl()
@@ -155,17 +164,30 @@ export default async function ProjectVideosPage({ params }: { params: Promise<{ 
     { name: 'Project Highlights', url: pageUrl },
   ])
 
-  const videoSchemas = videos.map((video) => {
+  // Google needs a thumbnail and an upload date for each video. Uploaded files
+  // have no thumbnail of their own, so they fall back to the project's first
+  // photo. A video with neither a recording date nor a known upload time is
+  // left out of the markup instead of being given an invented date.
+  const fallbackThumbnail =
+    images[0]?.url ||
+    project.images?.[0] ||
+    `${siteUrl}/api/og?title=${encodeURIComponent(name)}&subtitle=${encodeURIComponent('Project Highlights')}`
+  const videoSchemas = videos.flatMap((video) => {
+    const uploadDate = video.recordedAt || video.uploadedAt
+    if (!uploadDate) return []
     const youtubeId = video.source !== 'upload' && video.youtubeUrl ? extractYouTubeId(video.youtubeUrl) : null
-    return buildVideoObjectSchema({
-      name: video.title,
-      description: video.description,
-      thumbnailUrl: video.thumbnailUrl || (youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : undefined),
-      ...(video.source === 'upload' ? { contentUrl: video.videoUrl } : {}),
-      ...(youtubeId ? { embedUrl: `https://www.youtube.com/embed/${youtubeId}` } : {}),
-      uploadDate: video.recordedAt,
-      pageUrl,
-    })
+    return [
+      buildVideoObjectSchema({
+        name: video.title,
+        description: video.description || `A project video of ${name}, from Bhuwanta Developers.${place ? ` Location: ${place}.` : ''}`,
+        thumbnailUrl:
+          video.thumbnailUrl || (youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : fallbackThumbnail),
+        ...(video.source === 'upload' ? { contentUrl: video.videoUrl } : {}),
+        ...(youtubeId ? { embedUrl: `https://www.youtube.com/embed/${youtubeId}` } : {}),
+        uploadDate,
+        pageUrl,
+      }),
+    ]
   })
 
   const gallerySchema =
@@ -183,7 +205,7 @@ export default async function ProjectVideosPage({ params }: { params: Promise<{ 
             {name} <span className="text-brand-accent">Project Highlights</span>
           </>
         }
-        subtitle={project.location || project.categoryTitle}
+        subtitle={place || undefined}
       />
 
       <div className="py-12 lg:py-16 bg-brand-paper min-h-[50vh]">

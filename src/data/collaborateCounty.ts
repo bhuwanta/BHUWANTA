@@ -5,7 +5,9 @@
  * the homepage feature, the Shabad and Shadnagar guides and public/llms.txt (keep that file in step by hand).
  *
  * Sources (checked 2026-12-13):
- * - Approvals, plot count, size range, road widths, amenities and bank loans: the project's highlights in Sanity.
+ * - Approvals, plot count, size range, amenities and bank loans: the project's highlights in Sanity.
+ * - Road widths: the brochure road labels in src/data/projects3d/collaborateRoadLabels.ts, which mark the
+ *   100 ft road as "existing 66 ft". Pages say so instead of calling it a 100 ft road outright.
  * - Common plot sizes and dimensions: the brochure plot data in src/data/projects3d/collaborateDetails.ts.
  * - Distances: the 3D layout's region data (public/data/layouts/collaborate-county-region.json), rounded to the
  *   nearest km. They are approximate, so pages say "about" and tell buyers to check the route.
@@ -30,7 +32,10 @@ export const COLLABORATE_COUNTY = {
   totalPlots: 296,
   minSqYds: 150,
   maxSqYds: 731,
-  roadWidths: '100 ft, 60 ft, 40 ft and 33 ft',
+  /** Roads inside the layout. */
+  roadWidths: '60 ft, 40 ft and 33 ft',
+  /** The brochure's 100 ft road is 66 ft wide today. */
+  mainRoad: '100 ft road (66 ft wide today)',
   googleMapsUrl: 'https://maps.app.goo.gl/AMEVD9psdRcqU1iy7',
   geo: { latitude: 17.176036, longitude: 78.149123 },
   reraPortalUrl: 'https://rera.telangana.gov.in/',
@@ -55,7 +60,7 @@ export const COLLABORATE_COMMON_SIZES = [
 export const COLLABORATE_AMENITIES = [
   'HMDA approved layout in a residential zone',
   '100% Vaastu compliant plots',
-  "100', 60', 40' and 33' wide CC and BT roads",
+  "60', 40' and 33' wide CC and BT internal roads, and a 100' road (66' wide today)",
   'Underground water lines and drainage',
   'Electricity connection and rainwater harvesting',
   'Overhead water tank and avenue plantation',

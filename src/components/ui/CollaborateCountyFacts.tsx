@@ -26,7 +26,7 @@ export function CollaborateCountyFacts({
     { label: 'TG RERA registration', value: c.reraNumber },
     { label: 'Total plots', value: `${c.totalPlots} residential plots` },
     { label: 'Plot sizes', value: `${c.minSqYds} to ${c.maxSqYds} sq. yds` },
-    { label: 'Internal roads', value: c.roadWidths },
+    { label: 'Roads', value: `${c.roadWidths} inside the layout, and a ${c.mainRoad}` },
     { label: 'Bank loans', value: 'Available' },
   ]
 

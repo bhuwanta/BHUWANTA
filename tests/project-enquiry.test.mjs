@@ -346,3 +346,10 @@ test('site navigation keeps project and video visitors on the matching enquiry p
   assert.equal(projectVisitHref('/shabad-open-plots'), '#book-visit')
   assert.equal(projectVisitHref('/blog/buying-plots'), '/#book-visit')
 })
+
+test('a project with its enquiry form switched off sends the site-visit button to a form that exists', () => {
+  const { projectVisitHref } = sourceLoader()('src/lib/project-links.ts')
+  // Collaborate County's own page has no #book-visit form; the Shabad page's form lists it.
+  assert.equal(projectVisitHref('/projects/collaborate-county'), '/shabad-open-plots#book-visit')
+  assert.equal(projectVisitHref('/projects/collaborate-county/videos'), '/shabad-open-plots#book-visit')
+})

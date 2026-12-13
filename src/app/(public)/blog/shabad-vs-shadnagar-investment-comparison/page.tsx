@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export const metadata: Metadata = buildStaticOgMetadata({
   title: 'Shabad vs Shadnagar: Plot Locations & Costs | Bhuwanta',
-  description: 'Compare Shabad and Shadnagar plots by actual location, road access, documents, total cost and intended use. Explore Bhuwanta’s Vian Valley offer in Shabad.',
+  description: 'Compare Shabad and Shadnagar plots by location, road access, documents and total cost, and see Collaborate County, Bhuwanta’s HMDA approved Shabad layout.',
   url: 'https://bhuwanta.com/blog/shabad-vs-shadnagar-investment-comparison',
   ogTitle: 'Shabad vs Shadnagar', ogSubtitle: 'A Practical Plot Comparison',
 })
@@ -13,12 +14,13 @@ export const metadata: Metadata = buildStaticOgMetadata({
 const faqs = [
   { question: 'Are Shabad and Shadnagar the same place?', answer: 'No. They are distinct towns south and southwest of Hyderabad. Shadnagar is associated with the NH-44 corridor; Shabad has its own approach roads and industrial surroundings. Check each project entrance and route separately.' },
   { question: 'Which location is better for buying a plot?', answer: 'There is no universal winner. Compare specific plots on total cost, access, completed services, documentation and your intended use. Nearby development does not guarantee future returns.' },
-  { question: 'Where is Bhuwanta’s Vian Valley offer?', answer: 'Vian Valley is in Shabad.  Ask Bhuwanta for the current phase, plot availability and a written cost breakdown.' },
+  { question: 'Which Bhuwanta projects are in Shabad?', answer: `${cc.name} is Bhuwanta’s HMDA approved, TG RERA registered layout in Shabad: ${cc.totalPlots} plots from ${cc.minSqYds} to ${cc.maxSqYds} sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. It is about 18 km from Shadnagar town. Bhuwanta’s other Shabad layout is Vian Valley. Ask Bhuwanta for plot availability and a written cost breakdown.` },
 ]
 
 export default function ShabadVsShadnagarPage() {
-  return <ArticleLayout slug="shabad-vs-shadnagar-investment-comparison" title="Shabad vs Shadnagar: How to Compare Open Plots" description="Compare the plot you can buy, the route you will use and the full cost you will pay." tag="Location comparison" whatsappContext="comparing Shabad plot options" publishDate="2026-07-13" faqs={faqs} relatedLinks={[
+  return <ArticleLayout slug="shabad-vs-shadnagar-investment-comparison" title="Shabad vs Shadnagar: How to Compare Open Plots" description="Compare the plot you can buy, the route you will use and the full cost you will pay." tag="Location comparison" whatsappContext="comparing Shabad plot options" publishDate="2026-07-13" updatedDate="2026-12-13" faqs={faqs} relatedLinks={[
     { href: '/shabad-open-plots', label: 'Shabad plots and prices' },
+    { href: cc.path, label: `${cc.name}, Shabad` },
     { href: '/blog/open-plots-shabad-hyderabad-hmda-approved-guide', label: 'Shabad buyer’s checklist' },
     { href: '/projects', label: 'Explore projects' },
   ]}>
@@ -37,7 +39,8 @@ export default function ShabadVsShadnagarPage() {
     <p>Shabad buyers frequently ask about Chandanvelly and Seetharampur. Corporate facilities and public infrastructure plans should be checked individually for location, status and date. A region-wide investment figure is not the investment in one neighbouring site.</p>
     <p>Use dated project announcements and what you can observe on the ground when making comparisons. Ask which facilities are operational and which are still planned.</p>
     <h2>What Bhuwanta can help you explore</h2>
-    <p><Link href="/projects/vian-vally">Vian Valley is in Shabad</Link>. Request current plot-specific prices from Bhuwanta. Ask for the available plot numbers, phase-specific documents and full cost before shortlisting. A project-specific quote should not be treated as a market-wide Shabad or Shadnagar price.</p>
+    <p><Link href={cc.path}>{cc.name}</Link> is Bhuwanta’s HMDA approved (L.P. No. {cc.hmdaLpNumber}) and TG RERA registered ({cc.reraNumber}) layout in Shabad: {cc.totalPlots} plots from {cc.minSqYds} to {cc.maxSqYds} sq. yds, starting from {COLLABORATE_PRICE_LABEL} per sq. yd. It is about 18 km from Shadnagar town, so it suits buyers comparing the two. Bhuwanta’s other Shabad layout is Vian Valley.</p>
+    <p>Ask for the available plot numbers, documents and full cost before shortlisting. A project-specific quote should not be treated as a market-wide Shabad or Shadnagar price.</p>
     <p>If you are comparing other developments, bring their written quotations and document lists to the discussion. Compare equivalent plot sizes, legal status and completed amenities rather than assuming that one locality or brand is always the better purchase.</p>
     <p><Link href="/shabad-open-plots#book-visit">Request Shabad plot details and a site visit</Link>.</p>
   </ArticleLayout>

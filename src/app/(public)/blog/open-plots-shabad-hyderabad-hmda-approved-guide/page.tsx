@@ -23,7 +23,7 @@ const faqs = [
 ]
 
 export default function ShabadOpenPlotsGuidePage() {
-  return <ArticleLayout slug="open-plots-shabad-hyderabad-hmda-approved-guide" title="Buying Open Plots in Shabad: Price, Location and Documents" description="A practical guide to comparing plot options in Shabad before a site visit or booking." tag="Shabad" whatsappContext="Collaborate County plots in Shabad" publishDate="2026-07-13" faqs={faqs} relatedLinks={[
+  return <ArticleLayout slug="open-plots-shabad-hyderabad-hmda-approved-guide" title="Buying Open Plots in Shabad: Price, Location and Documents" description="A practical guide to comparing plot options in Shabad before a site visit or booking." tag="Shabad" whatsappContext="Collaborate County plots in Shabad" publishDate="2026-07-13" updatedDate="2026-12-13" faqs={faqs} relatedLinks={[
     { href: '/shabad-open-plots', label: 'Shabad prices and site visits' },
     { href: COLLABORATE_COUNTY.path, label: 'Collaborate County project details' },
     { href: '/blog/shabad-vs-shadnagar-investment-comparison', label: 'Shabad vs Shadnagar' },
@@ -41,7 +41,7 @@ export default function ShabadOpenPlotsGuidePage() {
       <li>Registration-related costs, payment schedule and written booking terms.</li>
     </ul>
     <h2>Compare plot sizes and the layout carefully</h2>
-    <p><Link href={COLLABORATE_COUNTY.path}>Collaborate County</Link> has {COLLABORATE_COUNTY.totalPlots} plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds. Common sizes are 150, 167 and 200 sq. yds (30&apos; × 45&apos;, 30&apos; × 50&apos; and 30&apos; × 60&apos;), on internal roads of {COLLABORATE_COUNTY.roadWidths}. You can explore every plot on the <Link href={COLLABORATE_COUNTY.layout3dPath}>3D layout</Link>.</p>
+    <p><Link href={COLLABORATE_COUNTY.path}>Collaborate County</Link> has {COLLABORATE_COUNTY.totalPlots} plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds. Common sizes are 150, 167 and 200 sq. yds (30&apos; × 45&apos;, 30&apos; × 50&apos; and 30&apos; × 60&apos;), on internal roads of {COLLABORATE_COUNTY.roadWidths}, and the layout has a {COLLABORATE_COUNTY.mainRoad}. You can explore every plot on the <Link href={COLLABORATE_COUNTY.layout3dPath}>3D layout</Link>.</p>
     <p>Bhuwanta’s other Shabad layout, Vian Valley, has a master plan with Vian Valley 1, Vian Valley 2 and Vian Jubilee Central. Ask which phase an offered plot belongs to.</p>
     <p>A coloured master plan may show mortgage plots, commercial plots and reserved areas as well as sale plots; it is not a live availability list. Ask for the current plot list with plot numbers, dimensions, facing and road width.</p>
     <h2>Review approvals and title documents</h2>

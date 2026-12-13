@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
-  const vianVally = await sanityFetch<{ images?: string[] } | null>({
+  // Share image: Collaborate County, the live Shabad project this article points to.
+  const collaborate = await sanityFetch<{ images?: string[] } | null>({
     query: projectByNameQuery,
-    params: { name: 'VIAN VALLEY' },
+    params: { name: cc.sanityName },
     tags: ['projects'],
   }).catch(() => null)
 
@@ -17,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     url: 'https://bhuwanta.com/blog/open-plots-shadnagar-growth-story-2026',
     ogTitle: 'Open Plots for Sale in Shadnagar',
     ogSubtitle: "What's Driving the 2026 Growth Story",
-    image: vianVally?.images?.[0],
+    image: collaborate?.images?.[0],
   })
 }
 
@@ -32,7 +34,7 @@ const faqs = [
   },
   {
     question: 'Is there verified inventory available near Shadnagar right now?',
-    answer: 'Bhuwanta\'s nearest live, HMDA-approved and RERA-registered project is Vian Valley in neighboring Shabad, southwest of Hyderabad. We don\'t currently have inventory in Shadnagar itself.',
+    answer: `Bhuwanta's live projects near Shadnagar are ${cc.name} in neighbouring Shabad, about 18 km from Shadnagar town (HMDA approved, TG RERA registered, from ${COLLABORATE_PRICE_LABEL} per sq. yd.), and Arudra Exotica Earthstay Villas near Kothur on the Bengaluru Highway (HMDA approved). We don't currently have inventory in Shadnagar itself.`,
   },
 ]
 
@@ -43,11 +45,13 @@ export default function ShadnagarGrowthStoryPage() {
       title="Open Plots for Sale in Shadnagar: What's Driving the 2026 Growth Story"
       description="Why Shadnagar is drawing buyer interest in 2026, micro-location context, infrastructure drivers, and the red flags to check before buying any open plot in this corridor."
       tag="Shadnagar"
-      whatsappContext="plots near Shadnagar and Vian Valley in Shabad"
+      whatsappContext="plots near Shadnagar and Collaborate County in Shabad"
       publishDate="2026-07-13"
+      updatedDate="2026-12-13"
       faqs={faqs}
       relatedLinks={[
         { href: '/shadnagar-open-plots', label: 'Plots Near Shadnagar' },
+        { href: cc.path, label: `${cc.name}, Shabad` },
         { href: '/blog/dtcp-vs-hmda-plots-shadnagar-buyer-guide', label: 'DTCP vs HMDA Buyer\'s Guide' },
         { href: '/blog/shabad-vs-shadnagar-investment-comparison', label: 'Shabad vs Shadnagar Comparison' },
         { href: '/resources/nh44-growth-corridor-investment-map', label: 'Free: NH-44 Growth Corridor Investment Guide' },
@@ -96,9 +100,11 @@ export default function ShadnagarGrowthStoryPage() {
 
       <h2>Where to Look for Verified Inventory Today</h2>
       <p>
-        If you want a live, verified, HMDA-approved and RERA-registered layout on this same corridor today rather
-        than a proposal, Bhuwanta&apos;s <Link href="/projects/vian-vally">Vian Valley project in Shabad</Link> is the
-        nearest option, one town over on the same NH-44 highway. See our{' '}
+        If you want a live, HMDA-approved and RERA-registered layout near Shadnagar today rather than a proposal,
+        Bhuwanta&apos;s <Link href={cc.path}>{cc.name}</Link> in neighbouring Shabad is about 18 km from Shadnagar
+        town: {cc.totalPlots} plots from {cc.minSqYds} to {cc.maxSqYds} sq. yds, starting from {COLLABORATE_PRICE_LABEL} per
+        sq. yd. Closer to Kothur on the Bengaluru Highway, <Link href="/projects/arudra">Arudra Exotica Earthstay
+        Villas</Link> offers HMDA approved villa plots. See our{' '}
         <Link href="/blog/shabad-vs-shadnagar-investment-comparison">Shabad vs Shadnagar comparison</Link>{' '}
         to decide which fits your goals.
       </p>

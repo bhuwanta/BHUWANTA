@@ -1,3 +1,5 @@
+import { visitFormFallback } from '@/lib/project-contact-visibility'
+
 /** Match display names to the CMS without inventing a project when no match exists. */
 export function normalizeProjectName(name: string): string {
   return name.toLowerCase().replace(/vian\s+vally/g, 'vian valley').replace(/[^a-z0-9]/g, '')
@@ -23,6 +25,9 @@ export function projectEnquiryHref(project: string, slug?: string): string {
 export function projectVisitHref(pathname: string): string {
   const project = pathname.match(/^\/projects\/([^/]+)(\/videos)?\/?$/)
   if (project) {
+    // A project with its enquiry form switched off has no #book-visit to land on.
+    const fallback = visitFormFallback(canonicalProjectSlug(project[1]))
+    if (fallback) return fallback
     return project[2]
       ? `/projects/${canonicalProjectSlug(project[1])}#book-visit`
       : '#book-visit'

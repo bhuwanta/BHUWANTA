@@ -129,12 +129,14 @@ const locations = [
     match: 'yadagirigutta',
     projectMatch: 'kanaka',
   },
-  // Arudra and RPL County, near Kothur. There is no Kothur landing page yet,
-  // so this opens the Projects page on the Bangalore Highway filter.
+  // Arudra and RPL County, near Kothur. There is no Kothur landing page yet.
+  // The card used to open the Projects page on the Bangalore Highway filter, but
+  // that filter is applied in the browser, so search engines only saw the plain
+  // Projects page. It now opens Arudra, the project on sale near Kothur.
   {
     name: 'Kothur',
-    href: '/projects?category=bangalore-highway',
-    detail: 'Explore the Bangalore Highway corridor',
+    href: '/projects/arudra',
+    detail: 'Arudra · HMDA approved villa plots',
     match: 'bangalore',
     projectMatch: 'arudra',
   },

@@ -5,6 +5,7 @@ import { LayoutTwinViewer } from '@/components/3d/layout/LayoutTwinViewer'
 import { sanityFetch, projectBySlugQuery } from '@/lib/sanity'
 import { isProjectHidden } from '@/lib/project-visibility'
 import { areaPageForProject } from '@/lib/project-area-pages'
+import { getSiteUrl } from '@/lib/site-url'
 
 // Full-bleed on notched phones; the viewer pads its controls with the safe-area insets
 export const viewport: Viewport = {
@@ -26,9 +27,30 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (await isProjectHidden({ slug: project.sanitySlug ?? project.slug, name: project.projectName })) {
     return { title: 'Project Not Found', robots: { index: false, follow: false } }
   }
+  // `absolute`: the title already ends in "| Bhuwanta", and the root layout's
+  // "%s | Bhuwanta" template was adding it a second time. The long form is used
+  // when it fits in 60 characters.
+  const longTitle = `${project.projectName} 3D Layout & Plot Availability | Bhuwanta`
+  const title = longTitle.length <= 60 ? longTitle : `${project.projectName} 3D Plot Layout | Bhuwanta`
+  const description = `Explore the interactive 3D layout of ${project.projectName}, ${project.location}. Find any plot by number and check its availability.`
+  const url = `${getSiteUrl()}/projects/${project.slug}/3d`
   return {
-    title: `${project.projectName} - Interactive 3D Layout & Plot Availability | Bhuwanta`,
-    description: `Explore the interactive 3D layout of ${project.projectName}, ${project.location}. Find any plot by number and check live availability.`,
+    title: { absolute: title },
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      type: 'website',
+      siteName: 'Bhuwanta',
+      locale: 'en_IN',
+      title,
+      description,
+      url,
+      images: [
+        {
+          url: `${getSiteUrl()}/api/og?title=${encodeURIComponent(project.projectName)}&subtitle=${encodeURIComponent('Interactive 3D Layout')}`,
+        },
+      ],
+    },
   }
 }
 
@@ -63,6 +85,9 @@ export default async function Project3DPage({ params }: PageProps) {
 
   return (
     <main className="relative h-[100dvh] w-screen overflow-hidden bg-slate-950">
+      {/* The viewer shows the name in a small header that is hidden on phones, so the page heading for
+          screen readers and search engines is given here. */}
+      <h1 className="sr-only">{base.projectName}: interactive 3D layout and plot availability</h1>
       <LayoutTwinViewer project={project} backHref={`/projects/${base.slug}`} />
     </main>
   )

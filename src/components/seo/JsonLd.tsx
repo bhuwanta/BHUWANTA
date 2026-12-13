@@ -349,7 +349,7 @@ export function buildVideoObjectSchema(video: {
   thumbnailUrl?: string
   contentUrl?: string
   embedUrl?: string
-  uploadDate?: string
+  uploadDate: string
   pageUrl: string
 }) {
   return {
@@ -358,8 +358,10 @@ export function buildVideoObjectSchema(video: {
     name: video.name,
     description: video.description || video.name,
     // uploadDate is required by Google for video rich results; editors often
-    // leave the date blank, so fall back rather than emit an invalid object.
-    uploadDate: video.uploadDate || new Date().toISOString().split('T')[0],
+    // leave the date blank. It used to fall back to today's date, which changed
+    // on every rebuild, so callers now pass a real date (the recording date, or
+    // when the file was uploaded) and leave out a video that has neither.
+    uploadDate: video.uploadDate,
     ...(video.thumbnailUrl ? { thumbnailUrl: [video.thumbnailUrl] } : {}),
     ...(video.contentUrl ? { contentUrl: video.contentUrl } : {}),
     ...(video.embedUrl ? { embedUrl: video.embedUrl } : {}),

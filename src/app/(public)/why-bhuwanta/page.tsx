@@ -9,6 +9,7 @@ import { WhatsAppInlineCta } from '@/components/ui/WhatsAppInlineCta'
 import { getSiteUrl } from '@/lib/site-url'
 import { sanityFetch, projectsQuery } from '@/lib/sanity'
 import { canonicalProjectSlug } from '@/lib/project-links'
+import { COLLABORATE_COUNTY, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
   return generatePageMetadata(
@@ -29,7 +30,8 @@ const faqs = [
   },
   {
     question: 'How do I contact Bhuwanta for pricing?',
-    answer: 'Bhuwanta does not publish prices publicly. Request investor pricing via WhatsApp, a phone call, or the contact form, and our team will walk you through current availability and pricing for the project you\'re interested in.',
+    // The site publishes a starting price for Collaborate County, so this must not say prices are never published.
+    answer: `${COLLABORATE_COUNTY.name} in ${COLLABORATE_COUNTY.locality} starts from ${COLLABORATE_PRICE_LABEL} per sq. yd., and other project pages show an indicative rate where one is published. For a written quote on a specific plot, ask through WhatsApp or the contact form, and our team will walk you through current availability and pricing for the project you're interested in.`,
   },
 ]
 
@@ -171,7 +173,7 @@ export default async function WhyBhuwantaPage() {
             <h2 className="text-xl font-bold text-brand-primary mb-4 text-center">How the Process Works</h2>
             <ol className="space-y-2 mb-8 text-brand-muted list-decimal list-inside">
               <li>{`Browse our ${projects.length} projects and shortlist`} the one that fits your budget and location preference.</li>
-              <li>Request investor pricing via WhatsApp, phone, or the contact form: we don&apos;t publish prices publicly.</li>
+              <li>{`Check the starting price where one is published (${COLLABORATE_COUNTY.name} starts from ${COLLABORATE_PRICE_LABEL} per sq. yd.), then ask for a written quote for your plot via WhatsApp or the contact form.`}</li>
               <li>Review approval documents, RERA certificates, and the layout plan for your shortlisted plot.</li>
               <li>Book a free site visit to see the project in person.</li>
               <li>Complete registration with full documentation support from our team.</li>
