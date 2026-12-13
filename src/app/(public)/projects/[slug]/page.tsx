@@ -12,6 +12,8 @@ import { getSiteUrl } from '@/lib/site-url'
 import { displayProjectName, displayProjectPlace, projectPageTitle } from '@/lib/project-links'
 import { getLayoutProject } from '@/data/projects3d/registry'
 import { contactButtonsOff } from '@/lib/project-contact-visibility'
+import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
+import { COLLABORATE_COUNTY, COLLABORATE_FAQS } from '@/data/collaborateCounty'
 
 interface ProjectDetail {
   name: string
@@ -40,6 +42,7 @@ const arudraRate = '₹21,XXX'
 const arudraBaseValue = '₹32,XX,XXX'
 
 const PROJECT_FAQ_DATA: Record<string, { question: string; answer: string }[]> = {
+  'collaborate-county': [...COLLABORATE_FAQS],
   'vian-vally': [
     {
       question: 'Where is Vian Valley located?',
@@ -127,14 +130,19 @@ export async function generateMetadata({
   const name = displayProjectName(project.name)
   const place = displayProjectPlace(project.location)
   const badge = project.approvalBadge?.replace(/\s+/g, ' ').trim()
+  const isCollaborate = slug === COLLABORATE_COUNTY.slug
   const title = {
     absolute: slug === 'arudra'
       ? 'Arudra Plots Near Kothur | Prices & Sizes | Bhuwanta'
-      : projectPageTitle(name, project.categoryTitle?.trim() || place),
+      : isCollaborate
+        ? 'Collaborate County, Shabad | HMDA & RERA Plots | Bhuwanta'
+        : projectPageTitle(name, project.categoryTitle?.trim() || place),
   }
   const description = slug === 'arudra'
     ? `Arudra villa plots near Kothur, from ${ARUDRA_MINIMUM_SQUARE_YARDS} sq. yd. Indicative rate: ${arudraRate} per sq. yd. Request your personalised quote and site visit.`
-    : `${name}: open plots${place ? ` near ${place}` : ''}${badge ? `, ${badge}` : ''}. See plot sizes, approvals and pricing, and book a free site visit.`.slice(0, 160)
+    : isCollaborate
+      ? 'Collaborate County, Shabad: 296 HMDA approved, TG RERA registered plots of 150 to 731 sq. yds. See approvals, amenities and distances; book a site visit.'
+      : `${name}: open plots${place ? ` near ${place}` : ''}${badge ? `, ${badge}` : ''}. See plot sizes, approvals and pricing, and book a free site visit.`.slice(0, 160)
 
   return {
     title,
@@ -172,6 +180,7 @@ export default async function ProjectDetailPage({
   const siteUrl = getSiteUrl()
   const pageUrl = `${siteUrl}/projects/${slug}`
   const isArudra = slug === 'arudra'
+  const isCollaborate = slug === COLLABORATE_COUNTY.slug
   const projectDisplayName = isArudra ? 'Arudra Exotica Villa Plots' : displayProjectName(project.name)
   const googleMapsUrl = project.googleMapsUrl || getLayoutProject(slug)?.googleMapsUrl
 
@@ -186,7 +195,10 @@ export default async function ProjectDetailPage({
     description: project.description || '',
     url: pageUrl,
     ...(project.images?.[0] ? { imageUrl: project.images[0] } : {}),
-    address: project.location,
+    locality: displayProjectPlace(project.location) || project.location,
+    region: 'Telangana',
+    ...(isCollaborate ? { latitude: COLLABORATE_COUNTY.geo.latitude, longitude: COLLABORATE_COUNTY.geo.longitude } : {}),
+    providerId: `${siteUrl}/#organization`,
   })
 
   const faqItems = [
@@ -311,6 +323,18 @@ export default async function ProjectDetailPage({
                     {highlight}
                   </div>
                 ))}
+              </div>
+            )}
+
+            {isCollaborate && (
+              <div className="mt-8 pt-8 border-t border-brand-border">
+                <CollaborateCountyFacts showProjectLink={false} showAmenities={false} />
+                <p className="mt-6 text-sm text-brand-muted">
+                  Comparing locations? See{' '}
+                  <Link href="/shabad-open-plots" className="font-semibold text-brand-primary hover:text-brand-accent">open plots in Shabad</Link>{' '}
+                  and the{' '}
+                  <Link href="/blog/open-plots-shabad-hyderabad-hmda-approved-guide" className="font-semibold text-brand-primary hover:text-brand-accent">Shabad plot buyer&apos;s guide</Link>.
+                </p>
               </div>
             )}
 

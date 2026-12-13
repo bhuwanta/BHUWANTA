@@ -22,6 +22,9 @@ export function JsonLd({ data }: JsonLdProps) {
 
 export function buildLocalBusinessSchema(business: {
   name: string
+  /** Stable @id (e.g. `${siteUrl}/#organization`) that other schemas reference as their provider. */
+  id?: string
+  description?: string
   type?: string
   streetAddress?: string
   city?: string
@@ -43,7 +46,9 @@ export function buildLocalBusinessSchema(business: {
   return {
     '@context': 'https://schema.org',
     '@type': ['LocalBusiness', business.type || 'RealEstateAgent'],
+    ...(business.id && { '@id': business.id }),
     name: business.name,
+    ...(business.description && { description: business.description }),
     ...(business.streetAddress && {
       address: {
         '@type': 'PostalAddress',
@@ -241,7 +246,14 @@ export function buildRealEstateListingSchema(listing: {
   url: string
   imageUrl?: string
   price?: string
+  /** Free-text address, used when locality is not given. */
   address?: string
+  locality?: string
+  region?: string
+  latitude?: number
+  longitude?: number
+  /** @id of the company schema in the site layout, so the listing is tied to Bhuwanta. */
+  providerId?: string
   status?: string
 }) {
   return {
@@ -258,12 +270,26 @@ export function buildRealEstateListingSchema(listing: {
         priceCurrency: 'INR',
       },
     }),
-    ...(listing.address && {
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: listing.address,
+    // RealEstateListing is a page type, so the plot's address and coordinates belong on the place it is about
+    // (contentLocation), not on the listing itself.
+    ...((listing.locality || listing.address) && {
+      contentLocation: {
+        '@type': 'Place',
+        name: listing.name,
+        address: listing.locality
+          ? {
+              '@type': 'PostalAddress',
+              addressLocality: listing.locality,
+              ...(listing.region && { addressRegion: listing.region }),
+              addressCountry: 'IN',
+            }
+          : { '@type': 'PostalAddress', streetAddress: listing.address },
+        ...(listing.latitude !== undefined && listing.longitude !== undefined && {
+          geo: { '@type': 'GeoCoordinates', latitude: listing.latitude, longitude: listing.longitude },
+        }),
       },
     }),
+    ...(listing.providerId && { provider: { '@id': listing.providerId } }),
   }
 }
 

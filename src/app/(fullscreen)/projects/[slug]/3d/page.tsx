@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { getLayoutProject } from '@/data/projects3d/registry'
 import { LayoutTwinViewer } from '@/components/3d/layout/LayoutTwinViewer'
 import { sanityFetch, projectBySlugQuery } from '@/lib/sanity'
 import { isProjectHidden } from '@/lib/project-visibility'
+import { areaPageForProject } from '@/lib/project-area-pages'
 
 // Full-bleed on notched phones; the viewer pads its controls with the safe-area insets
 export const viewport: Viewport = {
@@ -35,8 +36,8 @@ export default async function Project3DPage({ params }: PageProps) {
   const { slug } = await params
   const base = getLayoutProject(slug)
   if (!base) notFound()
-  // Switched off in Sanity ("Show on website")
-  if (await isProjectHidden({ slug: base.sanitySlug ?? base.slug, name: base.projectName })) notFound()
+  // Switched off in Sanity ("Show on website"): send visitors to the project's area page, not a 404
+  if (await isProjectHidden({ slug: base.sanitySlug ?? base.slug, name: base.projectName })) redirect(areaPageForProject(base.slug))
 
   // Live project record from Sanity: verified map pin, brochure, highlights, photos, approvals
   const sanityProject = await sanityFetch<{

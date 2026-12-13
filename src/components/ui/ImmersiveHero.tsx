@@ -265,7 +265,8 @@ export function ImmersiveHero({
                 active.title
               ) : (
                 <>
-                  HMDA &amp; DTCP Approved
+                  {/* The space keeps the words apart in the page text; without it search engines read "ApprovedOpen". */}
+                  HMDA &amp; DTCP Approved{' '}
                   <br />
                   <em>Open Plots near Hyderabad</em>
                 </>

@@ -12,7 +12,7 @@ import { NewsletterForm } from '@/components/ui/NewsletterForm'
 import { getSiteUrl } from '@/lib/site-url'
 
 export async function generateMetadata(): Promise<Metadata> {
-  return generatePageMetadata('blog', 'Blog', 'Practical advice on buying land, understanding approvals, Vastu principles, and building wealth through real estate.')
+  return generatePageMetadata('blog', 'Open Plot Buying Guides for Hyderabad', 'Guides to buying open plots near Hyderabad: HMDA vs DTCP approvals, RERA checks, Shabad and Shadnagar comparisons, NRI buying and Vastu.')
 }
 
 export const revalidate = 3600
