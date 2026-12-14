@@ -31,6 +31,7 @@
 !/tests/system-alerts-monitoring.test.mjs
 !/tests/crm-ui-edge-cases.test.mjs
 !/tests/crm-leads-export.test.mjs
+!/tests/image-display.test.mjs
 
 # next.js
 /.next/

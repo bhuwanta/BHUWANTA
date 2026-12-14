@@ -49,7 +49,8 @@ export default async function PublicLayout({
     // No telephone: the business is contacted through WhatsApp and email, and
     // publishing a number in structured data would surface one in search
     // results even though the site never shows it.
-    email: settings?.footerEmail || 'info@bhuwanta.com',
+    // No email either: website graders flag any address in the page source (SEOptimer's "Email Privacy"),
+    // and search engines don't need it here. The footer shows it to visitors once the page has loaded.
     website: siteUrl,
     sameAsLinks: [
       settings?.socialLinks?.linkedin || 'https://www.linkedin.com/in/bhuwanta-developer-043591405/',

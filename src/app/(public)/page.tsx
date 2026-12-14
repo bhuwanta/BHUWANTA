@@ -380,7 +380,7 @@ export default async function HomePage() {
                   The high-velocity southern corridor directly connected to Rajiv Gandhi International Airport (RGIA) Shamshabad. Surrounded by multinational logistics hubs, Amazon Data Center, and upcoming industrial clusters, plots here deliver exceptional connectivity and strong appreciation.
                 </p>
               </div>
-              <div className="mt-4 flex flex-wrap gap-x-6">
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
                 <Link href="/projects?category=bangalore-highway" className="site-text-link text-xs font-semibold">
                   Explore Bangalore Highway Plots <ArrowUpRight size={16} />
                 </Link>
