@@ -17,7 +17,7 @@ function loadImageDisplay() {
   return loadedModule.exports
 }
 
-const { displayImageUrl, displayImageSize, correctImageUrls, sanityImageAtWidth } = loadImageDisplay()
+const { displayImageUrl, displayImageSize, correctImageUrls, sanityImageAtWidth, displayImagePosition } = loadImageDisplay()
 
 // The Collaborate County listing graphic, uploaded with its bottom stat-card row already cut.
 const trimmedAsset = 'https://cdn.sanity.io/images/dx02e75g/production/13576863588442c05ff826aa0dc97e4ba6092ed7-1428x728.jpg'
@@ -93,4 +93,11 @@ test('sanityImageAtWidth adds a width without breaking a trim already in the URL
   assert.equal(url.searchParams.get('w'), '640')
   assert.equal(url.searchParams.get('auto'), 'format')
   assert.equal(sanityImageAtWidth('/images/hero.jpg', 640), '/images/hero.jpg')
+})
+
+test('displayImagePosition keeps the family in view for the Collaborate County graphic only', () => {
+  assert.equal(displayImagePosition(trimmedAsset), '5% 40%')
+  assert.equal(displayImagePosition(displayImageUrl(trimmedAsset)), '5% 40%')
+  assert.equal(displayImagePosition(otherAsset), undefined)
+  assert.equal(displayImagePosition(undefined), undefined)
 })

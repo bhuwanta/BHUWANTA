@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { MapPin } from 'lucide-react'
 import Image from 'next/image'
+import { displayImagePosition } from '@/lib/image-display'
 
 interface ProjectImageCarouselProps {
   images?: string[]
@@ -90,6 +91,7 @@ export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl
             className={`object-cover transition-transform duration-[5000ms] ease-out ${
               i === currentIndex ? 'scale-100' : 'scale-110'
             }`}
+            style={{ objectPosition: displayImagePosition(imgUrl) }}
           />
         </div>
       ))}

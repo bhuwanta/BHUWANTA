@@ -5,6 +5,7 @@ import { Image as ImageIcon, Film, X, Share2, MapPin } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { marqueeStyle, type ProjectGallery } from '@/lib/gallery-media'
+import { displayImagePosition } from '@/lib/image-display'
 
 interface GalleryData {
   pageHeading?: string
@@ -328,6 +329,7 @@ export function GalleryGrid({ projects = [], gallerySingleton = null }: GalleryG
                                     fill
                                     sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                                     className="object-cover transition-transform duration-500 group-hover/card:scale-105"
+                                    style={{ objectPosition: displayImagePosition(url) }}
                                   />
                                   <div className="absolute inset-0 bg-brand-primary/5 group-hover/card:bg-transparent transition-colors"></div>
                                 </div>
