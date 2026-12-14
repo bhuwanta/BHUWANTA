@@ -2,56 +2,45 @@
  * Display corrections for specific uploaded images. sanityFetch (src/lib/sanity.ts) applies them to every CMS
  * result, so pages, link previews (og:image) and structured data all use the corrected image.
  *
- * The Collaborate County listing image (a 1428 × 728 marketing graphic) was uploaded with its bottom row of
- * stat cards already cut through: the labels under "296", "150 – 731" and "HMDA + RERA" are sliced off in the
- * file itself, so every page that showed it showed half-cut text. Sanity's `rect` parameter trims that strip
- * off; the same facts are printed as text beside the image. Uploading the full, uncut graphic in Sanity
- * replaces the asset, and its trim below then no longer applies.
- *
- * `position` is where a frame narrower (or wider) than the picture crops it, as a CSS object-position. That
- * graphic is more than twice as wide as it is tall and the family stands in its left half, so the default
- * centred crop showed half a person in the square location tiles; anchoring the crop near the left keeps
- * the whole family in view.
+ * The Collaborate County listing image (a 1428 × 728 family-and-house graphic, uploaded with its bottom row of
+ * stat cards sliced through) is replaced everywhere by Bhuwanta's Shabad poster about the planned Isha Yoga
+ * centre, at the user's request. Uploading a new listing image in Sanity gives a new asset id, and this
+ * replacement then no longer applies.
  */
-const ASSET_DISPLAY: Record<
-  string,
-  { trim?: { left: number; top: number; width: number; height: number }; position?: string }
-> = {
-  '13576863588442c05ff826aa0dc97e4ba6092ed7': {
-    trim: { left: 0, top: 0, width: 1428, height: 640 },
-    position: '5% 40%',
-  },
+const REPLACEMENTS: Record<string, string> = {
+  '13576863588442c05ff826aa0dc97e4ba6092ed7': '/images/shabad-isha-yoga-centre.jpg',
+}
+
+/** Size and crop anchor (CSS object-position) of local images used above. */
+const LOCAL_IMAGES: Record<string, { width: number; height: number; position: string }> = {
+  '/images/shabad-isha-yoga-centre.jpg': { width: 1122, height: 1402, position: '50% 30%' },
 }
 
 /** A whole Sanity image URL: its file name is `<asset id>-<width>x<height>.<ext>`, optionally followed by a query. */
 const SANITY_IMAGE = /^https:\/\/cdn\.sanity\.io\/images\/[^/?#]+\/[^/?#]+\/([a-f0-9]+)-(\d+)x(\d+)\.[a-z]+(?:[?#]|$)/i
 
-/** The URL to display: the original, or the trimmed version for an asset listed above. */
+/** The URL to display: the original, or the replacement for an asset listed above. */
 export function displayImageUrl(url: string): string
 export function displayImageUrl(url: string | null | undefined): string | undefined
 export function displayImageUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined
   const match = url.match(SANITY_IMAGE)
-  const trim = match ? ASSET_DISPLAY[match[1]]?.trim : undefined
-  if (!trim) return url
-  const out = new URL(url)
-  out.searchParams.set('rect', `${trim.left},${trim.top},${trim.width},${trim.height}`)
-  return out.href
+  return (match && REPLACEMENTS[match[1]]) || url
 }
 
-/** Width and height of a Sanity image as displayed (after any trim), or null for other URLs. */
+/** Width and height of an image as displayed, or null when unknown. */
 export function displayImageSize(url: string | null | undefined): { width: number; height: number } | null {
-  const match = url?.match(SANITY_IMAGE)
-  if (!match) return null
-  const trim = ASSET_DISPLAY[match[1]]?.trim
-  if (trim) return { width: trim.width, height: trim.height }
-  return { width: Number(match[2]), height: Number(match[3]) }
+  if (!url) return null
+  const shown = displayImageUrl(url)
+  const local = LOCAL_IMAGES[shown]
+  if (local) return { width: local.width, height: local.height }
+  const match = shown.match(SANITY_IMAGE)
+  return match ? { width: Number(match[2]), height: Number(match[3]) } : null
 }
 
-/** The CSS object-position for showing a picture in a frame that crops it: set for a listed asset, else undefined (centred). */
+/** The CSS object-position for showing a picture in a frame that crops it, or undefined (centred). */
 export function displayImagePosition(url: string | null | undefined): string | undefined {
-  const match = url?.match(SANITY_IMAGE)
-  return match ? ASSET_DISPLAY[match[1]]?.position : undefined
+  return url ? LOCAL_IMAGES[displayImageUrl(url)]?.position : undefined
 }
 
 /** A copy of a CMS query result in which every Sanity image URL has been passed through displayImageUrl. */
@@ -64,7 +53,7 @@ export function correctImageUrls<T>(data: T): T {
   return data
 }
 
-/** A Sanity image URL resized to `width`, keeping any parameters it already has (such as a trim). */
+/** A Sanity image URL resized to `width`, keeping any parameters it already has. Other URLs are returned as is. */
 export function sanityImageAtWidth(url: string, width: number): string {
   if (!SANITY_IMAGE.test(url)) return url
   const out = new URL(url)
