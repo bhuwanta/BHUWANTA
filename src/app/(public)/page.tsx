@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { generatePageMetadata } from '@/lib/seo'
 import { JsonLd, buildFaqSchema } from '@/components/seo/JsonLd'
-import { sanityFetch, projectsQuery, homeQuery } from '@/lib/sanity'
+import { sanityFetch, projectsQuery, homeQuery, projectVideosBySlugQuery } from '@/lib/sanity'
 import dynamic from 'next/dynamic'
 const ContactForm = dynamic(() =>
   import('@/components/ui/ContactForm').then((module) => module.ContactForm),
@@ -163,6 +163,16 @@ export default async function HomePage() {
     return [{ title, image: item.image?.asset?.url || item.asset?.url }]
   })
   const projects = data?.projectEntries || []
+  // Featured Collaborate County slideshow: listing picture first, then the project's highlight photos.
+  const collaborate = await sanityFetch<{ images?: string[] | null; highlightImages?: { url?: string }[] | null } | null>({
+    query: projectVideosBySlugQuery,
+    params: { slug: COLLABORATE_COUNTY.slug },
+    tags: ['projects'],
+  }).catch(() => null)
+  const collaborateSlides = [
+    ...(collaborate?.images ?? []),
+    ...(collaborate?.highlightImages ?? []).map((image) => image.url),
+  ].filter((url): url is string => Boolean(url)).slice(0, 8) // a few slides keep the homepage light
   const projectsList = projects
     .filter((p) => p.name)
     .map((p) => ({ name: p.name, location: p.categoryTitle || '' }))
@@ -196,9 +206,7 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
-      <CollaborateCountyFeature
-        imageUrl={projects.find((p) => p.name?.toLowerCase().startsWith('collaborate'))?.images?.[0]}
-      />
+      <CollaborateCountyFeature images={collaborateSlides} />
       <section className="home-why" id="why-choose">
         <div className="site-container home-marquee-heading">
           <span className="eyebrow">Why Invest with Us</span>

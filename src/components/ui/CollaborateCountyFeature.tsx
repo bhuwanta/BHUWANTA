@@ -1,17 +1,13 @@
 import Link from 'next/link'
 import { ArrowUpRight, Box, MapPin } from 'lucide-react'
-import { SanityImage } from '@/components/ui/SanityImage'
-import { displayImageSize } from '@/lib/image-display'
+import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { COLLABORATE_COUNTY as c, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 /**
  * Homepage feature for Collaborate County, Bhuwanta's Shabad project: the key facts as crawlable text with
  * links to the project page, its 3D layout and the Shabad landing page.
  */
-export function CollaborateCountyFeature({ imageUrl }: { imageUrl?: string }) {
-  // The frame takes the image's own proportions. A fixed 4:3 frame cropped a third off the 2:1 project
-  // graphic, cutting through the family and the stat cards printed on it.
-  const size = displayImageSize(imageUrl)
+export function CollaborateCountyFeature({ images = [] }: { images?: string[] }) {
   const chips = [
     `From ${COLLABORATE_PRICE_LABEL} per sq. yd.`,
     `HMDA L.P. No. ${c.hmdaLpNumber}`,
@@ -51,20 +47,14 @@ export function CollaborateCountyFeature({ imageUrl }: { imageUrl?: string }) {
             </Link>
           </div>
         </div>
+        {/* A compact slideshow: the listing picture, then the project's highlight photos from Sanity. */}
         <Link
           href={c.path}
-          className="relative block overflow-hidden rounded-2xl border border-brand-border bg-brand-deep"
-          style={{ aspectRatio: size ? `${size.width} / ${size.height}` : '4 / 3' }}
+          className="relative block w-full max-w-sm mx-auto lg:mr-0 aspect-[4/5] overflow-hidden rounded-2xl border border-brand-border bg-brand-deep"
           aria-label={`${c.name} project page`}
         >
-          {imageUrl ? (
-            <SanityImage
-              src={imageUrl}
-              alt={`${c.name} open plot layout in ${c.locality}`}
-              fill
-              sizes="(max-width: 1024px) 100vw, 45vw"
-              className={size ? 'object-cover' : 'object-contain'}
-            />
+          {images.length > 0 ? (
+            <ProjectImageCarousel images={images} projectName={c.name} />
           ) : (
             <span className="absolute inset-0 flex items-center justify-center text-white/70 text-sm font-semibold">
               <MapPin className="w-5 h-5 mr-2" aria-hidden="true" /> {c.name}, {c.locality}
