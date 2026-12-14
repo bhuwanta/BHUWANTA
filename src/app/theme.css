@@ -1,0 +1,380 @@
+/* Theme tokens, variants and base styles shared by the full stylesheet (globals.css) and the
+   public-site stylesheet (public.css). Moved here unchanged from globals.css. */
+/* Roomy screens (desktop / tablet): used by the 3D layout viewer to switch from the phone layout */
+@custom-variant desk (@media (min-width: 640px) and (min-height: 600px));
+
+@variant dark (&:is(.dark *));
+
+@theme inline {
+
+  /* Marketing colors are supplied by .public-site, independently of the CRM. */
+  --color-brand-deep: var(--site-deep, #002935);
+  --color-brand-ink: var(--site-ink, #0f1d33);
+  --color-brand-primary: var(--site-primary, #1e3a5f);
+  --color-brand-muted: var(--site-muted, #5a6a82);
+  --color-brand-border: var(--site-border, #e8ecf2);
+  --color-brand-paper: var(--site-paper, #f7f8fa);
+  --color-brand-soft: var(--site-soft, #f3f5f8);
+  --color-brand-gold: var(--site-gold, #c4a55a);
+  --color-brand-gold-hover: var(--site-gold-hover, #b59853);
+  --color-brand-gold-light: var(--site-gold-light, #e2ca91);
+  --color-brand-accent: var(--site-accent, #B69A4E);
+
+  /* ============================================
+     BHUWANTA — WHITE + DEEP GREEN + GOLD THEME
+     ============================================ */
+  --color-background: #ffffff;
+  --color-foreground: #002935;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Sidebar (dashboard) — keep dark for contrast */
+  --color-sidebar-ring: #003d4f;
+  --color-sidebar-border: #00303f;
+  --color-sidebar-accent-foreground: #f8f9fb;
+  --color-sidebar-accent: #00303f;
+  --color-sidebar-foreground: #8899b0;
+  --color-sidebar-primary-foreground: #f8f9fb;
+  --color-sidebar-primary: #B69A4E;
+  --color-sidebar-background: #002935;
+
+  /* Charts */
+  --color-chart-5: #B69A4E;
+  --color-chart-4: #003d4f;
+  --color-chart-3: #006680;
+  --color-chart-2: #338fa5;
+  --color-chart-1: #002935;
+
+  /* Core tokens */
+  --color-ring: #003d4f;
+  --color-input: #e2e6ed;
+  --color-border: #dfe3eb;
+  --color-destructive: #dc2626;
+  --color-accent-foreground: #002935;
+  --color-accent: #f3f5f8;
+  --color-muted-foreground: #5a6a82;
+  --color-muted: #f3f5f8;
+  --color-secondary-foreground: #002935;
+  --color-secondary: #f0f2f6;
+  --color-primary-foreground: #ffffff;
+  --color-primary: #003d4f;
+  --color-popover-foreground: #002935;
+  --color-popover: #ffffff;
+  --color-card-foreground: #002935;
+  --color-card: #ffffff;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+}
+
+/* ============================================
+   PREMIUM REAL ESTATE DESIGN SYSTEM
+   White + Deep Green + Gold
+   ============================================ */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Gradient utilities */
+.gradient-primary {
+  background: linear-gradient(135deg, #002935 0%, #003d4f 50%, #005266 100%);
+}
+
+.gradient-gold {
+  background: linear-gradient(180deg, #B69A4E 0%, #B69A4E 100%);
+}
+
+.gradient-dark {
+  background: linear-gradient(180deg, #002935 0%, #00303f 100%);
+}
+
+.gradient-light {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
+}
+
+/* Glassmorphism — light version */
+.glass {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(0, 41, 53, 0.08);
+}
+
+.glass-card {
+  background: #ffffff;
+  border: 1px solid #e8ecf2;
+  box-shadow: 0 1px 3px rgba(0, 41, 53, 0.04), 0 4px 12px rgba(0, 41, 53, 0.03);
+}
+
+/* Text gradients */
+.text-gradient {
+  background: linear-gradient(180deg, #B69A4E 0%, #B69A4E 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.text-gradient-blue {
+  background: linear-gradient(135deg, #003d4f 0%, #005266 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Glow effects */
+.glow {
+  box-shadow: 0 0 20px rgba(0, 61, 79, 0.15), 0 0 60px rgba(0, 61, 79, 0.05);
+}
+
+.glow-gold {
+  box-shadow: 0 0 20px rgba(186, 152, 50, 0.25), 0 0 60px rgba(186, 152, 50, 0.1);
+}
+
+/* Smooth transitions */
+.transition-premium {
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Section spacing */
+.section-padding {
+  padding: 3.5rem 1rem;
+}
+
+@media (min-width: 768px) {
+  .section-padding {
+    padding: 4.5rem 3rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .section-padding {
+    padding: 5.5rem 4rem;
+  }
+}
+
+/* Marquee Animation */
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 50s linear infinite;
+}
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Stats counter entrance (pure CSS — no JS dependency for content to render) */
+@keyframes counter-in {
+  0% { opacity: 0; transform: scale(0.85); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.animate-counter-in {
+  animation: counter-in 0.7s ease-out both;
+}
+
+/* Gallery slow scroll */
+@keyframes scroll-left {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes scroll-right {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+.animate-scroll-left {
+  animation: scroll-left 40s linear infinite;
+}
+.animate-scroll-right {
+  animation: scroll-right 40s linear infinite;
+}
+
+/* Animated underline effect */
+.animated-underline {
+  position: relative;
+}
+
+.animated-underline::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #B69A4E 0%, #003d4f 100%);
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animated-underline:hover::after {
+  width: 100%;
+}
+
+/* Scrollbar styling — light */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f5f7fa;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c8ced8;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a0aab8;
+}
+
+/* Noise texture overlay */
+.noise-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Hero overlay gradient — for dark hero sections */
+.hero-overlay {
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 41, 53, 0.7) 0%,
+    rgba(0, 41, 53, 0.5) 40%,
+    rgba(0, 41, 53, 0.8) 100%
+  );
+}
+
+/* Luxury Vector Backgrounds */
+.luxury-bg-topography {
+  position: relative;
+}
+.luxury-bg-topography::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z' fill='%237D651F' fill-opacity='0.03' fill-rule='evenodd'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 1;
+}
+
+.luxury-bg-grid {
+  position: relative;
+}
+.luxury-bg-grid::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(0, 41, 53, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 41, 53, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.luxury-bg-grid-white {
+  position: relative;
+}
+.luxury-bg-grid-white::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 80px 80px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Luxury Typography */
+.luxury-heading {
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.luxury-subheading {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Premium button style */
+.btn-premium {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0.75rem;
+  background: linear-gradient(135deg, #003d4f 0%, #005266 100%);
+  color: #ffffff;
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-premium:hover {
+  transform: scale(1.03);
+  box-shadow: 0 4px 20px rgba(0, 61, 79, 0.3);
+}
+
+/* Divider line */
+.divider-gold {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #B69A4E, transparent);
+}
+
+/* Public website: forest green, warm ivory and the logo's gold. */
+.public-site {
+  --site-deep: #032b20;
+  --site-ink: #153c2e;
+  --site-primary: #17543e;
+  --site-muted: #55695e;
+  --site-border: #dfe4d8;
+  --site-paper: #faf9f3;
+  --site-soft: #f0f3e9;
+  --site-gold: #e6ac3a;
+  --site-gold-hover: #eebd5c;
+  --site-gold-light: #f2cd82;
+  --site-accent: #8a5a12;
+  background: var(--site-paper);
+  color: var(--site-ink);
+  accent-color: var(--site-primary);
+}
+/* Gold lettering needs different contrast on dark and light surfaces. */
+.public-site :where(.bg-brand-deep, .bg-brand-ink, .bg-brand-primary, .from-brand-deep, .from-brand-ink, .from-brand-primary, .gradient-primary, .gradient-dark, .public-nav) {
+  --site-accent: #e6ac3a;
+}
+.public-site :where(.bg-white, .bg-brand-paper, .bg-brand-soft, .glass-card, .gradient-light) {
+  --site-accent: #8a5a12;
+}
+.public-site .gradient-primary { background: linear-gradient(135deg, #032b20, #124c36 60%, #1c6347); }
+.public-site .gradient-dark { background: linear-gradient(180deg, #032b20, #0b3b2a); }
+.public-site .gradient-light { background: linear-gradient(180deg, #ffffff, #faf9f3); }
+.public-site .gradient-gold { background: #e6ac3a; color: #153c2e; }
+.public-site .bg-brand-gold { color: #153c2e; }
+.public-site .glass { border-color: #dfe4d8; }
+.public-site .glass-card { border-color: #dfe4d8; box-shadow: 0 2px 16px rgb(3 43 32 / 5%); }
+.public-site .text-gradient { background-image: linear-gradient(var(--site-accent), var(--site-accent)); }
+.public-site .text-gradient-blue { background-image: linear-gradient(135deg, #17543e, #277252); }
+.public-site .hero-overlay { background: linear-gradient(to bottom, rgb(3 43 32 / 75%), rgb(3 43 32 / 55%) 40%, rgb(3 43 32 / 85%)); }
+.public-site .glow { box-shadow: 0 0 20px rgb(23 84 62 / 15%); }
+.public-site .btn-premium { background: linear-gradient(135deg, #124c36, #1c6347); }
+.public-site .btn-premium:hover { box-shadow: 0 4px 20px rgb(23 84 62 / 25%); }
+.public-site .animated-underline::after { background: linear-gradient(90deg, #e6ac3a, #17543e); }
+.public-site .divider-gold { background: linear-gradient(90deg, transparent, #e6ac3a, transparent); }
+.public-site .luxury-bg-grid::before { background-image: linear-gradient(rgb(3 43 32 / 4%) 1px, transparent 1px), linear-gradient(90deg, rgb(3 43 32 / 4%) 1px, transparent 1px); }
+.public-site :where(a, button, input, textarea, select):focus-visible { outline: 2px solid var(--site-accent); outline-offset: 4px; }
+
+/* Show the approved monogram without shrinking the entire logo artwork. */
+.brand-symbol { position: relative; display: block; flex-shrink: 0; width: 2.75rem; height: 2.75rem; overflow: hidden; }
+.brand-symbol img { position: absolute; width: 461.333%; max-width: none; height: auto; left: -66.667%; top: -33.333%; }
+@media (min-width: 640px) { .brand-symbol { width: 3rem; height: 3rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .public-site *, .public-site *::before, .public-site *::after { scroll-behavior: auto; animation-duration: 0.01ms; animation-iteration-count: 1; transition-duration: 0.01ms; }
+}

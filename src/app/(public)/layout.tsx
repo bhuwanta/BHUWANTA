@@ -1,3 +1,4 @@
+import '@/app/public.css'
 import { LeadAttributionCapture } from '@/components/ui/LeadAttributionCapture'
 import { PublicMotion } from '@/components/ui/PublicMotion'
 import { Navbar } from '@/components/layout/Navbar'
