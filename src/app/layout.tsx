@@ -7,8 +7,7 @@ export const viewport: Viewport = {
   themeColor: '#002935',
 }
 import { Inter } from 'next/font/google'
-import './globals.css'
-import './public-theme.css'
+// Stylesheets are loaded per section: public.css for public pages, globals.css elsewhere.
 import { PostHogProvider } from '@/lib/posthog'
 import { Toaster } from 'sonner'
 import { SpeedInsights } from "@vercel/speed-insights/next"

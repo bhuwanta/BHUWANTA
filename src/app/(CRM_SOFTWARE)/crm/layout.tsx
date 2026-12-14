@@ -1,4 +1,6 @@
 'use client'
+import '@/app/globals.css'
+import '@/app/public-theme.css'
 
 import { useState, useEffect } from 'react'
 import { Sidebar } from "@/components/dashboard/Sidebar"

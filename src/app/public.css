@@ -1,0 +1,14 @@
+/* Public-site stylesheet. Tailwind builds it only from the code public pages use, so visitors no
+   longer download the CRM's and the software's styles (it used to be one 142 KB file for every page). */
+@import "tailwindcss" source(none);
+@source "./(public)";
+@source "./layout.tsx";
+@source "./not-found.tsx";
+@source "../components/ui";
+@source "../components/layout";
+@source "../components/seo";
+@source "../lib";
+@source "../data";
+@import "tw-animate-css";
+@import "./theme.css";
+@import "./public-theme.css";
