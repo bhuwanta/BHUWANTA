@@ -334,6 +334,7 @@
   transform: scale(1.04);
 }
 .location-number {
+  z-index: 20;
   position: absolute;
   left: 16px;
   top: 16px;

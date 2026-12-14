@@ -207,6 +207,8 @@ export const projectsQuery = `*[_type == "projects"][0]{
     googleMapsUrl,
     description,
     "images": images[].asset->url,
+    // Homepage location slideshows show these after the listing pictures.
+    "highlightPhotos": highlightImages[defined(asset._ref)].asset->url,
     "videoUrl": videoFile.asset->url,
     "videoUrls": videoFiles[].asset->url,
     youtubeUrl,

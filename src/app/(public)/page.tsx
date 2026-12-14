@@ -25,8 +25,7 @@ import dynamic from 'next/dynamic'
 const ContactForm = dynamic(() =>
   import('@/components/ui/ContactForm').then((module) => module.ContactForm),
 )
-import { SanityImage } from '@/components/ui/SanityImage'
-import { displayImagePosition } from '@/lib/image-display'
+import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { ImmersiveHero } from '@/components/ui/ImmersiveHero'
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter'
@@ -46,6 +45,7 @@ interface Project {
   name: string
   categoryTitle?: string
   images?: string[]
+  highlightPhotos?: string[] | null
 }
 const whyFeatures: Array<{ icon: LucideIcon; title: string }> = [
   { icon: ShieldCheck, title: 'HMDA Approved Layouts' },
@@ -236,12 +236,16 @@ export default async function HomePage() {
           </div>
           <div className="location-grid">
             {locations.map((location, index) => {
-              const photo = projects.find(
-                (p) =>
-                  (p.categoryTitle?.toLowerCase().includes(location.match) ||
-                    p.name?.toLowerCase().includes(location.projectMatch)) &&
-                  p.images?.length,
-              )?.images?.[0]
+              // Slideshow of the on-sale projects in this location: listing pictures, then highlight photos.
+              const slides = projects
+                .filter(
+                  (p) =>
+                    p.categoryTitle?.toLowerCase().includes(location.match) ||
+                    p.name?.toLowerCase().includes(location.projectMatch),
+                )
+                .flatMap((p) => [...(p.images ?? []), ...(p.highlightPhotos ?? [])])
+                .filter(Boolean)
+                .slice(0, 6)
               return (
                 <Link
                   href={location.href}
@@ -249,15 +253,8 @@ export default async function HomePage() {
                   className="location-card"
                 >
                   <div className={`location-art location-art-${index}`}>
-                    {photo ? (
-                      <SanityImage
-                        src={photo}
-                        alt={`Project site in ${location.name}`}
-                        fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                        className="object-cover"
-                        style={{ objectPosition: displayImagePosition(photo) }}
-                      />
+                    {slides.length > 0 ? (
+                      <ProjectImageCarousel images={slides} projectName={location.name} fit="contain" />
                     ) : (
                       <>
                         <MapPin size={40} strokeWidth={1} />
