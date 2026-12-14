@@ -36,25 +36,26 @@ export function CollaborateCountyFeature({ images = [] }: { images?: string[] })
             ))}
           </ul>
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
-            <Link href={c.path} className="btn-outline inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold">
+            <Link href={c.path} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-primary px-6 py-3 text-sm font-semibold text-white hover:bg-brand-deep transition-colors">
               View {c.name} <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </Link>
-            <Link href={c.layout3dPath} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-brand-primary hover:text-brand-accent">
+            <Link href={c.layout3dPath} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-brand-primary bg-brand-primary/10 px-6 py-3 text-sm font-semibold text-brand-primary hover:bg-brand-primary hover:text-white transition-colors">
               <Box className="w-4 h-4" aria-hidden="true" /> Explore the 3D layout
             </Link>
-            <Link href="/shabad-open-plots" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-brand-primary hover:text-brand-accent">
+            <Link href="/shabad-open-plots" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-brand-primary bg-brand-primary/10 px-6 py-3 text-sm font-semibold text-brand-primary hover:bg-brand-primary hover:text-white transition-colors">
               <MapPin className="w-4 h-4" aria-hidden="true" /> Open plots in Shabad
             </Link>
           </div>
         </div>
-        {/* A compact slideshow: the listing picture, then the project's highlight photos from Sanity. */}
+        {/* A compact slideshow of the listing picture and the project's highlight photos, each shown whole;
+            it opens the Project Highlights page. */}
         <Link
-          href={c.path}
+          href={`${c.path}/videos`}
           className="relative block w-full max-w-sm mx-auto lg:mr-0 aspect-[4/5] overflow-hidden rounded-2xl border border-brand-border bg-brand-deep"
-          aria-label={`${c.name} project page`}
+          aria-label={`${c.name} project highlights`}
         >
           {images.length > 0 ? (
-            <ProjectImageCarousel images={images} projectName={c.name} />
+            <ProjectImageCarousel images={images} projectName={c.name} fit="contain" />
           ) : (
             <span className="absolute inset-0 flex items-center justify-center text-white/70 text-sm font-semibold">
               <MapPin className="w-5 h-5 mr-2" aria-hidden="true" /> {c.name}, {c.locality}

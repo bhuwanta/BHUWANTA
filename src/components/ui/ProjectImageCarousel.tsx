@@ -10,9 +10,11 @@ interface ProjectImageCarouselProps {
   projectName: string
   videoUrl?: string
   youtubeUrl?: string
+  /** 'contain' shows each picture whole (no cropping) on the frame's background. */
+  fit?: 'cover' | 'contain'
 }
 
-export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl }: ProjectImageCarouselProps) {
+export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl, fit = 'cover' }: ProjectImageCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl
             alt={`${projectName} - Image ${i + 1}`}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className={`object-cover transition-transform duration-[5000ms] ease-out ${
+            className={`${fit === 'contain' ? 'object-contain' : 'object-cover'} transition-transform duration-[5000ms] ease-out ${
               i === currentIndex ? 'scale-100' : 'scale-110'
             }`}
             style={{ objectPosition: displayImagePosition(imgUrl) }}
