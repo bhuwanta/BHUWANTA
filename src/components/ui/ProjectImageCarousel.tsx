@@ -78,7 +78,12 @@ export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl
   // Handle Image Carousel
   return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-brand-soft">
-      {images.map((imgUrl, i) => (
+      {images.map((imgUrl, i) => {
+        // Only the slide on screen, the one fading out and the next one are in the page, so a slideshow
+        // downloads one or two pictures at a time instead of all of them at once (page speed).
+        const count = images.length
+        if (count > 2 && i !== currentIndex && i !== (currentIndex + 1) % count && i !== (currentIndex - 1 + count) % count) return null
+        return (
         <div
           key={i}
           className={`absolute transition-opacity duration-1000 ease-in-out ${
@@ -99,7 +104,8 @@ export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl
             style={{ objectPosition: displayImagePosition(imgUrl) }}
           />
         </div>
-      ))}
+        )
+      })}
       
       {/* Dots Indicator */}
       {images.length > 1 && (
