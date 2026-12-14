@@ -108,6 +108,9 @@ const locations = [
     detail: 'Collaborate County · HMDA & TG RERA',
     match: 'shabad',
     projectMatch: 'collaborate',
+    // Poster supplied by Bhuwanta: the Isha Yoga centre planned in Shabad.
+    image: '/images/shabad-isha-yoga-centre.jpg',
+    imagePosition: '50% 30%',
   },
   {
     name: 'Sangareddy',
@@ -228,7 +231,7 @@ export default async function HomePage() {
           </div>
           <div className="location-grid">
             {locations.map((location, index) => {
-              const photo = projects.find(
+              const photo = ('image' in location && location.image) || projects.find(
                 (p) =>
                   (p.categoryTitle?.toLowerCase().includes(location.match) ||
                     p.name?.toLowerCase().includes(location.projectMatch)) &&
@@ -244,11 +247,11 @@ export default async function HomePage() {
                     {photo ? (
                       <SanityImage
                         src={photo}
-                        alt={`Project site in ${location.name}`}
+                        alt={'image' in location ? 'Isha Yoga centre planned in Shabad' : `Project site in ${location.name}`}
                         fill
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                         className="object-cover"
-                        style={{ objectPosition: displayImagePosition(photo) }}
+                        style={{ objectPosition: ('imagePosition' in location && location.imagePosition) || displayImagePosition(photo) }}
                       />
                     ) : (
                       <>
