@@ -42,6 +42,7 @@ import {
   type RegionDataset,
 } from '@/lib/layout3d/types'
 import { toLayoutOnly, toSatelliteView } from '@/lib/layout3d/layoutOnly'
+import { displayImagePosition, sanityImageAtWidth } from '@/lib/image-display'
 
 // Lead-capture download (same flow as the project page); loads on first use
 const DownloadPopup = dynamic(() => import('@/components/ui/DownloadPopup').then((m) => m.DownloadPopup), { ssr: false })
@@ -1096,7 +1097,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           <PanelHead kicker={project.location} title={project.projectName} onClose={() => setPanel(null)} />
           {project.images?.[0] && (
             // eslint-disable-next-line @next/next/no-img-element -- remote CMS image inside a client-only overlay
-            <img src={`${project.images[0]}?w=640&auto=format`} alt={project.projectName} className="mt-3 aspect-video w-full rounded-2xl object-cover" />
+            <img src={sanityImageAtWidth(project.images[0], 640)} alt={project.projectName} className="mt-3 aspect-video w-full rounded-2xl object-cover" style={{ objectPosition: displayImagePosition(project.images[0]) }} />
           )}
           {project.approvalBadge && (
             <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">

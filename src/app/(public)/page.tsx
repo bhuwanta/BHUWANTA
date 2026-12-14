@@ -20,12 +20,12 @@ import {
 } from 'lucide-react'
 import { generatePageMetadata } from '@/lib/seo'
 import { JsonLd, buildFaqSchema } from '@/components/seo/JsonLd'
-import { sanityFetch, projectsQuery, homeQuery } from '@/lib/sanity'
+import { sanityFetch, projectsQuery, homeQuery, projectVideosBySlugQuery } from '@/lib/sanity'
 import dynamic from 'next/dynamic'
 const ContactForm = dynamic(() =>
   import('@/components/ui/ContactForm').then((module) => module.ContactForm),
 )
-import { SanityImage } from '@/components/ui/SanityImage'
+import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { ImmersiveHero } from '@/components/ui/ImmersiveHero'
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter'
@@ -45,6 +45,7 @@ interface Project {
   name: string
   categoryTitle?: string
   images?: string[]
+  highlightPhotos?: string[] | null
 }
 const whyFeatures: Array<{ icon: LucideIcon; title: string }> = [
   { icon: ShieldCheck, title: 'HMDA Approved Layouts' },
@@ -162,6 +163,16 @@ export default async function HomePage() {
     return [{ title, image: item.image?.asset?.url || item.asset?.url }]
   })
   const projects = data?.projectEntries || []
+  // Featured Collaborate County slideshow: listing picture first, then the project's highlight photos.
+  const collaborate = await sanityFetch<{ images?: string[] | null; highlightImages?: { url?: string }[] | null } | null>({
+    query: projectVideosBySlugQuery,
+    params: { slug: COLLABORATE_COUNTY.slug },
+    tags: ['projects'],
+  }).catch(() => null)
+  const collaborateSlides = [
+    ...(collaborate?.images ?? []),
+    ...(collaborate?.highlightImages ?? []).map((image) => image.url),
+  ].filter((url): url is string => Boolean(url)).slice(0, 8) // a few slides keep the homepage light
   const projectsList = projects
     .filter((p) => p.name)
     .map((p) => ({ name: p.name, location: p.categoryTitle || '' }))
@@ -195,9 +206,7 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
-      <CollaborateCountyFeature
-        imageUrl={projects.find((p) => p.name?.toLowerCase().startsWith('collaborate'))?.images?.[0]}
-      />
+      <CollaborateCountyFeature images={collaborateSlides} />
       <section className="home-why" id="why-choose">
         <div className="site-container home-marquee-heading">
           <span className="eyebrow">Why Invest with Us</span>
@@ -227,12 +236,16 @@ export default async function HomePage() {
           </div>
           <div className="location-grid">
             {locations.map((location, index) => {
-              const photo = projects.find(
-                (p) =>
-                  (p.categoryTitle?.toLowerCase().includes(location.match) ||
-                    p.name?.toLowerCase().includes(location.projectMatch)) &&
-                  p.images?.length,
-              )?.images?.[0]
+              // Slideshow of the on-sale projects in this location: listing pictures, then highlight photos.
+              const slides = projects
+                .filter(
+                  (p) =>
+                    p.categoryTitle?.toLowerCase().includes(location.match) ||
+                    p.name?.toLowerCase().includes(location.projectMatch),
+                )
+                .flatMap((p) => [...(p.images ?? []), ...(p.highlightPhotos ?? [])])
+                .filter(Boolean)
+                .slice(0, 6)
               return (
                 <Link
                   href={location.href}
@@ -240,14 +253,8 @@ export default async function HomePage() {
                   className="location-card"
                 >
                   <div className={`location-art location-art-${index}`}>
-                    {photo ? (
-                      <SanityImage
-                        src={photo}
-                        alt={`Project site in ${location.name}`}
-                        fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                        className="object-cover"
-                      />
+                    {slides.length > 0 ? (
+                      <ProjectImageCarousel images={slides} projectName={location.name} fit="contain" />
                     ) : (
                       <>
                         <MapPin size={40} strokeWidth={1} />
@@ -380,7 +387,7 @@ export default async function HomePage() {
                   The high-velocity southern corridor directly connected to Rajiv Gandhi International Airport (RGIA) Shamshabad. Surrounded by multinational logistics hubs, Amazon Data Center, and upcoming industrial clusters, plots here deliver exceptional connectivity and strong appreciation.
                 </p>
               </div>
-              <div className="mt-4 flex flex-wrap gap-x-6">
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
                 <Link href="/projects?category=bangalore-highway" className="site-text-link text-xs font-semibold">
                   Explore Bangalore Highway Plots <ArrowUpRight size={16} />
                 </Link>

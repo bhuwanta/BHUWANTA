@@ -269,11 +269,11 @@ export async function ProjectLandingTemplate({ config }: { config: ProjectLandin
             </div>
 
             {config.relatedLinks.length > 0 && (
-              <div className="mt-8 pt-8 border-t border-brand-border flex flex-wrap gap-x-2 gap-y-1 text-sm text-brand-muted">
+              <div className="mt-8 pt-8 border-t border-brand-border flex flex-wrap items-baseline gap-x-3 gap-y-3 text-sm text-brand-muted">
                 <span>Related:</span>
                 {config.relatedLinks.map((link, i) => (
                   <span key={link.href}>
-                    <Link href={link.href} className="font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
+                    <Link href={link.href} className="inline-block py-2 font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
                     {i < config.relatedLinks.length - 1 ? ',' : ''}
                   </span>
                 ))}

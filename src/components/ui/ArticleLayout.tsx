@@ -111,11 +111,11 @@ export function ArticleLayout({
             )}
 
             {relatedLinks.length > 0 && (
-              <footer className="mt-16 pt-8 border-t border-brand-border flex flex-wrap gap-x-2 gap-y-1 text-sm text-brand-muted">
+              <footer className="mt-16 pt-8 border-t border-brand-border flex flex-wrap items-baseline gap-x-3 gap-y-3 text-sm text-brand-muted">
                 <span>Related:</span>
                 {relatedLinks.map((link, i) => (
                   <span key={link.href}>
-                    <Link href={link.href} className="font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
+                    <Link href={link.href} className="inline-block py-2 font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
                     {i < relatedLinks.length - 1 ? ',' : ''}
                   </span>
                 ))}

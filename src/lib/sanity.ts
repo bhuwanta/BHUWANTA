@@ -1,5 +1,6 @@
 import { createClient, type QueryParams } from 'next-sanity'
 import { createImageUrlBuilder } from '@sanity/image-url'
+import { correctImageUrls } from '@/lib/image-display'
 
 export const client = createClient({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
@@ -49,12 +50,14 @@ export async function sanityFetch<T>({
   params?: QueryParams
   tags?: string[]
 }): Promise<T> {
-  return client.fetch<T>(query, params, {
+  const data = await client.fetch<T>(query, params, {
     next: {
       revalidate: 60,
       tags,
     },
   })
+  // Trims images uploaded with a cut-off edge, everywhere they are used (see src/lib/image-display.ts).
+  return correctImageUrls(data)
 }
 
 // ================================
@@ -204,6 +207,8 @@ export const projectsQuery = `*[_type == "projects"][0]{
     googleMapsUrl,
     description,
     "images": images[].asset->url,
+    // Homepage location slideshows show these after the listing pictures.
+    "highlightPhotos": highlightImages[defined(asset._ref)].asset->url,
     "videoUrl": videoFile.asset->url,
     "videoUrls": videoFiles[].asset->url,
     youtubeUrl,

@@ -57,7 +57,7 @@ export function Navbar() {
             {navLinks.map(link => (
               <Link key={link.href} href={link.href} id={`nav-${link.label.toLowerCase().replaceAll(' ', '-')}`}
                 aria-current={active(link.href) ? 'page' : undefined}
-                className={cn('px-3 py-2 text-sm font-medium rounded-md transition-colors border', active(link.href) ? 'border-brand-gold text-brand-gold bg-transparent' : 'border-transparent text-white/85 hover:text-brand-gold hover:bg-white/5')}>
+                className={cn('inline-flex min-h-11 items-center px-3 py-2 text-sm font-medium rounded-md transition-colors border', active(link.href) ? 'border-brand-gold text-brand-gold bg-transparent' : 'border-transparent text-white/85 hover:text-brand-gold hover:bg-white/5')}>
                 {link.label}
               </Link>
             ))}

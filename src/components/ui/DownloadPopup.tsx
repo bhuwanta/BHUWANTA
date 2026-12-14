@@ -347,7 +347,7 @@ export function DownloadPopup({ isOpen, onClose, urls, projectName, documentType
                     </>
                   )}
                 </button>
-                <p className="text-[11px] text-center text-brand-deep/40 mt-3 font-medium">
+                <p className="text-xs text-center text-brand-deep/40 mt-3 font-medium">
                   Your information is kept 100% confidential.
                 </p>
               </div>
