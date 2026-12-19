@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, XCircle } from 'lucide-react'
 import { BrandLockup } from '@/components/layout/BrandLockup'
 import { updatePassword } from './actions'
 import { createClient } from '@/lib/supabase/client'
@@ -56,6 +56,8 @@ export default function UpdatePasswordPage() {
   const hasNumber = /[0-9]/.test(password);
   const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
   const isLengthValid = password.length >= 8 && password.length <= 20;
+  const passwordsMatch = password.length > 0 && password === confirmPassword;
+  const confirmStarted = confirmPassword.length > 0;
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
@@ -152,11 +154,38 @@ export default function UpdatePasswordPage() {
                 {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
+
+            {/* Live match check between the two password fields */}
+            <div
+              className="mt-3 bg-[#f7f8fa] p-3 rounded-lg border border-[#e8ecf2]"
+              aria-live="polite"
+            >
+              <div className="flex items-center gap-2 text-xs">
+                {confirmStarted && !passwordsMatch ? (
+                  <XCircle className="w-3.5 h-3.5 text-red-500" />
+                ) : (
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${passwordsMatch ? 'text-emerald-500' : 'text-[#5a6a82]/40'}`} />
+                )}
+                <span
+                  className={
+                    passwordsMatch
+                      ? 'text-emerald-700'
+                      : confirmStarted
+                        ? 'text-red-600'
+                        : 'text-[#5a6a82]'
+                  }
+                >
+                  {confirmStarted && !passwordsMatch
+                    ? 'Passwords do not match'
+                    : 'Both passwords match'}
+                </span>
+              </div>
+            </div>
           </div>
 
           <button
             type="submit"
-            disabled={isPending || !isLengthValid || !hasUpperCase || !hasNumber || !hasSpecialChar || password !== confirmPassword}
+            disabled={isPending || !isLengthValid || !hasUpperCase || !hasNumber || !hasSpecialChar || !passwordsMatch}
             className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 shadow-lg shadow-[#c4a55a]/20 hover:scale-[1.02] transition-transform disabled:opacity-70 flex items-center justify-center gap-2 mt-4"
           >
             {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
