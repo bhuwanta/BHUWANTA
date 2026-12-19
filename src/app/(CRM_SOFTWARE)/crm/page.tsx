@@ -3,13 +3,9 @@
 import { useState, useEffect } from 'react'
 import { 
   Users, 
-  PhoneOff, 
   Phone, 
-  XCircle, 
   Database, 
-  UserPlus, 
-  Star, 
-  Briefcase,
+  Circle,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -18,16 +14,16 @@ import {
   X
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { getLeadStatuses, type LeadStatus } from "./modules/actions";
 
 export default function DashboardPage() {
   const [totalLeads, setTotalLeads] = useState<number | null>(null)
   const [todaysLeads, setTodaysLeads] = useState<number | null>(null)
-  const [newLeads, setNewLeads] = useState<number | null>(null)
-  const [uncontacted, setUncontacted] = useState<number | null>(null)
-  const [contacted, setContacted] = useState<number | null>(null)
-  const [qualified, setQualified] = useState<number | null>(null)
-  const [rejected, setRejected] = useState<number | null>(null)
-  const [closed, setClosed] = useState<number | null>(null)
+  // KPI cards after Total / Today's are generated from Modules → Lead Statuses (name, colour,
+  // order, description), so adding / renaming / reordering a status there updates this page.
+  const [statuses, setStatuses] = useState<LeadStatus[]>([])
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({})
+  const statusByKey = Object.fromEntries(statuses.map(st => [st.key.toLowerCase(), st]))
   
   const [selectedFilter, setSelectedFilter] = useState<{ id: string, title: string } | null>(null)
   const [tableLeads, setTableLeads] = useState<any[]>([])
@@ -41,35 +37,22 @@ export default function DashboardPage() {
       const supabase = createClient();
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
-      const [
-        totalRes,
-        todaysRes,
-        newRes,
-        uncontactedRes,
-        contactedRes,
-        qualifiedRes,
-        rejectedRes,
-        closedRes
-      ] = await Promise.all([
+
+      const statusRes = await getLeadStatuses();
+      const list = statusRes.success ? statusRes.data : [];
+      setStatuses(list);
+
+      const [totalRes, todaysRes, ...perStatus] = await Promise.all([
         supabase.from('leads').select('*', { count: 'exact', head: true }),
         supabase.from('leads').select('*', { count: 'exact', head: true }).gte('created_at', today.toISOString()),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'new'),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'uncontacted'),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'contacted'),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'qualified'),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'rejected'),
-        supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', 'closed')
+        ...list.map(st => supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', st.key))
       ]);
-        
+
       if (!totalRes.error) setTotalLeads(totalRes.count || 0);
       if (!todaysRes.error) setTodaysLeads(todaysRes.count || 0);
-      if (!newRes.error) setNewLeads(newRes.count || 0);
-      if (!uncontactedRes.error) setUncontacted(uncontactedRes.count || 0);
-      if (!contactedRes.error) setContacted(contactedRes.count || 0);
-      if (!qualifiedRes.error) setQualified(qualifiedRes.count || 0);
-      if (!rejectedRes.error) setRejected(rejectedRes.count || 0);
-      if (!closedRes.error) setClosed(closedRes.count || 0);
+      const counts: Record<string, number> = {};
+      list.forEach((st, i) => { if (!perStatus[i].error) counts[st.key] = perStatus[i].count || 0 });
+      setStatusCounts(counts);
     }
     fetchLeads();
   }, [])
@@ -107,6 +90,11 @@ export default function DashboardPage() {
     }
     fetchFilteredLeads();
   }, [selectedFilter, currentPage]);
+
+  const statusBadgeClass = (key: string) => {
+    const st = statusByKey[(key || '').toLowerCase()]
+    return st ? `${st.color_bg} ${st.color_text} ${st.color_border || ''}` : 'bg-gray-50 text-gray-600 border-gray-100'
+  }
 
   const handleCardClick = (id: string, title: string) => {
     if (selectedFilter?.id === id) {
@@ -149,54 +137,17 @@ export default function DashboardPage() {
           onClick={() => handleCardClick('todays', "Today's Leads")}
           isSelected={selectedFilter?.id === 'todays'}
         />
-        <DashboardCard 
-          title="New Leads" 
-          value={newLeads !== null ? newLeads.toString() : '...'} 
-          description="Fresh enquiries"
-          icon={<UserPlus className="h-4 w-4 text-emerald-500" />} 
-          onClick={() => handleCardClick('new', 'New Leads')}
-          isSelected={selectedFilter?.id === 'new'}
-        />
-        <DashboardCard 
-          title="Uncontacted" 
-          value={uncontacted !== null ? uncontacted.toString() : '...'} 
-          description="Needs attention"
-          icon={<PhoneOff className="h-4 w-4 text-orange-500" />} 
-          onClick={() => handleCardClick('uncontacted', 'Uncontacted Leads')}
-          isSelected={selectedFilter?.id === 'uncontacted'}
-        />
-        <DashboardCard 
-          title="Contacted" 
-          value={contacted !== null ? contacted.toString() : '...'} 
-          description="Currently engaged"
-          icon={<Phone className="h-4 w-4 text-blue-500" />} 
-          onClick={() => handleCardClick('contacted', 'Contacted Leads')}
-          isSelected={selectedFilter?.id === 'contacted'}
-        />
-        <DashboardCard 
-          title="Qualified" 
-          value={qualified !== null ? qualified.toString() : '...'} 
-          description="High intent leads"
-          icon={<Star className="h-4 w-4 text-purple-500" />} 
-          onClick={() => handleCardClick('qualified', 'Qualified Leads')}
-          isSelected={selectedFilter?.id === 'qualified'}
-        />
-        <DashboardCard 
-          title="Closed" 
-          value={closed !== null ? closed.toString() : '...'} 
-          description="Successful deals"
-          icon={<Briefcase className="h-4 w-4 text-emerald-600" />} 
-          onClick={() => handleCardClick('closed', 'Closed Leads')}
-          isSelected={selectedFilter?.id === 'closed'}
-        />
-        <DashboardCard 
-          title="Rejected" 
-          value={rejected !== null ? rejected.toString() : '...'} 
-          description="Lost leads"
-          icon={<XCircle className="h-4 w-4 text-red-500" />} 
-          onClick={() => handleCardClick('rejected', 'Rejected Leads')}
-          isSelected={selectedFilter?.id === 'rejected'}
-        />
+        {statuses.map(st => (
+          <DashboardCard
+            key={st.key}
+            title={st.name}
+            value={statusCounts[st.key] !== undefined ? statusCounts[st.key].toString() : '...'}
+            description={st.description || 'Leads in this stage'}
+            icon={<Circle className={`h-4 w-4 fill-current ${st.color_text}`} />}
+            onClick={() => handleCardClick(st.key, `${st.name} Leads`)}
+            isSelected={selectedFilter?.id === st.key}
+          />
+        ))}
       </div>
 
       {selectedFilter && (
@@ -252,16 +203,9 @@ export default function DashboardPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`inline-flex px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider
-                          ${lead.status === 'new' ? 'bg-blue-50 text-blue-600 border border-blue-100' 
-                          : lead.status === 'contacted' ? 'bg-amber-50 text-amber-600 border border-amber-100'
-                          : lead.status === 'uncontacted' ? 'bg-orange-50 text-orange-600 border border-orange-100'
-                          : lead.status === 'qualified' ? 'bg-purple-50 text-purple-600 border border-purple-100'
-                          : lead.status === 'closed' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100'
-                          : lead.status === 'rejected' ? 'bg-red-50 text-red-600 border border-red-100'
-                          : 'bg-gray-50 text-gray-600 border border-gray-100'}`}
+                        <span className={`inline-flex px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass(lead.status)}`}
                         >
-                          {lead.status}
+                          {statusByKey[(lead.status || '').toLowerCase()]?.name || lead.status}
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-[#5a6a82]">
@@ -295,16 +239,9 @@ export default function DashboardPage() {
                         <Phone className="h-3 w-3 text-emerald-600" /> {lead.phone}
                       </a>
                     </div>
-                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider
-                      ${lead.status === 'new' ? 'bg-blue-50 text-blue-600 border border-blue-100' 
-                      : lead.status === 'contacted' ? 'bg-amber-50 text-amber-600 border border-amber-100'
-                      : lead.status === 'uncontacted' ? 'bg-orange-50 text-orange-600 border border-orange-100'
-                      : lead.status === 'qualified' ? 'bg-purple-50 text-purple-600 border border-purple-100'
-                      : lead.status === 'closed' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100'
-                      : lead.status === 'rejected' ? 'bg-red-50 text-red-600 border border-red-100'
-                      : 'bg-gray-50 text-gray-600 border border-gray-100'}`}
-                    >
-                      {lead.status}
+                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass(lead.status)}`}
+                        >
+                          {statusByKey[(lead.status || '').toLowerCase()]?.name || lead.status}
                     </span>
                   </div>
 
