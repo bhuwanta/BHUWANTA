@@ -990,9 +990,8 @@ export default function LeadsClient({
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
                 </th>
                 <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
-                  <div className="flex items-center">Status <SortIcon field="status" /></div>
+                  <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
-                <th className="w-[156px] px-3 py-2 font-medium whitespace-nowrap">Follow up</th>
                 {userRole === 'Super Admin' && (
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
                 )}
@@ -1082,9 +1081,9 @@ export default function LeadsClient({
                           </>
                         )}
                       </select>
-                    </td>
-                    <td className="px-3 py-2">
-                      <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                      <div className="mt-1.5">
+                        <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                      </div>
                     </td>
                     {userRole === 'Super Admin' && (
                       <td className="px-3 py-2 text-right">
@@ -1119,7 +1118,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={userRole !== 'Super Admin' ? 7 : 8} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={userRole !== 'Super Admin' ? 6 : 7} className="px-6 py-8 text-center text-[#5a6a82]">
                     No leads found.
                   </td>
                 </tr>
