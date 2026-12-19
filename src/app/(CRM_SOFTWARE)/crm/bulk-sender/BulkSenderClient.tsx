@@ -174,11 +174,11 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span className="font-semibold text-[#0f1d33]">{selected.size ? `${selected.size} selected` : 'No leads selected'}</span>
             {count > leads.length && (
-              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-[#1e3a5f] underline cursor-pointer disabled:opacity-60">
+              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#1e3a5f]/30 bg-white px-3 text-xs font-semibold text-[#1e3a5f] shadow-xs transition-colors hover:bg-[#eef4ff] cursor-pointer disabled:opacity-60">
                 {selectingAll && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Select all {count} matching
               </button>
             )}
-            {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="min-h-[32px] font-semibold text-[#5a6a82] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
+            {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="inline-flex min-h-[36px] items-center rounded-lg border border-[#e8ecf2] bg-white px-3 text-xs font-semibold text-[#5a6a82] transition-colors hover:bg-[#f3f5f8] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
           </div>
           <div className={`grid gap-2 sm:flex ${canDelete ? 'grid-cols-2' : 'grid-cols-3'}`}>
             <button type="button" onClick={() => open(selectedList, 'sms')} title={SMS_DISABLED_MESSAGE} aria-disabled="true" className={`${sendBtn} justify-center border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]`}><Smartphone className="h-4 w-4" /> SMS</button>
