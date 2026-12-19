@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -243,37 +243,17 @@ export default function LeadsClient({
   // Bulk Selection State
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
   
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [syncCountdown, setSyncCountdown] = useState(15 * 60) // 15 minutes
   
   // Mutex refs to synchronously prevent double clicks
   const isSubmittingLeadRef = useRef(false)
   const isDeletingLeadRef = useRef(false)
   const isBulkDeletingRef = useRef(false)
   const isExportingCsvRef = useRef(false)
-  const isSyncingRef = useRef(false)
   
   // Sort State
   type SortField = 'created_at' | 'name' | 'phone' | 'source_page' | 'status'
   const [sortField, setSortField] = useState<SortField>('created_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-
-  // Countdown Effect
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSyncCountdown(prev => {
-        if (prev <= 1) return 15 * 60;
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatCountdown = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   useEffect(() => {
     const supabase = createClient()
@@ -353,32 +333,6 @@ export default function LeadsClient({
     // Follow-up notes live in the Follow up → History tab, not in the message history
     setWhatsappActivities((data || []).filter((a: any) => !isFollowUpActivity(a.activity_type)))
     setIsLoadingActivities(false)
-  }
-
-  const handleManualSync = async () => {
-    if (isSyncingRef.current) return
-    isSyncingRef.current = true
-    setIsSyncing(true)
-    setSyncCountdown(15 * 60)
-    try {
-      const res = await fetch('/api/cron/meta-sync')
-      const data = await res.json()
-      if (data.error) {
-        alert('Sync error: ' + data.error)
-      } else {
-        let msg = `Sync complete! Processed ${data.processed || 0} leads from Meta (duplicates skipped).`
-        if (data.errors && data.errors.length > 0) {
-          msg += '\n\nHowever, some forms had errors:\n' + data.errors.join('\n')
-        }
-        alert(msg)
-        router.refresh()
-      }
-    } catch (err) {
-      alert('Failed to sync leads.')
-    } finally {
-      isSyncingRef.current = false
-      setIsSyncing(false)
-    }
   }
 
   const closeWhatsappHistory = () => {
@@ -718,18 +672,6 @@ export default function LeadsClient({
               </button>
             )}
 
-            {userRole === 'Super Admin' && (
-              <>
-                <button
-                  onClick={handleManualSync}
-                  disabled={isSyncing}
-                  className="inline-flex items-center gap-1.5 justify-center rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 disabled:pointer-events-none transition-colors"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                  {isSyncing ? 'Syncing...' : `Sync Meta (${formatCountdown(syncCountdown)})`}
-                </button>
-              </>
-            )}
           </div>
         </div>
 
