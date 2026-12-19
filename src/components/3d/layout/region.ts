@@ -130,7 +130,9 @@ export class RegionLayers {
     const pts = (line: [number, number][]) => line.map(([la, lo]) => toScene(la, lo))
 
     // ORR – cyan
-    for (const line of region.orr.lines) this.road(this.ringRoads, pts(line), '#22d3ee', '#0e7490')
+    // only the ring itself: short pieces in the data are interchange spurs (e.g. at Narsingi) that read as stray stubs
+    // (some files split the ring in two halves, so keep every long piece, not just the longest)
+    for (const line of region.orr.lines) if (line.length >= 20) this.road(this.ringRoads, pts(line), '#22d3ee', '#0e7490')
     // RRR – orange, only where its alignment is mapped
     const rrr = region.rrr.lines ?? (region.rrr.north ?? []).map((l) => ({ status: 'proposed' as const, l }))
     for (const { l } of rrr) this.road(this.ringRoads, pts(l), '#fb923c', '#c2410c')
@@ -144,23 +146,23 @@ export class RegionLayers {
     for (const lm of region.landmarks) {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
       else if (!/orr exit|nh-44 & orr|330 ft road|^parigi$/i.test(lm.n)) this.addArc(proj, lm) // no air arc from the project to ORR exits and the 330 ft road
-      const at = toScene(lm.lat, lm.lon)
-      // one thin red pin per place (the colour of each kind lives on its label)
-      this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
-      this.addGlow(at, landmarkHue(lm.n, lm.k))
+      // no marker at the place itself: the map stays clear until a place is picked in the
+      // Nearby list, which then shows that one place's pin (an HTML overlay)
     }
     for (const lk of region.links ?? []) {
       if (lk.ring) this.road(this.rings, pts(lk.l), lk.ringOnly && lk.tone !== 'red' ? '#f59e0b' : '#ef4444', lk.ringOnly && lk.tone !== 'red' ? '#78350f' : '#7f1d1d')
       if (lk.ringOnly) continue
-      if (lk.gold) {
+      if (lk.tone === 'gold') {
+        // straight gold line (metallic gold, not yellow), drawn over the red routes
+        this.line(this.nearby, pts(lk.l), '#7a5c12', 9, ORDER.routeFlow) // deep gold edge
+        this.line(this.nearby, pts(lk.l), '#d4af37', 5.5, ORDER.routeFlow) // metallic gold
+      } else if (lk.gold) {
         this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
         this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)
       } else if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
       else this.line(this.nearby, pts(lk.l), '#f59e0b', 4, ORDER.core, { dashed: true, dash: 900, gap: 500 })
     }
-    // A short beacon over the project, visible from every regional view
-    this.line(this.nearby, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 2600] })
-    this.line(this.rings, [proj, proj], '#facc15', 5, ORDER.beacon, { heights: [0, 6000] })
+    // no beacon pole over the project: its label sits right on the spot instead
   }
 
   /** Highways and lakes behind the regional views (loaded after the region file). */
