@@ -158,7 +158,7 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
             <table className="w-full min-w-[1150px] whitespace-nowrap text-left text-sm">
               <thead className="bg-[#f7f8fa] text-xs uppercase tracking-wide text-[#5a6a82]">
                 <tr>
-                  {['Sr. No', 'Invoice No', 'Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Towards', 'Mode', 'Actions'].map((h) => (
+                  {['Sr. No', 'Invoice No / Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Towards', 'Mode', 'Actions'].map((h) => (
                     <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''} ${h === 'Actions' ? 'text-center' : ''}`}>{h}</th>
                   ))}
                 </tr>
@@ -167,8 +167,7 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
                 {filtered.map((r, i) => (
                   <tr key={r.id} className="align-middle hover:bg-[#fafbfc]">
                     <td className="px-4 py-3 text-[#5a6a82]">{i + 1}</td>
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</td>
-                    <td className="px-4 py-3 text-[#0f1d33]">{fmtDate(invDate(r))}</td>
+                    <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</span><span className="text-[#5a6a82]"> · {fmtDate(invDate(r))}</span></td>
                     <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-[#0f1d33]" title={`${r.first_name} ${r.surname} · ${r.email}`}>{r.first_name} {r.surname}</td>
                     <td className="px-4 py-3"><a href={`tel:${r.mobile}`} className="text-[#0f1d33] hover:text-[#b08d3e]">{r.mobile}</a></td>
                     <td className="max-w-[170px] truncate px-4 py-3 text-[#0f1d33]" title={`${r.project_name} · ${r.location}`}>{r.project_name}</td>
