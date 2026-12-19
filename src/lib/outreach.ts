@@ -34,7 +34,14 @@ export function whatsappChatUrl(phone: string | null | undefined, text: string):
   return key ? `https://wa.me/${key.slice(1)}?text=${encodeURIComponent(text)}` : null
 }
 
-export const isValidEmail = (email: string | null | undefined) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim())
+/** The WhatsApp bot gives phone-only leads a made-up address (917...@whatsapp.lead). It can't receive mail. */
+export const isPlaceholderEmail = (email: string | null | undefined) => /@whatsapp\.lead$/i.test(String(email || '').trim())
+/** A real, deliverable address, or '' (blank, malformed or a bot placeholder). */
+export const realEmail = (email: string | null | undefined) => {
+  const e = String(email || '').trim()
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !isPlaceholderEmail(e) ? e : ''
+}
+export const isValidEmail = (email: string | null | undefined) => !!realEmail(email)
 
 /** Escapes text and turns line breaks into a simple HTML email body. */
 export function textToEmailHtml(text: string): string {

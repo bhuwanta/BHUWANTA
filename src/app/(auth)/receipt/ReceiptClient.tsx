@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import Image from 'next/image'
-import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
+import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, RotateCcw } from 'lucide-react'
 import { generateReceipt, resendEmail, type ReceiptResult } from './actions'
-import { EMAIL_RE, LIMITS, LOGO_MAX_BYTES, PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
+import { EMAIL_RE, LIMITS, PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
 
 const GREEN = '#0b3d20'
 const GOLD = '#d4a017'
@@ -52,12 +52,13 @@ function Ticks({ name, options, value, onChange }: { name: string; options: read
 }
 
 /** `today` is the current date in India (YYYY-MM-DD): the default and latest allowed invoice date. */
-export default function ReceiptClient({ projects, today, initialTail }: { projects: ProjectOption[]; today: string; initialTail: string }) {
+export default function ReceiptClient({ projects, today, initialTail, statuses = [], logoUrl = '' }: { logoUrl?: string; projects: ProjectOption[]; today: string; initialTail: string; statuses?: { key: string; name: string }[] }) {
   const [firstName, setFirstName] = useState('')
   const [surname, setSurname] = useState('')
   const [mobile, setMobile] = useState('')
   const [email, setEmail] = useState('')
   const [address, setAddress] = useState('')
+  const [leadStatus, setLeadStatus] = useState(() => (statuses.some((x) => x.key === 'new') ? 'new' : (statuses[0]?.key ?? '')))
   const [projectSel, setProjectSel] = useState('')
   const [projectOther, setProjectOther] = useState('')
   const [locationSel, setLocationSel] = useState('')
@@ -71,12 +72,9 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
   const [mode, setMode] = useState('')
   const [txn, setTxn] = useState('')
   const [notes, setNotes] = useState('')
-  const [logoFile, setLogoFile] = useState<File | null>(null)
-  const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Extract<ReceiptResult, { ok: true }> | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
   // Blocks a second submit in the same tick, before `pending` re-renders the button.
   const submitting = useRef(false)
   // Freeze the page behind the "Generating…" box so it can't scroll (incl. iOS rubber-banding).
@@ -112,16 +110,6 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
     EMAIL_RE.test(email.trim()) && projectName && plotNo.trim() && invoiceDate &&
     plotArea.trim() && location && amountNum > 0 && towards && mode
 
-  function pickLogo(f: File | null) {
-    if (f && (!['image/png', 'image/jpeg'].includes(f.type) || f.size > LOGO_MAX_BYTES)) {
-      setError('Logo must be a PNG or JPG under 500 KB.')
-      if (fileRef.current) fileRef.current.value = ''
-      return
-    }
-    if (logoPreview) URL.revokeObjectURL(logoPreview)
-    setLogoFile(f)
-    setLogoPreview(f ? URL.createObjectURL(f) : null)
-  }
 
   // onSubmit (not <form action>): a form action runs inside a React transition, so the
   // "Generating…" state would only paint after the server had already answered.
@@ -187,7 +175,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
     setPlotNo(''); setPlotArea(''); setLocationSel(''); setLocationOther(''); setAmount(''); setTowards(''); setMode('')
     setInvoiceDate(today)
     setInvoiceTail(randomInvoiceTail())
-    setTxn(''); setNotes(''); pickLogo(null); setResult(null); setError(null)
+    setTxn(''); setNotes(''); setLeadStatus(statuses.some((x) => x.key === 'new') ? 'new' : (statuses[0]?.key ?? '')); setResult(null); setError(null)
   }
 
   return (
@@ -263,21 +251,19 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
             {/* Honeypot: hidden from people, filled by bots */}
             <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
-            {/* Logo, centred */}
+            {/* Logo, centred: the company logo from the CRM (Settings → Branding), else the Bhuwanta badge.
+                The CRM logo is a square image with its own gold ring, so it is clipped to a circle with no extra frame. */}
             <div className="flex flex-col items-center text-center">
-              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28" style={{ background: logoPreview ? '#fff' : GREEN, boxShadow: `0 0 0 3px ${GOLD}` }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {logoPreview ? <img src={logoPreview} alt="Logo" className="max-h-full max-w-full object-contain p-2" />
-                  : <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority />}
-              </div>
-              <p className="mt-2 text-xs text-[#46544c]">{logoFile ? logoFile.name : 'Bhuwanta logo (default)'}</p>
-              <div className="mt-1 flex gap-4 text-xs">
-                <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 font-semibold text-[#b8860b]">
-                  <ImagePlus className="h-3.5 w-3.5" /> Use a different logo
-                </button>
-                {logoFile && <button type="button" onClick={() => { pickLogo(null); if (fileRef.current) fileRef.current.value = '' }} className="font-semibold text-[#46544c]">Remove</button>}
-              </div>
-              <input ref={fileRef} name="logo" type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => pickLogo(e.target.files?.[0] ?? null)} />
+              {logoUrl ? (
+                <div className="h-24 w-24 overflow-hidden rounded-full sm:h-28 sm:w-28">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={logoUrl} alt="Bhuwanta Developers" className="h-full w-full object-cover" />
+                </div>
+              ) : (
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28" style={{ background: GREEN, boxShadow: `0 0 0 3px ${GOLD}` }}>
+                  <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority />
+                </div>
+              )}
             </div>
 
             {/* Invoice date + number, first thing on the form */}
@@ -308,6 +294,17 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   <input id="email" name="email" type="email" required maxLength={LIMITS.email} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@email.com" className={input} /></div>
                 <div className="sm:col-span-2"><label htmlFor="address" className={label}>Address <span className="font-normal normal-case">(optional)</span></label>
                   <input id="address" name="address" maxLength={LIMITS.address} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Flat 201, Sri Sai Residency, Madhapur, Hyderabad - 500081" className={input} /></div>
+                {statuses.length > 0 && (
+                  <div><label htmlFor="leadStatus" className={label}>Lead status{star}</label>
+                    <div className="relative">
+                      <select id="leadStatus" name="leadStatus" required value={leadStatus} onChange={(e) => setLeadStatus(e.target.value)}
+                        className={`${selectCls} font-semibold text-white`} style={{ background: GREEN, borderColor: GREEN }}>
+                        {statuses.map((st) => <option key={st.key} value={st.key} style={{ color: '#0b3d20', background: '#fff' }}>{st.name}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white" />
+                    </div>
+                  </div>
+                )}
               </div>
             </Section>
 
@@ -364,8 +361,8 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                 <div><label htmlFor="transactionRef" className={label}>Transaction / Cheque no. <span className="font-normal normal-case">(optional)</span></label>
                   <input id="transactionRef" name="transactionRef" maxLength={LIMITS.transactionRef} value={txn} onChange={(e) => setTxn(e.target.value)} placeholder="UPI/4412908817" className={input} /></div>
                 <div><label htmlFor="notes" className={label}>Notes <span className="font-normal normal-case">(optional)</span></label>
-                  <textarea id="notes" name="notes" maxLength={LIMITS.notes} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance due within 30 days of booking." className={input} />
-                  <p className="mt-1 text-right text-xs text-[#46544c]/70">{notes.length}/{LIMITS.notes}</p></div>
+                  <textarea id="notes" name="notes" maxLength={LIMITS.notes} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance due within 30 days of booking." className={`${input} resize-none`} />
+                  <p className={`mt-1 text-right text-xs tabular-nums ${notes.length >= LIMITS.notes ? "font-semibold text-[#b8860b]" : "text-[#46544c]"}`} aria-live="polite">{notes.length}/{LIMITS.notes}</p></div>
 
               </div>
             </Section>

@@ -69,7 +69,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
   const [editingStatus, setEditingStatus] = useState<LeadStatus | null>(null)
   const [name, setName] = useState('')
   const [sortOrder, setSortOrder] = useState<number>(50)
-  const [selectedPalette, setSelectedPalette] = useState(STATUS_COLOR_PALETTES[1]) // Default Blue
+  const [selectedPalette, setSelectedPalette] = useState(STATUS_COLOR_PALETTES[9]) // Neutral slate (only New / Rejected keep colour)
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isSubmittingRef = useRef(false)
@@ -110,7 +110,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
     // Pick next logical sort order (highest + 10)
     const maxOrder = statuses.reduce((max, s) => Math.max(max, s.sort_order || 0), 0)
     setSortOrder(maxOrder + 10)
-    setSelectedPalette(STATUS_COLOR_PALETTES[1])
+    setSelectedPalette(STATUS_COLOR_PALETTES[9])
     setFormError('')
     setIsModalOpen(true)
   }
@@ -122,7 +122,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
     setSortOrder(st.sort_order || 50)
     const matchingPalette = STATUS_COLOR_PALETTES.find(
       p => p.bg === st.color_bg && p.text === st.color_text
-    ) || STATUS_COLOR_PALETTES[1]
+    ) || STATUS_COLOR_PALETTES[9]
     setSelectedPalette(matchingPalette)
     setFormError('')
     setIsModalOpen(true)
@@ -515,33 +515,6 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
                 <p className="text-[11px] text-[#5a6a82] mt-1">
                   Lower numbers appear first in the CRM status dropdown (e.g. 10, 20, 30...).
                 </p>
-              </div>
-
-              {/* Color Palette Selector */}
-              <div>
-                <label className="block text-xs font-semibold text-[#0f1d33] uppercase tracking-wider mb-1.5">
-                  Badge Color Palette
-                </label>
-                <div className="grid grid-cols-5 gap-2">
-                  {STATUS_COLOR_PALETTES.map((palette) => {
-                    const isSelected = selectedPalette.id === palette.id
-                    return (
-                      <button
-                        type="button"
-                        key={palette.id}
-                        onClick={() => setSelectedPalette(palette)}
-                        className={`flex flex-col items-center justify-center p-2 rounded-lg border text-xs font-medium transition-all ${
-                          isSelected 
-                            ? 'border-[#1e3a5f] ring-2 ring-[#1e3a5f]/20 bg-[#f8fafc]' 
-                            : 'border-[#e8ecf2] hover:border-gray-300'
-                        }`}
-                      >
-                        <span className={`w-4 h-4 rounded-full ${palette.dot} mb-1`} />
-                        <span className="text-[10px] text-[#5a6a82] capitalize">{palette.label.split(' ')[0]}</span>
-                      </button>
-                    )
-                  })}
-                </div>
               </div>
 
               {/* Live Preview */}

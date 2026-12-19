@@ -167,7 +167,7 @@ export async function updateLead(id: string, formData: FormData) {
       status: status || 'new',
       location: location || null,
       project: project || null,
-      enquiry_type: enquiry_type || null,
+      ...(formData.has('enquiry_type') ? { enquiry_type: enquiry_type || null } : {}),
       ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
       updated_at: new Date().toISOString()
     })
