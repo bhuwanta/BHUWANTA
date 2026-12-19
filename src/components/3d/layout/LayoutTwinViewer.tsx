@@ -149,6 +149,14 @@ function detectQuality(): Quality {
 
 const PLACE_PRIORITY: Record<string, number> = { town: 52, suburb: 45, village: 42, hamlet: 32, college: 56, university: 56, hospital: 50, townhall: 50 }
 
+/** Middle of the gold triangle drawn on the Nearby map (its links with tone 'gold'), or null. */
+function goldCentre(region: RegionDataset): [number, number] | null {
+  const pts = (region.links ?? []).filter((k) => k.tone === 'gold').flatMap((k) => k.l as [number, number][])
+  const c = [...new Map(pts.map((p) => [p.join(','), p])).values()]
+  if (!c.length) return null
+  return [c.reduce((s, p) => s + p[0], 0) / c.length, c.reduce((s, p) => s + p[1], 0) / c.length]
+}
+
 export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -479,6 +487,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       const rrrPts = [...(region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []), ...(region.rrr.southIndicative ? [region.rrr.southIndicative] : [])].flat() as [number, number][]
       ringSides(rrrPts).forEach((p, k) => pin(`r:nb-rrr:${k}`, p[0], p[1], 160, 0, true))
       if (sceneMode === 'nearby') {
+        // badge at the middle of the gold triangle (average of its corners)
+        const gold = goldCentre(region)
+        if (gold) pin('r:gold', gold[0], gold[1], 240, 0, true)
         // the ORR exits closest to the project
         region.landmarks.forEach((l, i) => NEARBY_EXITS.test(l.n) && pin(`r:exit:${i}`, l.lat, l.lon, 170, 0, true))
       }
@@ -723,6 +734,13 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">{project.location.split(',')[0]}</div>
               </div>
             </div>
+            {goldCentre(region) && (
+              <div ref={setRef('r:gold')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                <div className="whitespace-nowrap rounded-xl border border-amber-300/60 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl">
+                  <div className="text-[13px] font-black text-white">Total 3600 Acres</div>
+                </div>
+              </div>
+            )}
             {region.landmarks.map((l, i) => (
               <div key={l.n} ref={setRef(`r:lm:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
                 {(() => {
