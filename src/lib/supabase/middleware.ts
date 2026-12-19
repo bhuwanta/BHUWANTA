@@ -54,6 +54,15 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse
   }
 
+  // The password-reset page must open whatever session cookie the browser
+  // already carries: the recovery link sets its own session on the page, and an
+  // older cookie (another account, a BDCP login, a disabled or Telecaller user)
+  // used to bounce the visitor to /crm/login before the page could load. The
+  // page's own server action re-checks the user with getUser().
+  if (request.nextUrl.pathname === '/crm/update-password') {
+    return supabaseResponse
+  }
+
   // /crm/login and /crm/update-password are the ONLY exemptions on purpose: 
   // /crm/signup is left to fall through to this redirect so nobody can self-register a CRM
   // account. CRM users are created by an admin. Don't add it here.
