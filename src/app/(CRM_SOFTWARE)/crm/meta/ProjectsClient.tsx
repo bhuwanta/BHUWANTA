@@ -173,7 +173,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
     const connected = q.get('meta_connected')
     if (!error && connected === null) return
     if (error) {
-      toast.error('Could not connect to Meta', { description: error, duration: 12000 })
+      toast.error('Could not connect to Meta', { description: error, duration: 12000, closeButton: true })
     } else {
       const n = Number(connected) || 0
       const account = q.get('meta_account') || 'your Facebook account'
@@ -182,6 +182,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
       toast.success(`Connected ${account}: ${n} page${n === 1 ? '' : 's'} added`, {
         description: [noForms ? `${noForms} page${noForms === 1 ? ' has' : 's have'} no lead forms and ${noForms === 1 ? 'was' : 'were'} skipped.` : '', failed ? `${failed} could not be connected.` : '', 'Turn on the forms you want, and use Sync past leads to bring in older leads.'].filter(Boolean).join(' '),
         duration: 12000,
+        closeButton: true,
       })
     }
     window.history.replaceState(null, '', window.location.pathname)
