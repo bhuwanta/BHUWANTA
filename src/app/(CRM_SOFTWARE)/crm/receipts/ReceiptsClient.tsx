@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, Mail, MessageCircle, X } from 'lucide-react'
+import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, ChevronDown, X } from 'lucide-react'
 import type { ReceiptRow } from '@/lib/receipt/saved'
 import { PAYMENT_MODES, PAYMENT_TOWARDS, formatAmount } from '@/lib/receipt/format'
 import { downloadReceiptPdf } from './actions'
@@ -11,14 +11,6 @@ const fmtDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00+05:30`).toLo
 const invDate = (r: ReceiptRow) => (r.invoice_date ?? r.created_at).slice(0, 10)
 const field = 'rounded-lg border border-[#e8ecf2] bg-white px-3 py-2 text-sm text-[#0f1d33] focus:border-[#c4a55a] focus:outline-none focus:ring-1 focus:ring-[#c4a55a]'
 
-function Status({ s, icon: Icon, label }: { s: string | null; icon: typeof Mail; label: string }) {
-  const ok = s === 'sent'
-  return (
-    <span title={s ?? 'not attempted'} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${ok ? 'bg-emerald-50 text-emerald-700' : s ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-500'}`}>
-      <Icon className="h-3 w-3" /> {label} {ok ? '✓' : s ? '!' : '–'}
-    </span>
-  )
-}
 
 /** CSV cell: quoted, and formula-looking text neutralised so Excel won't execute it. */
 const csvCell = (v: unknown) => {
@@ -130,14 +122,20 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, invoice no., mobile, email, project, plot…" className={`${field} w-full pl-9`} aria-label="Search receipts" />
         </label>
-        <select value={towards} onChange={(e) => setTowards(e.target.value)} className={field} aria-label="Payment towards">
+        <div className="relative">
+        <select value={towards} onChange={(e) => setTowards(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment towards">
           <option value="">All payment types</option>
           {PAYMENT_TOWARDS.map((t) => <option key={t}>{t}</option>)}
         </select>
-        <select value={mode} onChange={(e) => setMode(e.target.value)} className={field} aria-label="Payment mode">
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+        </div>
+        <div className="relative">
+        <select value={mode} onChange={(e) => setMode(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment mode">
           <option value="">All modes</option>
           {PAYMENT_MODES.map((m) => <option key={m}>{m}</option>)}
         </select>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+        </div>
         <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={field} aria-label="From date" title="From date" />
         <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={field} aria-label="To date" title="To date" />
         {filtersOn ? (
@@ -157,39 +155,28 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
         <>
           {/* Desktop / tablet: table */}
           <div className="hidden overflow-x-auto rounded-xl border border-[#e8ecf2] bg-white shadow-sm md:block">
-            <table className="w-full min-w-[1100px] text-left text-sm">
+            <table className="w-full min-w-[1150px] whitespace-nowrap text-left text-sm">
               <thead className="bg-[#f7f8fa] text-xs uppercase tracking-wide text-[#5a6a82]">
                 <tr>
-                  {['Invoice No', 'Date', 'Customer', 'Contact', 'Project / Plot', 'Amount', 'Towards / Mode', 'Sent', ''].map((h) => (
-                    <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''}`}>{h}</th>
+                  {['Sr. No', 'Invoice No', 'Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Towards', 'Mode', 'Actions'].map((h) => (
+                    <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''} ${h === 'Actions' ? 'text-center' : ''}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#eef1f5]">
-                {filtered.map((r) => (
-                  <tr key={r.id} className="align-top hover:bg-[#fafbfc]">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[#0f1d33]">{fmtDate(invDate(r))}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-[#0f1d33]">{r.first_name} {r.surname}</p>
-                      {r.address && <p className="max-w-[220px] truncate text-xs text-[#5a6a82]" title={r.address}>{r.address}</p>}
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <a href={`tel:${r.mobile}`} className="block whitespace-nowrap text-[#0f1d33] hover:text-[#b08d3e]">{r.mobile}</a>
-                      <a href={`mailto:${r.email}`} className="block max-w-[200px] truncate text-[#5a6a82] hover:text-[#b08d3e]" title={r.email}>{r.email}</a>
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      <p className="font-semibold text-[#0f1d33]">{r.project_name}</p>
-                      <p className="text-[#5a6a82]">Plot {r.plot_no} · {r.plot_size}</p>
-                      <p className="text-[#5a6a82]">{r.location}</p>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-bold text-[#0f1d33]">{inr(Number(r.amount))}</td>
-                    <td className="px-4 py-3 text-xs">
-                      <p className="text-[#0f1d33]">{r.payment_towards}</p>
-                      <p className="text-[#5a6a82]">{r.payment_mode}{r.transaction_ref ? ` · ${r.transaction_ref}` : ''}</p>
-                    </td>
-                    <td className="px-4 py-3"><div className="flex flex-col gap-1"><Status s={r.email_status} icon={Mail} label="Email" /><Status s={r.whatsapp_status} icon={MessageCircle} label="WhatsApp" /></div></td>
-                    <td className="px-4 py-3 text-right"><DownloadBtn no={r.receipt_no} /></td>
+                {filtered.map((r, i) => (
+                  <tr key={r.id} className="align-middle hover:bg-[#fafbfc]">
+                    <td className="px-4 py-3 text-[#5a6a82]">{i + 1}</td>
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</td>
+                    <td className="px-4 py-3 text-[#0f1d33]">{fmtDate(invDate(r))}</td>
+                    <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-[#0f1d33]" title={`${r.first_name} ${r.surname} · ${r.email}`}>{r.first_name} {r.surname}</td>
+                    <td className="px-4 py-3"><a href={`tel:${r.mobile}`} className="text-[#0f1d33] hover:text-[#b08d3e]">{r.mobile}</a></td>
+                    <td className="max-w-[170px] truncate px-4 py-3 text-[#0f1d33]" title={`${r.project_name} · ${r.location}`}>{r.project_name}</td>
+                    <td className="max-w-[150px] truncate px-4 py-3 text-[#5a6a82]" title={`Plot ${r.plot_no} · ${r.plot_size}`}>{r.plot_no} · {r.plot_size}</td>
+                    <td className="px-4 py-3 text-right font-bold text-[#0f1d33]">{inr(Number(r.amount))}</td>
+                    <td className="px-4 py-3 text-[#0f1d33]">{r.payment_towards}</td>
+                    <td className="px-4 py-3 text-[#5a6a82]">{r.payment_mode}</td>
+                    <td className="px-4 py-3 text-center"><DownloadBtn no={r.receipt_no} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -198,11 +185,11 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
 
           {/* Phone: cards */}
           <div className="space-y-3 md:hidden">
-            {filtered.map((r) => (
+            {filtered.map((r, i) => (
               <div key={r.id} className="rounded-xl border border-[#e8ecf2] bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</p>
+                    <p className="font-mono text-xs font-semibold text-[#b08d3e]"><span className="text-[#5a6a82]">#{i + 1}</span> {r.receipt_no}</p>
                     <p className="mt-0.5 font-semibold text-[#0f1d33]">{r.first_name} {r.surname}</p>
                     <p className="text-xs text-[#5a6a82]">{fmtDate(invDate(r))} · {r.project_name} · Plot {r.plot_no}</p>
                   </div>
@@ -210,8 +197,7 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
                 </div>
                 <p className="mt-2 text-xs text-[#5a6a82]">{r.payment_towards} · {r.payment_mode}</p>
                 <p className="truncate text-xs text-[#5a6a82]">{r.mobile} · {r.email}</p>
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-1"><Status s={r.email_status} icon={Mail} label="Email" /><Status s={r.whatsapp_status} icon={MessageCircle} label="WhatsApp" /></div>
+                <div className="mt-3 flex justify-end">
                   <DownloadBtn no={r.receipt_no} />
                 </div>
               </div>
