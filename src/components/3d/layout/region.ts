@@ -152,7 +152,11 @@ export class RegionLayers {
     for (const lk of region.links ?? []) {
       if (lk.ring) this.road(this.rings, pts(lk.l), lk.ringOnly && lk.tone !== 'red' ? '#f59e0b' : '#ef4444', lk.ringOnly && lk.tone !== 'red' ? '#78350f' : '#7f1d1d')
       if (lk.ringOnly) continue
-      if (lk.gold) {
+      if (lk.tone === 'gold') {
+        // solid gold road, drawn over the red routes it follows
+        this.line(this.nearby, pts(lk.l), '#92400e', 9, ORDER.routeFlow)
+        this.line(this.nearby, pts(lk.l), '#fbbf24', 5.5, ORDER.routeFlow)
+      } else if (lk.gold) {
         this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
         this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)
       } else if (lk.road) this.road(this.nearby, pts(lk.l), lk.hl ? '#ef4444' : '#f97316', lk.hl ? '#7f1d1d' : '#9a3412')
