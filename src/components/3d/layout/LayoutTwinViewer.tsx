@@ -5,6 +5,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import {
   ArrowLeft,
+  ChevronDown,
   CheckCircle2,
   Download,
   Eye,
@@ -832,40 +833,39 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         </div>
       </div>
 
-      {/* ───────────── Main menu: numbered list (desktop) / strip (phone) ───────────── */}
-      <nav data-ui-chrome data-inset="right" aria-label="Layout views" className="absolute right-4 top-[max(5rem,calc(env(safe-area-inset-top)+4rem))] z-30 hidden w-60 flex-col gap-2 desk:flex">
-        {menuItems.map((m, i) => (
-          <MenuPill key={m.key} n={i + 1} label={m.label} color={m.color} active={menu === m.key} onClick={() => onMenu(m.key)} />
-        ))}
-        <MenuPill n={menuItems.length + 1} label="View in Google Maps" color="#6366f1" href={project.googleMapsUrl} />
-        {hasBrochure && (
-          <MenuPill
-            icon={<Download className="h-3.5 w-3.5" />}
-            label="Download Brochure"
-            color="#3b82f6"
-            onClick={() => setDownload({ urls: project.brochureUrls ?? [], documentType: 'Brochure' })}
-          />
-        )}
-      </nav>
-      <nav
-        data-ui-chrome
-        data-inset="bottom"
-        aria-label="Layout views"
-        className="absolute inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 flex gap-1.5 overflow-x-auto px-3 desk:hidden [scrollbar-width:none]"
-      >
-        {menuItems.map((m, i) => (
-          <MenuChip key={m.key} n={i + 1} label={m.short} color={m.color} active={menu === m.key} onClick={() => onMenu(m.key)} />
-        ))}
-        <MenuChip n={menuItems.length + 1} label="Maps" color="#6366f1" href={project.googleMapsUrl} />
-        {hasBrochure && (
-          <MenuChip
-            icon={<Download className="h-3 w-3" />}
-            label="Brochure"
-            color="#3b82f6"
-            onClick={() => setDownload({ urls: project.brochureUrls ?? [], documentType: 'Brochure' })}
-          />
-        )}
-      </nav>
+      {/* ───────────── Main menu: one dropdown (top right on desktop, bottom left on phones) ───────────── */}
+      {(['desk', 'phone'] as const).map((place) => (
+        <nav
+          key={place}
+          data-ui-chrome
+          data-inset={place === 'desk' ? 'right' : 'bottom'}
+          aria-label="Layout views"
+          className={
+            place === 'desk'
+              ? 'absolute right-4 top-[max(5rem,calc(env(safe-area-inset-top)+4rem))] z-30 hidden w-64 desk:block'
+              : 'absolute left-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 w-60 desk:hidden'
+          }
+        >
+          <ViewDropdown opensUp={place === 'phone'} items={menuItems} active={menu}>
+            {(close) => (
+              <>
+                {menuItems.map((m, i) => (
+                  <MenuPill key={m.key} n={i + 1} label={m.label} color={m.color} active={menu === m.key} onClick={() => { close(); onMenu(m.key) }} />
+                ))}
+                <MenuPill n={menuItems.length + 1} label="View in Google Maps" color="#6366f1" href={project.googleMapsUrl} onClick={close} />
+                {hasBrochure && (
+                  <MenuPill
+                    icon={<Download className="h-3.5 w-3.5" />}
+                    label="Download Brochure"
+                    color="#3b82f6"
+                    onClick={() => { close(); setDownload({ urls: project.brochureUrls ?? [], documentType: 'Brochure' }) }}
+                  />
+                )}
+              </>
+            )}
+          </ViewDropdown>
+        </nav>
+      ))}
 
       {/* ───────────── Tools ───────────── */}
       <div
@@ -1104,6 +1104,18 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <CheckCircle2 className="h-3.5 w-3.5" /> {project.approvalBadge} approved
             </div>
           )}
+          {project.highlights && project.highlights.length > 0 && (
+            <>
+              <div className="mt-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Project highlights</div>
+              <ul className="mt-2 grid gap-1.5">
+                {project.highlights.map((h) => (
+                  <li key={h} className="flex items-start gap-2 text-sm text-slate-200">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> {h}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <dl className="mt-3 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5 text-sm">
             {project.ventures.map((v) => {
               const n = data?.plots.filter((p) => p.v === v.key).length ?? 0
@@ -1137,19 +1149,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       {/* Nearby locations: project highlights + connectivity */}
       {panel === 'nearby' && (
         <aside data-ui-chrome data-inset="sheet" className={regionDrawerCls}>
-          <PanelHead kicker="Nearby locations" title="Project highlights" onClose={() => setPanel(null)} />
-          {project.highlights && project.highlights.length > 0 && (
-            <ul className="mt-3 grid gap-1.5">
-              {project.highlights.map((h) => (
-                <li key={h} className="flex items-start gap-2 text-sm text-slate-200">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> {h}
-                </li>
-              ))}
-            </ul>
-          )}
+          <PanelHead kicker={project.location} title="Nearby locations" onClose={() => setPanel(null)} />
           {region && (
             <>
-              <div className="mt-5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Connectivity (by road, approx.)</div>
+              <div className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Connectivity (by road, approx.)</div>
               <ul className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5">
                 {highlights.map((l) => (
                   <li key={l.n}>
@@ -1307,7 +1310,7 @@ function MenuPill({ n, icon, label, color, active, onClick, href }: MenuItemProp
     </>
   )
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cls} onClick={onClick}>
       {inner}
     </a>
   ) : (
@@ -1317,27 +1320,57 @@ function MenuPill({ n, icon, label, color, active, onClick, href }: MenuItemProp
   )
 }
 
-/** Phone menu chip. */
-function MenuChip({ n, icon, label, color, active, onClick, href }: MenuItemProps) {
-  const cls = `flex shrink-0 items-center gap-1.5 rounded-full border py-1.5 pl-1.5 pr-3 text-xs font-bold ${
-    active ? 'border-blue-300/60 bg-blue-600 text-white' : 'border-white/10 bg-slate-950/85 text-slate-100 backdrop-blur-xl'
-  }`
-  const inner = (
-    <>
-      <span className="grid h-6 w-6 place-items-center rounded-full text-[11px] font-black text-white" style={{ background: active ? 'rgba(255,255,255,0.25)' : color }}>
-        {icon ?? n}
-      </span>
-      {label}
-    </>
-  )
-  return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
-      {inner}
-    </a>
-  ) : (
-    <button type="button" onClick={onClick} className={cls} aria-pressed={active}>
-      {inner}
-    </button>
+/** The views menu as one dropdown: shows the current view, opens the full list on tap. */
+function ViewDropdown({
+  items,
+  active,
+  opensUp,
+  children,
+}: {
+  items: Array<{ key: MenuKey; label: string; color: string }>
+  active: MenuKey
+  opensUp?: boolean
+  children: (close: () => void) => React.ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const close = useCallback(() => setOpen(false), [])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  const index = Math.max(0, items.findIndex((m) => m.key === active))
+  const current = items[index]
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="true"
+        className="flex min-h-11 w-full items-center gap-3 rounded-full border border-blue-300/60 bg-gradient-to-b from-blue-500 to-blue-600 px-2.5 py-2 text-left text-sm font-bold text-white shadow-lg shadow-blue-900/40"
+      >
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25 text-xs font-black">{index + 1}</span>
+        <span className="min-w-0 flex-1 truncate">{current?.label ?? 'Views'}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && (
+        <div className={`absolute inset-x-0 z-40 flex flex-col gap-2 ${opensUp ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
+          {children(close)}
+        </div>
+      )}
+    </div>
   )
 }
 
