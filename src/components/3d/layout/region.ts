@@ -153,9 +153,9 @@ export class RegionLayers {
       if (lk.ring) this.road(this.rings, pts(lk.l), lk.ringOnly && lk.tone !== 'red' ? '#f59e0b' : '#ef4444', lk.ringOnly && lk.tone !== 'red' ? '#78350f' : '#7f1d1d')
       if (lk.ringOnly) continue
       if (lk.tone === 'gold') {
-        // solid gold road, drawn over the red routes it follows
-        this.line(this.nearby, pts(lk.l), '#92400e', 9, ORDER.routeFlow)
-        this.line(this.nearby, pts(lk.l), '#fbbf24', 5.5, ORDER.routeFlow)
+        // straight gold line (metallic gold, not yellow), drawn over the red routes
+        this.line(this.nearby, pts(lk.l), '#7a5c12', 9, ORDER.routeFlow) // deep gold edge
+        this.line(this.nearby, pts(lk.l), '#d4af37', 5.5, ORDER.routeFlow) // metallic gold
       } else if (lk.gold) {
         this.line(this.nearby, pts(lk.l), '#fbbf24', 15, ORDER.routeCase)
         this.line(this.nearby, pts(lk.l), '#dc2626', 9, ORDER.routeCore)
