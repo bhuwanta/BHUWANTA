@@ -48,6 +48,8 @@ export interface OverlayItem {
   hideFar?: number
   /** never hidden by decluttering: overlapping pins stack upwards instead (available plots) */
   sticky?: boolean
+  /** always shown at its spot, even when it overlaps other labels (road names on the Nearby map) */
+  always?: boolean
   /** when crowded, try beside / below the point before hiding (regional labels) */
   nudge?: boolean
 }
@@ -1061,13 +1063,14 @@ export class LayoutScene {
             : []
           const alt = alts.map(([ox, oy]) => [ox, oy, sx + ox - size.w / 2 - 3, sy + oy - size.h - 3, sx + ox + size.w / 2 + 3, sy + oy + 3] as const)
             .find((a) => a[2] >= 0 && a[4] <= w && !blocked([a[2], a[3], a[4], a[5]]))
-          if (!alt) {
+          if (alt) {
+            x = sx + alt[0]
+            y = sy + alt[1]
+            rect = [alt[2], alt[3], alt[4], alt[5]]
+          } else if (!item.always) {
             hide()
             continue
           }
-          x = sx + alt[0]
-          y = sy + alt[1]
-          rect = [alt[2], alt[3], alt[4], alt[5]]
         }
       }
       placed.push(rect)

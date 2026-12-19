@@ -87,6 +87,16 @@ function rrrMain(region: RegionDataset): [number, number][] | undefined {
   return lines.reduce<[number, number][] | undefined>((a, b) => (!a || b.length > a.length ? b : a), undefined)
 }
 
+/** ORR exits named on the Nearby map */
+const NEARBY_EXITS = /^ORR Exit (16|17|18)\b/i
+
+/** a ring road's northmost, eastmost, southmost and westmost points ([lat, lon]) */
+function ringSides(pts: [number, number][]): [number, number][] {
+  if (!pts.length) return []
+  const pick = (better: (a: [number, number], b: [number, number]) => boolean) => pts.reduce((b, p) => (better(p, b) ? p : b))
+  return [pick((a, b) => a[0] > b[0]), pick((a, b) => a[1] > b[1]), pick((a, b) => a[0] < b[0]), pick((a, b) => a[1] < b[1])]
+}
+
 const RRR_STATUS = { proposed: 'proposed', construction: 'under construction', open: 'open' } as const
 
 function bboxOf(plots: LayoutPlot[]) {
@@ -392,16 +402,23 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         items.push({ el, x: c.x, y: c.y, lift: 3, priority: 100, hideNear: 480, sticky: true })
       }
     } else if (region) {
-      const pin = (key: string, lat: number, lon: number, priority: number, lift = 0) => {
+      const pin = (key: string, lat: number, lon: number, priority: number, lift = 0, always = false) => {
         const el = ref(key)
         if (!el) return
         const at = scene.latLonToData(lat, lon)
-        items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true })
+        items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true, always })
       }
-      // Nearby: the project's own label shows only once it is picked at the top of the list
-      if (sceneMode === 'rings') pin('r:project', region.project.lat, region.project.lon, 200, 6000)
-      else if (linked === PROJECT_LINK) pin('r:project', region.project.lat, region.project.lon, 200, 0)
-      // Nearby keeps the map clear: no area labels (e.g. the SEZ banner), only the picked place
+      // the project's label is always on the map (in Nearby it sits right on the spot, so the line can point at it)
+      pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 0, sceneMode === 'nearby')
+      if (sceneMode === 'nearby') {
+        // name the two ring roads where they pass closest to the project, and the nearby ORR exits
+        // ORR and RRR named on all four sides of each ring (its north, south, east and west points)
+        const orrPts = (region.orr.lines ?? []).flat() as [number, number][]
+        ringSides(orrPts).forEach((p, k) => pin(`r:nb-orr:${k}`, p[0], p[1], 160, 0, true))
+        const rrrPts = [...(region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []), ...(region.rrr.southIndicative ? [region.rrr.southIndicative] : [])].flat() as [number, number][]
+        ringSides(rrrPts).forEach((p, k) => pin(`r:nb-rrr:${k}`, p[0], p[1], 160, 0, true))
+        region.landmarks.forEach((l, i) => NEARBY_EXITS.test(l.n) && pin(`r:exit:${i}`, l.lat, l.lon, 170, 0, true))
+      }
       // only the place picked in the Nearby list gets a pin (and its line); the map starts clear
       if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => l.n === linked && pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
       if (sceneMode === 'rings') {
@@ -682,6 +699,26 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 RRR ({RRR_STATUS[region.rrr.lines?.[0]?.status ?? 'proposed']})
               </div>
             </div>
+            {/* Nearby map: plain road names sitting on the lines */}
+            {[0, 1, 2, 3].map((k) => (
+              <React.Fragment key={`ring-${k}`}>
+                <div ref={setRef(`r:nb-orr:${k}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                  <div className="pointer-events-none translate-y-1/2 whitespace-nowrap rounded-full border-2 border-white bg-cyan-600 px-3 py-0.5 text-xs font-black tracking-wider text-white shadow-lg">ORR</div>
+                </div>
+                <div ref={setRef(`r:nb-rrr:${k}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                  <div className="pointer-events-none translate-y-1/2 whitespace-nowrap rounded-full border-2 border-white bg-orange-600 px-3 py-0.5 text-xs font-black tracking-wider text-white shadow-lg">RRR</div>
+                </div>
+              </React.Fragment>
+            ))}
+            {region.landmarks.map((l, i) =>
+              NEARBY_EXITS.test(l.n) ? (
+                <div key={`exit-${l.n}`} ref={setRef(`r:exit:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
+                  <div className="pointer-events-none translate-y-1/2 whitespace-nowrap rounded-md border border-white bg-slate-900/90 px-2 py-0.5 text-[11px] font-extrabold text-cyan-300 shadow">
+                    Exit {l.n.match(/Exit (\d+)/i)?.[1]}
+                  </div>
+                </div>
+              ) : null,
+            )}
             {region.rrr.southIndicative?.length ? (
               <div ref={setRef('r:rrr-s')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
                 <div className="whitespace-nowrap rounded-full border border-orange-500 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">RRR south · indicative</div>
