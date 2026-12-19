@@ -58,6 +58,35 @@ interface ProjectsClientProps {
   canEdit?: boolean
 }
 
+/** Two separate counts: the CRM import switch (ours) and the form's status on Facebook (Meta's). */
+function FormStatusPills({ project, compact = false }: { project: ProjectRecord; compact?: boolean }) {
+  const pill = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+  const row = 'flex items-center gap-1.5'
+  const label = 'w-[58px] shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#5a6a82]'
+  return (
+    <div className="space-y-1.5">
+      <div className={row} title="Your CRM switch: whether leads from the form are imported into the CRM">
+        <span className={label}>In CRM</span>
+        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 ${pill}`}>
+          <FileCheck2 className="h-3 w-3" />{project.active_forms_count || 0} Active
+        </span>
+        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200 ${pill}`}>
+          <FileX2 className="h-3 w-3 text-slate-400" />{project.inactive_forms_count || 0} Inactive
+        </span>
+      </div>
+      <div className={row} title="The form's status on Facebook, as of the last sync (Refresh Forms from Meta updates it)">
+        <span className={label}>Facebook</span>
+        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-blue-50 text-blue-700 border border-blue-200 ${pill}`}>
+          <FileCheck2 className="h-3 w-3" />{project.fb_active_forms_count || 0} Active
+        </span>
+        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-amber-50 text-amber-700 border border-amber-200 ${pill}`}>
+          <FileX2 className="h-3 w-3" />{project.fb_inactive_forms_count || 0} Paused
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsClientProps) {
   const [projects, setProjects] = useState<ProjectRecord[]>(initialProjects)
   const [searchQuery, setSearchQuery] = useState('')
@@ -638,16 +667,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <FileCheck2 className="h-3.5 w-3.5" />
-                            {project.active_forms_count || 0} Active
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                            <FileX2 className="h-3.5 w-3.5 text-slate-400" />
-                            {project.inactive_forms_count || 0} Inactive
-                          </span>
-                        </div>
+                        <FormStatusPills project={project} />
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
@@ -814,16 +834,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-xs">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <FileCheck2 className="h-3 w-3" />
-                          {project.active_forms_count || 0} Active
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                          <FileX2 className="h-3 w-3 text-slate-400" />
-                          {project.inactive_forms_count || 0}
-                        </span>
-                      </div>
+                      <FormStatusPills project={project} compact />
                     </div>
                   </div>
                 )
@@ -1346,8 +1357,8 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                                       : st === 'ARCHIVED' || st === 'DELETED' || st === 'DISCONNECTED' ? 'bg-slate-100 text-slate-600 border-slate-200'
                                       : 'bg-slate-50 text-slate-500 border-slate-200'
                                     return (
-                                      <span title="Status of this form on Meta" className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${style}`}>
-                                        {st || 'UNKNOWN'}
+                                      <span title="Status of this form on Facebook (as of the last sync)" className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${style}`}>
+                                        Facebook: {st || 'UNKNOWN'}
                                       </span>
                                     )
                                   })()}
