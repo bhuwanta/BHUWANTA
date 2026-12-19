@@ -136,11 +136,13 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
             <span className="text-sm font-semibold text-[#0f1d33] truncate">
               {userName || 'User'}
             </span>
-            {/* Labels share one column width so the colons and values line up */}
-            <dl className="grid grid-cols-[3rem_1fr] gap-x-1 gap-y-1 text-xs">
-              <dt className="font-medium text-[#8a99ad]">Email :</dt>
+            {/* Label | colon | value: the colon has its own column so all colons line up */}
+            <dl className="grid grid-cols-[auto_auto_1fr] items-baseline gap-x-2 gap-y-1 text-xs">
+              <dt className="font-medium text-[#8a99ad]">Email</dt>
+              <span className="text-[#8a99ad]" aria-hidden="true">:</span>
               <dd className="min-w-0 truncate text-[#5a6a82]" title={userEmail}>{userEmail}</dd>
-              <dt className="font-medium text-[#8a99ad]">Role :</dt>
+              <dt className="font-medium text-[#8a99ad]">Role</dt>
+              <span className="text-[#8a99ad]" aria-hidden="true">:</span>
               <dd className="min-w-0 truncate font-semibold text-[#0f1d33]">{userRole}</dd>
             </dl>
           </div>
