@@ -11,7 +11,7 @@ import {
 import {
   completeFollowUp, getFollowUpHistory, removeFollowUp, scheduleFollowUp,
   type FollowUpLogEntry, type FollowUpState,
-} from '@/app/(CRM_SOFTWARE)/crm/leads/actions'
+} from '@/app/(CRM_SOFTWARE)/crm/leads/follow-up-actions'
 
 export interface FollowUpLead {
   id: string

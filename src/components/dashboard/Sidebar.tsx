@@ -62,11 +62,11 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   return (
     <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">
       {/* Brand header: centered logo (or the default mark), as in the Mee Sampadha CRM */}
-      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", branding.logoUrl ? (isCollapsed ? "h-20 px-2" : "h-36 px-4") : "h-4")}>
+      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", branding.logoUrl ? (isCollapsed ? "h-12 px-2" : "h-[4.5rem] px-4") : "h-4")}>
         {branding.logoUrl && <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
           {branding.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={branding.logoUrl} alt="Company logo" className={cn("rounded-full object-cover", isCollapsed ? "h-9 w-9" : "h-28 w-28")} />
+            <img src={branding.logoUrl} alt="Company logo" className={cn("rounded-full object-cover", isCollapsed ? "h-8 w-8" : "h-14 w-14")} />
           ) : null}
         </Link>}
       </div>
