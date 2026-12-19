@@ -220,7 +220,7 @@ export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows:
                       </td>
                     )}
                     <td className="px-4 py-3 text-[#5a6a82]">{i + 1}</td>
-                    <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</span><span className="text-[#5a6a82]"> · {fmtDate(invDate(r))}</span></td>
+                    <td className="px-4 py-3"><div className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</div><div className="mt-0.5 text-xs text-[#5a6a82]">{fmtDate(invDate(r))}</div></td>
                     <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-[#0f1d33]" title={`${r.first_name} ${r.surname} · ${r.email}`}>{r.first_name} {r.surname}</td>
                     <td className="px-4 py-3"><a href={`tel:${r.mobile}`} className="text-[#0f1d33] hover:text-[#b08d3e]">{r.mobile}</a></td>
                     <td className="max-w-[170px] truncate px-4 py-3 text-[#0f1d33]" title={`${r.project_name} · ${r.location}`}>{r.project_name}</td>
