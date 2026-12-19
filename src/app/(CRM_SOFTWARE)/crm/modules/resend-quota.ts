@@ -15,7 +15,8 @@ export interface ResendQuota {
  */
 export async function getResendQuota(): Promise<{ success: boolean; data?: ResendQuota; error?: string }> {
   try {
-    await requireCrmAction('modules', 'view')
+    // Shown on Modules and in the Bulk Sender composer
+    try { await requireCrmAction('modules', 'view') } catch { await requireCrmAction('bulk_sender', 'view') }
     const key = process.env.RESEND_API_KEY
     if (!key) return { success: false, error: 'RESEND_API_KEY is not configured.' }
 
