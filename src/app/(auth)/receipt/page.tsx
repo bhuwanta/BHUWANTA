@@ -1,5 +1,6 @@
 import ReceiptClient, { type ProjectOption } from './ReceiptClient'
 import { sanityFetch } from '@/lib/sanity'
+import { randomInvoiceTail } from '@/lib/receipt/format'
 
 export const metadata = {
   title: 'Payment Invoice Generator',
@@ -31,5 +32,5 @@ export default async function ReceiptPage() {
     console.error('receipt: could not load projects from Sanity', e)
   }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  return <ReceiptClient projects={projects} today={today} />
+  return <ReceiptClient projects={projects} today={today} initialTail={randomInvoiceTail()} />
 }

@@ -1,6 +1,5 @@
 'use server'
 
-import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { headers } from 'next/headers'
@@ -8,7 +7,7 @@ import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
 import { createServiceClient } from '@/lib/supabase/server'
 import { buildReceiptPdf } from '@/lib/receipt/pdf'
-import { formatAmount, isLatin, PAYMENT_MODES, PAYMENT_TOWARDS } from '@/lib/receipt/format'
+import { formatAmount, invoiceNumber, INVOICE_TAIL_RE, isLatin, PAYMENT_MODES, PAYMENT_TOWARDS, randomInvoiceTail } from '@/lib/receipt/format'
 
 export interface DeliveryStatus { ok: boolean; message: string }
 export type ReceiptResult =
@@ -23,9 +22,6 @@ export type ReceiptResult =
   | { ok: false; error: string }
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
-// No 0/O/1/I so an invoice number read over the phone is never ambiguous.
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-
 // /receipt is public, and every submission emails and WhatsApps a stranger from
 // Bhuwanta's own accounts, so it is capped hard: per visitor, per recipient,
 // and across the whole site.
@@ -35,12 +31,6 @@ const perIp = limiter(5, '1 h', 'ip')
 const perEmail = limiter(3, '1 d', 'email')
 const perMobile = limiter(3, '1 d', 'mobile')
 const siteWide = limiter(200, '1 d', 'all')
-
-function newInvoiceNo(dateYmd: string): string {
-  let tail = ''
-  for (let i = 0; i < 5; i++) tail += ALPHABET[randomInt(ALPHABET.length)]
-  return `INV-${dateYmd.replace(/-/g, '')}-${tail}`
-}
 
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
@@ -181,6 +171,7 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   const plotArea = get('plotArea')
   const amount = Math.round(Number(get('amount')) * 100) / 100
   const invoiceDate = get('invoiceDate')
+  const shownTail = get('invoiceTail')
 
   const nameOk = (s: string) => s.length >= 1 && s.length <= 60 && /^[A-Za-z][A-Za-z .'-]*$/.test(s)
   if (!nameOk(firstName)) return { ok: false, error: 'Enter a valid first name (English letters).' }
@@ -232,12 +223,13 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   const customerName = `${firstName} ${surname}`
   const admin = createServiceClient()
 
-  // Invoice numbers are random; the unique index decides, we just retry.
+  // The form already showed a number; keep it unless it is taken (the unique
+  // index decides), then fall back to a fresh one.
   let invoiceNo = ''
   for (let attempt = 0; attempt < 6 && !invoiceNo; attempt++) {
-    const candidate = newInvoiceNo(invoiceDate)
+    const candidate = invoiceNumber(invoiceDate, attempt === 0 && INVOICE_TAIL_RE.test(shownTail) ? shownTail : randomInvoiceTail())
     const { error } = await admin.from('payment_receipts').insert({
-      receipt_no: candidate, first_name: firstName, surname, mobile: `+${mobile}`, email,
+      receipt_no: candidate, invoice_date: invoiceDate, first_name: firstName, surname, mobile: `+${mobile}`, email,
       plot_size: plotArea, amount, address, project_name: projectName, plot_no: plotNo, location,
       payment_towards: paymentTowards, payment_mode: paymentMode, transaction_ref: transactionRef, notes,
     })

@@ -52,3 +52,13 @@ export const isLatin = (s: string) => /^[\x20-\x7E\u00A0-\u00FF\n]*$/.test(s)
 export function formatAmount(amount: number): string {
   return new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
 }
+
+// Invoice number = INV-<YYYYMMDD>-<5 chars>. No 0/O/1/I, so it is never
+// misread over the phone. crypto.getRandomValues works in Node and browsers.
+export const INVOICE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export const INVOICE_TAIL_RE = /^[A-HJ-NP-Z2-9]{5}$/
+export function randomInvoiceTail(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(5))
+  return Array.from(bytes, (b) => INVOICE_ALPHABET[b % INVOICE_ALPHABET.length]).join('')
+}
+export const invoiceNumber = (dateYmd: string, tail: string) => `INV-${dateYmd.replace(/-/g, '')}-${tail}`

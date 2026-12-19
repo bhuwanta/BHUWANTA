@@ -2,15 +2,17 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
-import { CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
+import { ChevronDown, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
 import { generateReceipt, type ReceiptResult } from './actions'
-import { PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount } from '@/lib/receipt/format'
+import { PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
 
 const GREEN = '#0b3d20'
 const GOLD = '#d4a017'
 // text-base on phones keeps iOS from zooming into a focused field.
 const input =
   'w-full bg-[#f4f7f5] border border-[#dbe5df] rounded-lg px-3 py-3 sm:py-2.5 text-[#0b3d20] text-base sm:text-sm placeholder:text-[#46544c]/50 focus:outline-none focus:border-[#d4a017] focus:ring-1 focus:ring-[#d4a017]'
+// Native select arrows sit flush against the edge and differ per browser; use our own.
+const selectCls = `${input} appearance-none pr-10 cursor-pointer`
 const OTHER = '__other__'
 const star = <span className="text-red-500" aria-hidden> *</span>
 
@@ -49,7 +51,7 @@ function Ticks({ name, options, value, onChange }: { name: string; options: read
 }
 
 /** `today` is the current date in India (YYYY-MM-DD): the default and latest allowed invoice date. */
-export default function ReceiptClient({ projects, today }: { projects: ProjectOption[]; today: string }) {
+export default function ReceiptClient({ projects, today, initialTail }: { projects: ProjectOption[]; today: string; initialTail: string }) {
   const [firstName, setFirstName] = useState('')
   const [surname, setSurname] = useState('')
   const [mobile, setMobile] = useState('')
@@ -60,6 +62,7 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
   const [locationSel, setLocationSel] = useState('')
   const [locationOther, setLocationOther] = useState('')
   const [invoiceDate, setInvoiceDate] = useState(today)
+  const [invoiceTail, setInvoiceTail] = useState(initialTail)
   const [plotNo, setPlotNo] = useState('')
   const [plotArea, setPlotArea] = useState('')
   const [amount, setAmount] = useState('')
@@ -132,6 +135,7 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
     setFirstName(''); setSurname(''); setMobile(''); setEmail(''); setAddress(''); setProjectSel(''); setProjectOther('')
     setPlotNo(''); setPlotArea(''); setLocationSel(''); setLocationOther(''); setAmount(''); setTowards(''); setMode('')
     setInvoiceDate(today)
+    setInvoiceTail(randomInvoiceTail())
     setTxn(''); setNotes(''); pickLogo(null); setResult(null); setError(null)
   }
 
@@ -209,6 +213,19 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
               <input ref={fileRef} name="logo" type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => pickLogo(e.target.files?.[0] ?? null)} />
             </div>
 
+            {/* Invoice date + number, first thing on the form */}
+            <div className="rounded-2xl border border-[#d4a017]/60 bg-[#fdf8ea] p-4 sm:p-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                <div><label htmlFor="invoiceDate" className={label}>Invoice date{star}</label>
+                  <input id="invoiceDate" name="invoiceDate" type="date" required max={today} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className={input} /></div>
+                <div><span className={label}>Invoice number</span>
+                  <input type="hidden" name="invoiceTail" value={invoiceTail} />
+                  <div className="flex min-h-[46px] items-center rounded-lg border border-[#dbe5df] bg-white px-3 font-mono text-base font-semibold tracking-wide text-[#0b3d20] sm:text-sm">
+                    {invoiceNumber(invoiceDate || today, invoiceTail)}
+                  </div></div>
+              </div>
+            </div>
+
             <Section title="CUSTOMER DETAILS">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label htmlFor="firstName" className={label}>First name{star}</label>
@@ -232,19 +249,25 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
               <input type="hidden" name="location" value={location} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label htmlFor="locationSel" className={label}>Location{star}</label>
-                  <select id="locationSel" required value={locationSel} onChange={(e) => chooseLocation(e.target.value)} className={input}>
+                  <div className="relative">
+                  <select id="locationSel" required value={locationSel} onChange={(e) => chooseLocation(e.target.value)} className={selectCls}>
                     <option value="" disabled>Select a location</option>
                     {locations.map((l) => <option key={l} value={l}>{l}</option>)}
                     <option value={OTHER}>Other…</option>
                   </select>
+                  <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0b3d20]" />
+                  </div>
                   {locationSel === OTHER && <input aria-label="Location" required maxLength={80} value={locationOther} onChange={(e) => setLocationOther(e.target.value)} placeholder="Type the location" className={`${input} mt-2`} />}
                 </div>
                 <div><label htmlFor="projectSel" className={label}>Project name{star}</label>
-                  <select id="projectSel" required disabled={!locationSel} value={projectSel} onChange={(e) => setProjectSel(e.target.value)} className={`${input} disabled:cursor-not-allowed disabled:opacity-60`}>
+                  <div className="relative">
+                  <select id="projectSel" required disabled={!locationSel} value={projectSel} onChange={(e) => setProjectSel(e.target.value)} className={`${selectCls} disabled:cursor-not-allowed disabled:opacity-60`}>
                     <option value="" disabled>{locationSel ? 'Select a project' : 'Select a location first'}</option>
                     {projectChoices.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
                     <option value={OTHER}>Other…</option>
                   </select>
+                  <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0b3d20]" />
+                  </div>
                   {projectSel === OTHER && <input aria-label="Project name" required maxLength={80} value={projectOther} onChange={(e) => setProjectOther(e.target.value)} placeholder="Type the project name" className={`${input} mt-2`} />}
                 </div>
                 <div><label htmlFor="plotNo" className={label}>Plot no.{star}</label>
@@ -275,14 +298,7 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
                   <input id="transactionRef" name="transactionRef" maxLength={60} value={txn} onChange={(e) => setTxn(e.target.value)} placeholder="UPI/4412908817" className={input} /></div>
                 <div><label htmlFor="notes" className={label}>Notes <span className="font-normal normal-case">(optional)</span></label>
                   <textarea id="notes" name="notes" maxLength={300} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance due within 30 days of booking." className={input} /></div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div><label htmlFor="invoiceDate" className={label}>Invoice date{star}</label>
-                    <input id="invoiceDate" name="invoiceDate" type="date" required max={today} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className={input} /></div>
-                  <div><span className={label}>Invoice number</span>
-                    <div className="flex min-h-[46px] items-center rounded-lg border border-[#dbe5df] bg-[#f4f7f5] px-3 text-sm text-[#46544c]">
-                      Automatic · <span className="ml-1 font-mono text-[#0b3d20]">INV-{(invoiceDate || '20261219').replace(/-/g, '')}-XXXXX</span>
-                    </div></div>
-                </div>
+
               </div>
             </Section>
 
