@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { MessageCircle, Download, PhoneCall, X, ArrowRight, Clock, ShieldAlert } from 'lucide-react'
+import { MessageCircle, Download, PhoneCall, X, Clock, ShieldAlert } from 'lucide-react'
 import { getWhatsappLeadsWithActivity } from './actions'
 
 const extractIncomingMessage = (details: string) => {
@@ -319,9 +319,11 @@ export default function WhatsappDashboardClient({
                       <td className="px-3 py-2 text-right">
                         <button
                           onClick={() => setSelectedLead(lead)}
-                          className="inline-flex items-center gap-2 bg-[#1e3a5f] text-white px-3.5 py-2 rounded-lg hover:bg-[#0f1d33] active:scale-[0.98] transition-all text-xs font-semibold shadow-xs"
+                          className="inline-flex items-center justify-center text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 p-2 rounded-full transition-colors"
+                          title="WhatsApp Chat History"
+                          aria-label="WhatsApp Chat History"
                         >
-                          View Chat History <ArrowRight className="h-3.5 w-3.5 text-[#c4a55a]" />
+                          <MessageCircle className="h-4 w-4" />
                         </button>
                       </td>
                     </tr>
@@ -398,10 +400,10 @@ export default function WhatsappDashboardClient({
                     </div>
                     <button
                       onClick={() => setSelectedLead(lead)}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#1e3a5f] text-white px-4 py-2.5 rounded-xl hover:bg-[#0f1d33] active:scale-[0.98] transition-all text-xs font-semibold shadow-xs"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 px-4 py-2.5 rounded-xl active:scale-[0.98] transition-all text-sm font-semibold"
                     >
-                      <span>View Chat History</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#c4a55a]" />
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Chat History</span>
                     </button>
                   </div>
                 </div>
