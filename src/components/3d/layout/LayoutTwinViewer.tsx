@@ -150,6 +150,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const [legendOpen, setLegendOpen] = useState(false)
   /** the location highlight whose details pop-up is open */
   const [openHighlight, setOpenHighlight] = useState<Highlight | null>(null)
+  /** the Nearby list row whose line to its map pin is showing (none until one is tapped) */
+  const [linked, setLinked] = useState<string | null>(null)
+  useEffect(() => {
+    if (panel !== 'nearby') setLinked(null)
+  }, [panel])
   const [download, setDownload] = useState<{ urls: string[]; documentType: string } | null>(null)
 
   // ── data ───────────────────────────────────────────────
@@ -1152,10 +1157,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                   <li key={l.n}>
                     <button
                       type="button"
-                      onClick={() => setOpenHighlight(l)}
-                      data-hl={l.pinned ? l.n : undefined}
+                      // first tap draws the line to its pin; tapping the same row again opens its details
+                      onClick={() => (l.pinned && linked !== l.n ? setLinked(l.n) : setOpenHighlight(l))}
+                      aria-pressed={l.pinned ? linked === l.n : undefined}
+                      data-hl={l.pinned && linked === l.n ? l.n : undefined}
                       data-hue={landmarkHue(l.n, l.k)}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10"
+                      className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10 ${linked === l.n ? 'bg-white/15' : ''}`}
                       aria-label={`${l.n}: show details`}
                     >
                       <span className="shrink-0 text-lg leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>
@@ -1175,7 +1182,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         </aside>
       )}
 
-      {panel === 'nearby' && <NearbyConnectors />}
+      {panel === 'nearby' && linked && <NearbyConnectors />}
 
       {/* ORR & RRR */}
       {panel === 'rings' && region && (
