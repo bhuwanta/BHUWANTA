@@ -144,10 +144,8 @@ export class RegionLayers {
     for (const lm of region.landmarks) {
       if (lm.route && lm.route.length > 1) this.addRoute(pts(lm.route))
       else if (!/orr exit|nh-44 & orr|330 ft road|^parigi$/i.test(lm.n)) this.addArc(proj, lm) // no air arc from the project to ORR exits and the 330 ft road
-      const at = toScene(lm.lat, lm.lon)
-      // one thin red pin per place (the colour of each kind lives on its label)
-      this.line(this.nearby, [at, at], '#ef4444', 4, ORDER.beacon, { heights: [0, 1300] })
-      this.addGlow(at, landmarkHue(lm.n, lm.k))
+      // no marker at the place itself: the map stays clear until a place is picked in the
+      // Nearby list, which then shows that one place's pin (an HTML overlay)
     }
     for (const lk of region.links ?? []) {
       if (lk.ring) this.road(this.rings, pts(lk.l), lk.ringOnly && lk.tone !== 'red' ? '#f59e0b' : '#ef4444', lk.ringOnly && lk.tone !== 'red' ? '#78350f' : '#7f1d1d')
