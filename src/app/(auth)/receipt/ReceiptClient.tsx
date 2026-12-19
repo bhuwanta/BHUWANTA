@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import Image from 'next/image'
 import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
@@ -79,6 +79,14 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
   const fileRef = useRef<HTMLInputElement>(null)
   // Blocks a second submit in the same tick, before `pending` re-renders the button.
   const submitting = useRef(false)
+  // Freeze the page behind the "Generating…" box so it can't scroll (incl. iOS rubber-banding).
+  useEffect(() => {
+    if (!pending) return
+    const { body, documentElement: html } = document
+    const prev = [body.style.overflow, html.style.overflow, body.style.touchAction]
+    body.style.overflow = 'hidden'; html.style.overflow = 'hidden'; body.style.touchAction = 'none'
+    return () => { [body.style.overflow, html.style.overflow, body.style.touchAction] = prev }
+  }, [pending])
   const [resending, setResending] = useState<'' | 'email' | 'whatsapp'>('')
 
   const locations = useMemo(() => Array.from(new Set(projects.map((p) => p.location).filter(Boolean))), [projects])
@@ -369,7 +377,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
             </button>
             <p className="-mt-4 text-center text-xs text-[#46544c]">The invoice PDF is sent to the email and WhatsApp number above.</p>
             {pending && (
-              <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b3d20]/40 p-6 backdrop-blur-sm">
+              <div role="status" aria-live="polite" onWheel={(e) => e.preventDefault()} onTouchMove={(e) => e.preventDefault()} className="fixed inset-0 z-50 flex touch-none overscroll-none items-center justify-center bg-[#0b3d20]/40 p-6 backdrop-blur-sm">
                 <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl bg-white p-6 text-center shadow-2xl">
                   <Loader2 className="h-10 w-10 animate-spin text-[#d4a017]" />
                   <p className="text-base font-bold text-[#0b3d20]">Generating receipt…</p>
