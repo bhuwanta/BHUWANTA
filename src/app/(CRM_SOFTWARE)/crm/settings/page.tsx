@@ -1,7 +1,8 @@
-import { requireAccess } from '@/lib/auth/permissions'
+import { requireAccess, getCrmStaff } from '@/lib/auth/permissions'
 import SettingsClient from './SettingsClient'
 
 export default async function SettingsPage() {
   await requireAccess('settings')
-  return <SettingsClient />
+  const staff = await getCrmStaff()
+  return <SettingsClient isSuperAdmin={!!staff?.isSuperAdmin} />
 }

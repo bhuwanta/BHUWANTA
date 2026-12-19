@@ -4,8 +4,10 @@ import { useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Loader2, Key, Eye, EyeOff } from 'lucide-react'
 import SidebarOrderCard from './SidebarOrderCard'
+import BrandingSettings from './BrandingSettings'
+import CompanyNameSettings from './CompanyNameSettings'
 
-export default function SettingsClient() {
+export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -53,14 +55,22 @@ export default function SettingsClient() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-7xl">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Settings</h1>
         <p className="mt-2 text-sm text-[#5a6a82]">
-          Manage your account settings and preferences.
+          Manage your brand appearance, company logo, color palette, and account security.
         </p>
       </div>
       
+      {/* Side-by-side: Branding on the left, company name / password / sidebar order on the right */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7">
+          <BrandingSettings canManageLogo={isSuperAdmin} />
+        </div>
+        <div className="lg:col-span-5 space-y-6">
+          {isSuperAdmin && <CompanyNameSettings />}
+
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
         <div className="border-b border-[#e8ecf2] px-6 py-5">
           <div className="flex items-center gap-2">
@@ -138,7 +148,9 @@ export default function SettingsClient() {
         </div>
       </div>
 
-      <SidebarOrderCard />
+          <SidebarOrderCard />
+        </div>
+      </div>
     </div>
   )
 }

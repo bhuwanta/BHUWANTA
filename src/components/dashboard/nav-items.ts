@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, Building2, LineChart, SlidersHorizontal, Shield,
-  MessageCircle, Settings, ReceiptText, Megaphone, type LucideIcon,
+  MessageCircle, Settings, ReceiptText, Megaphone, Send, type LucideIcon,
 } from "lucide-react";
 
 export interface NavItem { id: string; name: string; href: string; icon: LucideIcon }
@@ -11,6 +11,7 @@ export const navigation: NavItem[] = [
   { id: 'leads', name: 'Leads', href: '/crm/leads', icon: Users },
   { id: 'whatsapp', name: 'WhatsApp Leads', href: '/crm/whatsapp', icon: MessageCircle },
   { id: 'meta', name: 'Meta', href: '/crm/meta', icon: Megaphone },
+  { id: 'bulk_sender', name: 'Bulk Sender', href: '/crm/bulk-sender', icon: Send },
   { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
   { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
   { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },

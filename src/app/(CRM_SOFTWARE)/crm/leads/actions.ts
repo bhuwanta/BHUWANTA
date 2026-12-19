@@ -162,13 +162,13 @@ export async function updateLead(id: string, formData: FormData) {
       email,
       phone: phone || null,
       message: message || '',
-      property_interest: property_interest || null,
+      ...(formData.has('property_interest') ? { property_interest: property_interest || null } : {}),
       source_page: source_page || 'contact',
       status: status || 'new',
       location: location || null,
       project: project || null,
       enquiry_type: enquiry_type || null,
-      downloaded_item: downloaded_item || null,
+      ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)

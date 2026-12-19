@@ -2,7 +2,7 @@ import { getLeads } from './actions'
 import { getLeadStatuses } from '../modules/actions'
 import { getLeadSources } from '../modules/lead-sources-actions'
 import LeadsClient from './LeadsClient'
-import { requireAccess, getCrmStaff } from '@/lib/auth/permissions'
+import { requireAccess, getCrmStaff, checkAccess } from '@/lib/auth/permissions'
 
 export default async function LeadsPage() {
   await requireAccess('leads')
@@ -23,6 +23,7 @@ export default async function LeadsPage() {
         userRole={userRole} 
         initialStatuses={leadStatuses || []}
         initialSources={leadSources || []}
+        canEditFollowUps={(await checkAccess('leads')) === 'edit'}
       />
     </div>
   )

@@ -1,11 +1,16 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2 } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
+import FollowUpButton from '@/components/FollowUpButton'
+import FollowUpDialog from '@/components/FollowUpDialog'
+import { isFollowUpActivity } from '@/lib/lead-follow-up'
+import { getLeadFormOptions } from './lead-form-options'
+import { normalizeIndianPhoneInput } from '@/lib/phone-input'
 import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
@@ -154,12 +159,14 @@ export default function LeadsClient({
   totalCount = 0, 
   userRole = 'Admin',
   initialStatuses = [],
-  initialSources = []
+  initialSources = [],
+  canEditFollowUps = false
 }: { 
   initialLeads: any[]
   totalCount?: number
   userRole?: string
   initialStatuses?: any[]
+  canEditFollowUps?: boolean
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
@@ -171,6 +178,12 @@ export default function LeadsClient({
   const pageSize = 50
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingLead, setEditingLead] = useState<any | null>(null)
+  const [formOptions, setFormOptions] = useState<{ locations: string[]; projects: { name: string; location: string }[] }>({ locations: [], projects: [] })
+  const [formLocation, setFormLocation] = useState('')
+  const [formProject, setFormProject] = useState('')
+  const [formPhone, setFormPhone] = useState('')
+  const [formNotes, setFormNotes] = useState('')
+  useEffect(() => { getLeadFormOptions().then(setFormOptions).catch(() => {}) }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -214,6 +227,8 @@ export default function LeadsClient({
   // WhatsApp History State
   const [isWhatsappHistoryOpen, setIsWhatsappHistoryOpen] = useState(false)
   const [whatsappLead, setWhatsappLead] = useState<any | null>(null)
+  // Follow ups are separate from status: the Follow up button opens this popup
+  const [followUpLead, setFollowUpLead] = useState<any | null>(null)
   const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -236,37 +251,17 @@ export default function LeadsClient({
   // Bulk Selection State
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
   
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [syncCountdown, setSyncCountdown] = useState(15 * 60) // 15 minutes
   
   // Mutex refs to synchronously prevent double clicks
   const isSubmittingLeadRef = useRef(false)
   const isDeletingLeadRef = useRef(false)
   const isBulkDeletingRef = useRef(false)
   const isExportingCsvRef = useRef(false)
-  const isSyncingRef = useRef(false)
   
   // Sort State
   type SortField = 'created_at' | 'name' | 'phone' | 'source_page' | 'status'
   const [sortField, setSortField] = useState<SortField>('created_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-
-  // Countdown Effect
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSyncCountdown(prev => {
-        if (prev <= 1) return 15 * 60;
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatCountdown = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   useEffect(() => {
     const supabase = createClient()
@@ -320,12 +315,15 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes('')
     setError('')
     setIsModalOpen(true)
   }
 
   const openEditModal = (lead: any) => {
     setEditingLead(lead)
+    setFormLocation(lead.location || ''); setFormProject(lead.project || '')
+    setFormPhone(normalizeIndianPhoneInput(String(lead.phone || '')).slice(-10)); setFormNotes(lead.message || '')
     setError('')
     setIsModalOpen(true)
   }
@@ -335,39 +333,17 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
+  // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
+  const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
+
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
     setIsWhatsappHistoryOpen(true)
     setIsLoadingActivities(true)
     const { data } = await getLeadActivities(lead.id)
-    setWhatsappActivities(data || [])
+    // Follow-up notes live in the Follow up → History tab, not in the message history
+    setWhatsappActivities((data || []).filter((a: any) => !isFollowUpActivity(a.activity_type)))
     setIsLoadingActivities(false)
-  }
-
-  const handleManualSync = async () => {
-    if (isSyncingRef.current) return
-    isSyncingRef.current = true
-    setIsSyncing(true)
-    setSyncCountdown(15 * 60)
-    try {
-      const res = await fetch('/api/cron/meta-sync')
-      const data = await res.json()
-      if (data.error) {
-        alert('Sync error: ' + data.error)
-      } else {
-        let msg = `Sync complete! Processed ${data.processed || 0} leads from Meta (duplicates skipped).`
-        if (data.errors && data.errors.length > 0) {
-          msg += '\n\nHowever, some forms had errors:\n' + data.errors.join('\n')
-        }
-        alert(msg)
-        router.refresh()
-      }
-    } catch (err) {
-      alert('Failed to sync leads.')
-    } finally {
-      isSyncingRef.current = false
-      setIsSyncing(false)
-    }
   }
 
   const closeWhatsappHistory = () => {
@@ -674,105 +650,72 @@ export default function LeadsClient({
             <Plus className="mr-2 h-4 w-4" />
             Add Lead
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center w-full sm:w-auto justify-center gap-1.5 rounded-lg bg-[#002935] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer"
+            title="Export leads as PDF, Excel, or CSV with custom columns"
+          >
+            <Download className="h-4 w-4 text-[#c4a55a]" />
+            Export
+          </button>
         </div>
       </div>
 
       <div className="flex flex-col gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm">
-        {/* Row 1: Search Bar & Actions */}
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full">
-          <div className="relative flex-1 w-full">
-            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
-              <Search className="h-4 w-4 text-[#5a6a82]" />
-            </div>
-            <input
-              type="text"
-              placeholder="Search leads by name, email, phone, or project..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
-            {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || searchQuery) && (
-              <button
-                onClick={() => {
-                  setSelectedStatus('all')
-                  setSelectedSources([])
-                  setStartDate('')
-                  setEndDate('')
-                  setSearchQuery('')
-                }}
-                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors border border-red-200"
-                title="Reset all active filters"
-              >
-                <FilterX className="w-3.5 h-3.5" /> Clear All Filters
-              </button>
-            )}
-
-            {userRole === 'Super Admin' && (
-              <>
-                <button
-                  onClick={handleManualSync}
-                  disabled={isSyncing}
-                  className="inline-flex items-center gap-1.5 justify-center rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 disabled:pointer-events-none transition-colors"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                  {isSyncing ? 'Syncing...' : `Sync Meta (${formatCountdown(syncCountdown)})`}
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsExportModalOpen(true)}
-              className={`${userRole === 'Super Admin' ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:w-auto'} inline-flex items-center gap-1.5 justify-center rounded-lg bg-[#002935] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer`}
-              title="Export leads as PDF, Excel, or CSV with custom columns"
-            >
-              <Download className="h-3.5 w-3.5 text-[#c4a55a]" />
-              Export
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Source & Date Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2.5 border-t border-[#f0f3f7]">
+        {/* Source & Date Filters */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Source Filter Group */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 w-full lg:w-auto">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
               Filter by Source:
             </span>
 
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+              {/* All Sources: the default (nothing selected), fixed outside the scroll like All Statuses */}
+              <button
+                onClick={() => setSelectedSources([])}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                  selectedSources.length === 0
+                    ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
+                    : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                }`}
+              >
+                All Sources
+              </button>
+              <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
             <div 
-              className="overflow-x-auto pb-1.5 pt-0.5 w-full sm:w-auto min-w-0"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#94a3b8 #f1f5f9'
-              }}
-            >
-              <div className="flex items-center gap-1.5 min-w-max py-0.5">
-                {initialSources.map(src => {
-                  const on = selectedSources.includes(src.key)
-                  // Icons only for the three built-in channels; everything else is a plain text pill.
-                  const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
-                    : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
-                    : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
-                    : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
-                  return (
-                    <button
-                      key={src.key}
-                      onClick={() => toggleSourceFilter(src.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                        on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                      }`}
-                    >
-                      {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
-                      {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
-                      {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
-                      {src.name}
-                    </button>
-                  )
-                })}
+                className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
+                style={{
+                  scrollbarWidth: 'thin',
+                  scrollbarColor: '#94a3b8 #f1f5f9'
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
+                  {initialSources.map(src => {
+                    const on = selectedSources.includes(src.key)
+                    // Icons only for the three built-in channels; everything else is a plain text pill.
+                    const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
+                      : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
+                      : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
+                      : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
+                    return (
+                      <button
+                        key={src.key}
+                        onClick={() => toggleSourceFilter(src.key)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
+                          on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                        }`}
+                      >
+                        {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
+                        {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
+                        {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
+                        {src.name}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -830,6 +773,23 @@ export default function LeadsClient({
               )}
             </div>
           </div>
+          <div className="flex shrink-0 items-center lg:justify-end">
+            {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || searchQuery) && (
+              <button
+                onClick={() => {
+                  setSelectedStatus('all')
+                  setSelectedSources([])
+                  setStartDate('')
+                  setEndDate('')
+                  setSearchQuery('')
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors border border-red-200"
+                title="Reset all active filters"
+              >
+                <FilterX className="w-3.5 h-3.5" /> Clear All Filters
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Row 3: Filters Section (Horizontally Scrollable Status Filters) */}
@@ -886,21 +846,10 @@ export default function LeadsClient({
         </div>
       </div>
 
-      {/* Component Just Above the Table: Number of leads for active filter */}
+      {/* Active filters (the lead count itself now sits in the table header) */}
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[#5a6a82]">Showing</span>
-          <span className="inline-flex items-center justify-center font-bold text-[#0f1d33] bg-[#f0f4f9] px-2.5 py-0.5 rounded-md border border-[#d8e2ed] text-xs">
-            {isPageLoading ? (
-              <span className="inline-block w-4 h-3 bg-gray-200 animate-pulse rounded" />
-            ) : (
-              totalLeadsCount
-            )}
-          </span>
-          <span className="text-[#5a6a82]">
-            {totalLeadsCount === 1 ? 'lead' : 'leads'}
-          </span>
-
           {selectedStatus !== 'all' && (() => {
             const currentStatusObj = statuses.find((s: any) => s.key.toLowerCase() === selectedStatus.toLowerCase())
             return (
@@ -949,8 +898,58 @@ export default function LeadsClient({
           </button>
         )}
       </div>
+      )}
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
+        {/* Search sits with the table it filters */}
+        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3 flex items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+              <Search className="h-4 w-4 text-[#5a6a82]" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search leads by name, email, phone, or project..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
+            />
+          </div>
+          {/* Lead count for the current filters */}
+          <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-xs sm:flex">
+            <span className="text-[#5a6a82]">Showing</span>
+            <span className="inline-flex items-center justify-center rounded-md border border-[#d8e2ed] bg-[#f0f4f9] px-2.5 py-0.5 text-xs font-bold text-[#0f1d33]">
+              {isPageLoading ? <span className="inline-block h-3 w-4 animate-pulse rounded bg-gray-200" /> : totalLeadsCount}
+            </span>
+            <span className="text-[#5a6a82]">{totalLeadsCount === 1 ? 'lead' : 'leads'}</span>
+          </div>
+          {/* Page controls, also here at the top (the full footer pager stays below) */}
+          {totalLeadsCount > 0 && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage === 1 || isPageLoading}
+                aria-label="Previous page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[4.5rem] text-center text-xs font-medium text-[#5a6a82] tabular-nums">
+                {currentPage} / {Math.max(1, Math.ceil(totalLeadsCount / pageSize))}
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage * pageSize >= totalLeadsCount || isPageLoading}
+                aria-label="Next page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-auto">
           <table className="w-full text-xs text-left relative">
@@ -978,7 +977,7 @@ export default function LeadsClient({
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
                 </th>
                 <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
-                  <div className="flex items-center">Status <SortIcon field="status" /></div>
+                  <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
                 {userRole === 'Super Admin' && (
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
@@ -1069,11 +1068,14 @@ export default function LeadsClient({
                           </>
                         )}
                       </select>
+                      <div className="mt-1.5">
+                        <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                      </div>
                     </td>
                     {userRole === 'Super Admin' && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
-                          {lead.phone && (
+                          {lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
                               className="text-green-600 hover:text-green-700 bg-green-50 p-1.5 rounded-full"
@@ -1185,9 +1187,11 @@ export default function LeadsClient({
                     )}
                   </select>
 
+                  <FollowUpButton lead={lead} canEdit={canEditFollowUps} size="md" onClick={() => setFollowUpLead(lead)} />
+
                   {userRole === 'Super Admin' && (
                     <div className="flex items-center space-x-2">
-                      {lead.phone && (
+                      {lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
                           className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
@@ -1476,22 +1480,27 @@ export default function LeadsClient({
                   />
                 </div>
                 <div>
-                  <label htmlFor="phone" className="block text-sm font-medium text-[#0f1d33] mb-1">Phone</label>
+                  <label htmlFor="phone" className="mb-1 flex items-center justify-between text-sm font-medium text-[#0f1d33]">Phone <span className="text-xs font-normal text-[#8a99ad]">{formPhone.length}/10</span></label>
                   <input
                     type="tel"
                     name="phone"
                     id="phone"
-                    defaultValue={editingLead?.phone}
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[0-9]{10}"
+                    title="Enter a 10-digit mobile number"
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
                 <div>
                   <label htmlFor="status" className="block text-sm font-medium text-[#0f1d33] mb-1">Status</label>
-                  <select
+                  <div className="relative"><select
                     name="status"
                     id="status"
                     defaultValue={editingLead?.status || 'new'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
+                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer"
                   >
                     {statuses.length > 0 ? (
                       statuses.map(s => (
@@ -1509,41 +1518,43 @@ export default function LeadsClient({
                         <option value="closed">Closed</option>
                       </>
                     )}
-                  </select>
+                  </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></div>
                 </div>
                 <div>
                   <label htmlFor="source_page" className="block text-sm font-medium text-[#0f1d33] mb-1">Source</label>
-                  <select
+                  <div className="relative"><select
                     name="source_page"
                     id="source_page"
                     defaultValue={editingLead?.source_page || 'Unassigned'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
+                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer"
                   >
                     {editingLead?.source_page && !initialSources.some(x => x.name.toLowerCase() === String(editingLead.source_page).toLowerCase()) && (
                       <option value={editingLead.source_page}>{editingLead.source_page}</option>
                     )}
                     {initialSources.map(x => <option key={x.key} value={x.name}>{x.name}</option>)}
-                  </select>
+                  </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></div>
                 </div>
                 <div>
                   <label htmlFor="location" className="block text-sm font-medium text-[#0f1d33] mb-1">Location</label>
-                  <input
-                    type="text"
-                    name="location"
-                    id="location"
-                    defaultValue={editingLead?.location}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <div className="relative">
+                    <select name="location" id="location" value={formLocation} onChange={(e) => { setFormLocation(e.target.value); setFormProject('') }} className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer">
+                      <option value="">Select location</option>
+                      {formLocation && !formOptions.locations.includes(formLocation) && <option value={formLocation}>{formLocation}</option>}
+                      {formOptions.locations.map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="project" className="block text-sm font-medium text-[#0f1d33] mb-1">Project</label>
-                  <input
-                    type="text"
-                    name="project"
-                    id="project"
-                    defaultValue={editingLead?.project}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <div className="relative">
+                    <select name="project" id="project" value={formProject} onChange={(e) => setFormProject(e.target.value)} className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer">
+                      <option value="">Select project</option>
+                      {formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) && <option value={formProject}>{formProject}</option>}
+                      {formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="enquiry_type" className="block text-sm font-medium text-[#0f1d33] mb-1">Enquiry Type</label>
@@ -1555,36 +1566,17 @@ export default function LeadsClient({
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
-                <div>
-                  <label htmlFor="property_interest" className="block text-sm font-medium text-[#0f1d33] mb-1">Property Interest</label>
-                  <input
-                    type="text"
-                    name="property_interest"
-                    id="property_interest"
-                    defaultValue={editingLead?.property_interest}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="downloaded_item" className="block text-sm font-medium text-[#0f1d33] mb-1">Downloaded Item</label>
-                  <input
-                    type="text"
-                    name="downloaded_item"
-                    id="downloaded_item"
-                    defaultValue={editingLead?.downloaded_item}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
               </div>
               
               <div>
-                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Message *</label>
+                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Notes</label>
                 <textarea
                   name="message"
                   id="message"
-                  required
                   rows={3}
-                  defaultValue={editingLead?.message}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Add any notes about this lead"
                   className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                 />
               </div>
@@ -1731,6 +1723,14 @@ export default function LeadsClient({
         </div>
       )}
 
+      {followUpLead && (
+        <FollowUpDialog
+          lead={followUpLead}
+          canEdit={canEditFollowUps}
+          onClose={() => setFollowUpLead(null)}
+          onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
+        />
+      )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}
       <ExportLeadsModal
         isOpen={isExportModalOpen}

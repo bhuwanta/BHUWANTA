@@ -590,6 +590,8 @@ export interface AutomatedReportsEmailProps {
   onDeleteEmail: (id: string, email: string) => void
 }
 
+import ResendQuotaCard from './ResendQuotaCard'
+
 export default function AutomatedReportsEmail({
   recipients,
   newName,
@@ -653,6 +655,7 @@ export default function AutomatedReportsEmail({
               <Clock className="w-3 h-3 inline-block mr-1 -mt-0.5" />
               <strong>Schedule (IST):</strong> 6:00 AM, 9:00 AM, 12:00 PM, 3:00 PM, 6:00 PM, and 9:00 PM
             </p>
+            <ResendQuotaCard />
           </div>
 
           {!showOtpField ? (

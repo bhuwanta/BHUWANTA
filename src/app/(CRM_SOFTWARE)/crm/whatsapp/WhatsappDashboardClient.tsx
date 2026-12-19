@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { MessageCircle, Download, PhoneCall, MapPin, X, ArrowRight, Activity, Clock, ShieldAlert } from 'lucide-react'
+import { MessageCircle, Download, PhoneCall, X, Clock, ShieldAlert } from 'lucide-react'
 import { getWhatsappLeadsWithActivity } from './actions'
 
 const extractIncomingMessage = (details: string) => {
@@ -137,7 +137,6 @@ export default function WhatsappDashboardClient({
 
   // Analytics
   const totalLeads = initialAnalytics?.totalLeads || totalLeadsCount
-  const totalInteractions = initialAnalytics?.totalInteractions || 0
   const totalCallbacks = initialAnalytics?.totalCallbacks || 0
 
   // Process leads for the table
@@ -217,7 +216,7 @@ export default function WhatsappDashboardClient({
         </div>
 
         {/* Analytics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-4 md:mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-4 md:mb-8">
           <div className="bg-white rounded-xl p-4 md:p-6 border border-[#e8ecf2] shadow-sm flex items-center gap-4">
             <div className="bg-blue-50 p-2 md:p-3 rounded-lg text-blue-600">
               <MessageCircle className="h-5 w-5 md:h-6 md:w-6" />
@@ -225,15 +224,6 @@ export default function WhatsappDashboardClient({
             <div>
               <p className="text-xs md:text-sm text-[#5a6a82] font-medium">Total WhatsApp Leads</p>
               <h3 className="text-xl md:text-2xl font-bold text-[#0f1d33]">{totalLeads}</h3>
-            </div>
-          </div>
-          <div className="bg-white rounded-xl p-4 md:p-6 border border-[#e8ecf2] shadow-sm flex items-center gap-4">
-            <div className="bg-purple-50 p-2 md:p-3 rounded-lg text-purple-600">
-              <Activity className="h-5 w-5 md:h-6 md:w-6" />
-            </div>
-            <div>
-              <p className="text-xs md:text-sm text-[#5a6a82] font-medium">Total Interactions</p>
-              <h3 className="text-xl md:text-2xl font-bold text-[#0f1d33]">{totalInteractions}</h3>
             </div>
           </div>
           <div className="bg-white rounded-xl p-4 md:p-6 border border-[#e8ecf2] shadow-sm flex items-center gap-4">
@@ -257,7 +247,6 @@ export default function WhatsappDashboardClient({
                 <tr>
                   <th className="px-3 py-2 w-12 text-[#1e3a5f]">Sr. No</th>
                   <th className="px-3 py-2">Lead Info</th>
-                  <th className="px-3 py-2 text-[#1e3a5f]">Latest Interest</th>
                   <th className="px-3 py-2">Downloads</th>
                   <th className="px-3 py-2 text-center">Callback Requested?</th>
                   <th className="px-3 py-2">Last Active</th>
@@ -278,20 +267,6 @@ export default function WhatsappDashboardClient({
                           <span className="inline-flex mt-1 items-center rounded bg-[#c4a55a]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#c4a55a] border border-[#c4a55a]/20">
                             {lead.bot_interactions_count}x Returns
                           </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        {lead.latestProject !== '-' && (
-                          <div className="font-medium text-[#1e3a5f]">{lead.latestProject}</div>
-                        )}
-                        {lead.latestArea !== '-' && (
-                          <div className="inline-flex items-center gap-1 text-xs text-[#5a6a82] mt-0.5">
-                            <MapPin className="h-3 w-3 text-gray-400" />
-                            {lead.latestArea}
-                          </div>
-                        )}
-                        {lead.latestProject === '-' && lead.latestArea === '-' && (
-                          <span className="text-gray-400 italic">None</span>
                         )}
                       </td>
                       <td className="px-3 py-2">
@@ -344,16 +319,18 @@ export default function WhatsappDashboardClient({
                       <td className="px-3 py-2 text-right">
                         <button
                           onClick={() => setSelectedLead(lead)}
-                          className="inline-flex items-center gap-2 bg-[#1e3a5f] text-white px-3.5 py-2 rounded-lg hover:bg-[#0f1d33] active:scale-[0.98] transition-all text-xs font-semibold shadow-xs"
+                          className="inline-flex items-center justify-center text-green-600 hover:text-green-700 bg-green-50 hover:bg-green-100 p-2 rounded-full transition-colors"
+                          title="WhatsApp Chat History"
+                          aria-label="WhatsApp Chat History"
                         >
-                          View Chat History <ArrowRight className="h-3.5 w-3.5 text-[#c4a55a]" />
+                          <MessageCircle className="h-4 w-4" />
                         </button>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={8} className="px-6 py-8 text-center text-[#5a6a82]">
+                    <td colSpan={6} className="px-6 py-8 text-center text-[#5a6a82]">
                       No WhatsApp leads found.
                     </td>
                   </tr>
@@ -391,26 +368,6 @@ export default function WhatsappDashboardClient({
                   </div>
 
                   <div className="flex flex-col gap-1 mt-1">
-                    <span className="text-xs text-[#5a6a82]">Latest Interest</span>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {lead.latestProject !== '-' && (
-                        <span className="inline-flex items-center gap-1 bg-[#f3f5f8] px-2 py-1 rounded text-[#1e3a5f] text-xs font-medium border border-[#e8ecf2]">
-                          <span className="truncate">{lead.latestProject}</span>
-                        </span>
-                      )}
-                      {lead.latestArea !== '-' && (
-                        <span className="inline-flex items-center gap-1 bg-gray-50 px-2 py-1 rounded text-[#1e3a5f] text-xs font-medium border border-[#e8ecf2]">
-                          <MapPin className="h-3 w-3 text-gray-400" />
-                          <span className="truncate">{lead.latestArea}</span>
-                        </span>
-                      )}
-                      {lead.latestProject === '-' && lead.latestArea === '-' && (
-                        <span className="text-gray-400 italic text-xs">None</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1 mt-1">
                     <span className="text-xs text-[#5a6a82]">Downloads</span>
                     {lead.downloads.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
@@ -443,10 +400,10 @@ export default function WhatsappDashboardClient({
                     </div>
                     <button
                       onClick={() => setSelectedLead(lead)}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#1e3a5f] text-white px-4 py-2.5 rounded-xl hover:bg-[#0f1d33] active:scale-[0.98] transition-all text-xs font-semibold shadow-xs"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 px-4 py-2.5 rounded-xl active:scale-[0.98] transition-all text-sm font-semibold"
                     >
-                      <span>View Chat History</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#c4a55a]" />
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Chat History</span>
                     </button>
                   </div>
                 </div>

@@ -6,6 +6,7 @@ import {
   Phone, 
   Database, 
   Circle,
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -14,7 +15,12 @@ import {
   X
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { getLeadStatuses, type LeadStatus } from "./modules/actions";
+import { getLeadStatuses, getEffectivePermissionsClient, type LeadStatus } from "./modules/actions";
+import FollowUpButton from "@/components/FollowUpButton";
+import FollowUpDialog from "@/components/FollowUpDialog";
+
+/** Card id for leads with a pending follow up (any status). Follow up is not a status. */
+const FOLLOW_UPS_CARD = 'follow_ups';
 
 export default function DashboardPage() {
   const [totalLeads, setTotalLeads] = useState<number | null>(null)
@@ -25,7 +31,12 @@ export default function DashboardPage() {
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({})
   const statusByKey = Object.fromEntries(statuses.map(st => [st.key.toLowerCase(), st]))
   
-  const [selectedFilter, setSelectedFilter] = useState<{ id: string, title: string } | null>(null)
+  // Today's Leads is selected by default; Follow Ups can be changed from the same popup as the Leads page
+  const [followUpCount, setFollowUpCount] = useState<number | null>(null)
+  const [followUpLead, setFollowUpLead] = useState<any | null>(null)
+  const [canEditFollowUps, setCanEditFollowUps] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [selectedFilter, setSelectedFilter] = useState<{ id: string, title: string } | null>({ id: 'todays', title: "Today's Leads" })
   const [tableLeads, setTableLeads] = useState<any[]>([])
   const [tableCount, setTableCount] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
@@ -38,18 +49,21 @@ export default function DashboardPage() {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
+      getEffectivePermissionsClient().then(p => setCanEditFollowUps(p['leads'] === 'edit')).catch(() => {});
       const statusRes = await getLeadStatuses();
       const list = statusRes.success ? statusRes.data : [];
       setStatuses(list);
 
-      const [totalRes, todaysRes, ...perStatus] = await Promise.all([
+      const [totalRes, todaysRes, followRes, ...perStatus] = await Promise.all([
         supabase.from('leads').select('*', { count: 'exact', head: true }),
         supabase.from('leads').select('*', { count: 'exact', head: true }).gte('created_at', today.toISOString()),
+        supabase.from('leads').select('*', { count: 'exact', head: true }).not('follow_up_at', 'is', null),
         ...list.map(st => supabase.from('leads').select('*', { count: 'exact', head: true }).eq('status', st.key))
       ]);
 
       if (!totalRes.error) setTotalLeads(totalRes.count || 0);
       if (!todaysRes.error) setTodaysLeads(todaysRes.count || 0);
+      if (!followRes.error) setFollowUpCount(followRes.count || 0);
       const counts: Record<string, number> = {};
       list.forEach((st, i) => { if (!perStatus[i].error) counts[st.key] = perStatus[i].count || 0 });
       setStatusCounts(counts);
@@ -71,6 +85,9 @@ export default function DashboardPage() {
 
       if (filterId === 'todays') {
         query = query.gte('created_at', today.toISOString());
+      } else if (filterId === FOLLOW_UPS_CARD) {
+        // Pending follow ups on any status, soonest (and overdue) first
+        query = query.not('follow_up_at', 'is', null);
       } else if (filterId === 'total') {
         // no filter
       } else {
@@ -79,7 +96,9 @@ export default function DashboardPage() {
 
       const from = (currentPage - 1) * pageSize;
       const to = from + pageSize - 1;
-      query = query.order('created_at', { ascending: false }).range(from, to);
+      query = (filterId === FOLLOW_UPS_CARD
+        ? query.order('follow_up_at', { ascending: true })
+        : query.order('created_at', { ascending: false })).range(from, to);
 
       const { data, count, error } = await query;
       if (!error) {
@@ -89,7 +108,7 @@ export default function DashboardPage() {
       setIsTableLoading(false);
     }
     fetchFilteredLeads();
-  }, [selectedFilter, currentPage]);
+  }, [selectedFilter, currentPage, reloadKey]);
 
   const statusBadgeClass = (key: string) => {
     const st = statusByKey[(key || '').toLowerCase()]
@@ -121,6 +140,14 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-3 md:gap-4">
+        <DashboardCard
+          title="Follow Ups"
+          value={followUpCount !== null ? followUpCount.toString() : '...'}
+          description="Scheduled follow ups"
+          icon={<CalendarClock className="h-4 w-4 text-orange-500" />}
+          onClick={() => handleCardClick(FOLLOW_UPS_CARD, 'Follow Ups')}
+          isSelected={selectedFilter?.id === FOLLOW_UPS_CARD}
+        />
         <DashboardCard 
           title="Total Leads" 
           value={totalLeads !== null ? totalLeads.toString() : '...'} 
@@ -150,6 +177,20 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {followUpLead && (
+        <FollowUpDialog
+          lead={followUpLead}
+          canEdit={canEditFollowUps}
+          onClose={() => setFollowUpLead(null)}
+          onChange={(state) => {
+            setTableLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))
+            setFollowUpCount(c => (c === null ? c : Math.max(0, c + (state.follow_up_at ? (followUpLead.follow_up_at ? 0 : 1) : -1))))
+            setFollowUpLead((l: any) => l && { ...l, ...state })
+            if (selectedFilter?.id === FOLLOW_UPS_CARD) setReloadKey(k => k + 1)
+          }}
+        />
+      )}
+
       {selectedFilter && (
         <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="px-4 sm:px-6 py-4 border-b border-[#e8ecf2] bg-[#f8fafc] flex justify-between items-center">
@@ -172,13 +213,14 @@ export default function DashboardPage() {
                   <th className="px-4 py-3 font-medium text-[#1e3a5f]">Lead Info</th>
                   <th className="px-4 py-3 font-medium text-[#1e3a5f]">Source</th>
                   <th className="px-4 py-3 font-medium text-[#1e3a5f]">Status</th>
+                  {selectedFilter?.id === FOLLOW_UPS_CARD && <th className="px-4 py-3 font-medium text-[#1e3a5f]">Follow up</th>}
                   <th className="px-4 py-3 font-medium text-[#1e3a5f]">Created At</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e8ecf2]">
                 {isTableLoading ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-[#5a6a82]">Loading leads...</td>
+                    <td colSpan={selectedFilter?.id === FOLLOW_UPS_CARD ? 6 : 5} className="px-4 py-8 text-center text-[#5a6a82]">Loading leads...</td>
                   </tr>
                 ) : tableLeads.length > 0 ? (
                   tableLeads.map((lead, index) => (
@@ -208,6 +250,12 @@ export default function DashboardPage() {
                           {statusByKey[(lead.status || '').toLowerCase()]?.name || lead.status}
                         </span>
                       </td>
+                      {selectedFilter?.id === FOLLOW_UPS_CARD && (
+                        <td className="px-4 py-3">
+                          <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                          {lead.follow_up_note && <p className="mt-1 line-clamp-2 max-w-[220px] text-xs text-[#5a6a82]" title={lead.follow_up_note}>{lead.follow_up_note}</p>}
+                        </td>
+                      )}
                       <td className="px-4 py-3 whitespace-nowrap text-[#5a6a82]">
                         <div className="flex items-center gap-1.5">
                           <Clock className="h-3 w-3" />
@@ -254,6 +302,12 @@ export default function DashboardPage() {
                       {new Date(lead.created_at).toLocaleDateString()}
                     </span>
                   </div>
+                  {selectedFilter?.id === FOLLOW_UPS_CARD && (
+                    <div className="pt-1">
+                      <FollowUpButton lead={lead} canEdit={canEditFollowUps} size="md" onClick={() => setFollowUpLead(lead)} />
+                      {lead.follow_up_note && <p className="mt-1 line-clamp-2 text-xs text-[#5a6a82]">{lead.follow_up_note}</p>}
+                    </div>
+                  )}
                 </div>
               ))
             ) : (
