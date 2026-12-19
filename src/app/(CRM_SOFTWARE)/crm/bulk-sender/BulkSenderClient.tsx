@@ -1,24 +1,28 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { ChevronLeft, ChevronRight, Loader2, Mail, Search, Send, Smartphone, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Mail, Phone, Search, Send, Smartphone, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE } from '@/lib/outreach'
-import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead } from './actions'
+import { phoneMatchKey } from '@/lib/lead-phone'
+import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE, isValidEmail } from '@/lib/outreach'
+import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead, type BulkStatus } from './actions'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
 
 const PAGE_SIZE = 25
+const SMS_ENABLED = false
 
-const WaIcon = (p: React.SVGProps<SVGSVGElement>) => (
+const WhatsAppGlyph = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...p}>
     <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35M12.05 21.78h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.88 9.88M20.52 3.45A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.68 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.17-3.48-8.41" />
   </svg>
 )
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
-
+/**
+ * Bulk Sender: search + filter leads, select one / some / all, and send a custom message by
+ * Email or WhatsApp (SMS is switched off for now). Wide screens: table. Phones and tablets: cards.
+ */
 export default function BulkSenderClient({ options, initialLeads, initialCount, canSend, canDelete }: {
-  options: { statuses: string[]; sources: { key: string; name: string }[] }
+  options: { statuses: BulkStatus[]; sources: { key: string; name: string }[] }
   initialLeads: BulkLead[]; initialCount: number; canSend: boolean; canDelete: boolean
 }) {
   const [leads, setLeads] = useState<BulkLead[]>(initialLeads)
@@ -28,189 +32,303 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
   const [loading, startLoad] = useTransition()
-  const [picked, setPicked] = useState<Map<string, BulkLead>>(new Map())
-  const [composer, setComposer] = useState<{ leads: BulkLead[]; channel: MessageChannel } | null>(null)
-  const [confirmDel, setConfirmDel] = useState<BulkLead[] | null>(null)
-  const [deleting, setDeleting] = useState(false)
+  const [selected, setSelected] = useState<Map<string, BulkLead>>(new Map())
   const [selectingAll, setSelectingAll] = useState(false)
+  const [composer, setComposer] = useState<{ leads: BulkLead[]; channel: MessageChannel } | null>(null)
+  const [deleteTargets, setDeleteTargets] = useState<BulkLead[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const first = useRef(true)
 
-  const filters = (): BulkFilters => ({ search, source, status })
+  const filters: BulkFilters = { search, source, status }
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE))
+
   const load = useCallback((p: number, f: BulkFilters) => {
     startLoad(async () => {
       const r = await getBulkLeads(f, p, PAGE_SIZE)
-      setLeads(r.data); setCount(r.count); setPage(p)
+      setLeads(r.data); setCount(r.count)
     })
   }, [])
 
-  // Reload on filter change (search is debounced); skip the very first render (server gave us page 1)
+  // Filter change → back to page 1 (search is debounced). Page change → reload.
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    const t = setTimeout(() => load(1, { search, source, status }), search ? 350 : 0)
+    const t = setTimeout(() => { setPage(1); load(1, { search, source, status }) }, search ? 350 : 0)
     return () => clearTimeout(t)
-  }, [search, source, status, load])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, source, status])
+  const goPage = (p: number) => { setPage(p); load(p, { search, source, status }) }
 
-  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE))
-  const pageAllPicked = leads.length > 0 && leads.every((l) => picked.has(l.id))
-  const toggle = (l: BulkLead) => setPicked((m) => { const n = new Map(m); n.has(l.id) ? n.delete(l.id) : n.set(l.id, l); return n })
-  const togglePage = () => setPicked((m) => { const n = new Map(m); pageAllPicked ? leads.forEach((l) => n.delete(l.id)) : leads.forEach((l) => n.set(l.id, l)); return n })
+  const toggle = (l: BulkLead) => setSelected((prev) => { const m = new Map(prev); if (m.has(l.id)) m.delete(l.id); else m.set(l.id, l); return m })
+  const pageAllSelected = leads.length > 0 && leads.every((l) => selected.has(l.id))
+  const togglePage = () => setSelected((prev) => {
+    const m = new Map(prev)
+    if (pageAllSelected) leads.forEach((l) => m.delete(l.id)); else leads.forEach((l) => m.set(l.id, l))
+    return m
+  })
 
-  async function selectAllMatching() {
+  const selectAllMatching = async () => {
     setSelectingAll(true)
     try {
-      const r = await getBulkLeadsForSelection(filters())
-      setPicked(new Map(r.data.map((l) => [l.id, l])))
-      if (r.total > r.data.length) toast.message(`Selected the first ${r.data.length} of ${r.total} matching leads (the limit per send).`)
+      const res = await getBulkLeadsForSelection(filters)
+      setSelected(new Map(res.data.map((l) => [l.id, l])))
+      if (res.total > res.data.length) toast.info(`Selected the first ${res.data.length} of ${res.total}. Up to ${res.data.length} leads can be messaged at once.`)
     } finally { setSelectingAll(false) }
   }
-
-  async function doDelete() {
-    if (!confirmDel) return
-    setDeleting(true)
-    const res = await deleteBulkLeads(confirmDel.map((l) => l.id))
-    setDeleting(false)
-    if ('error' in res) { toast.error(res.error); return }
-    toast.success(`Deleted ${res.deleted} lead${res.deleted === 1 ? '' : 's'}`)
-    setPicked((m) => { const n = new Map(m); confirmDel.forEach((l) => n.delete(l.id)); return n })
-    setConfirmDel(null)
-    load(page, filters())
-  }
+  const selectedList = [...selected.values()]
 
   const open = (ls: BulkLead[], channel: MessageChannel) => {
-    if (!canSend) { toast.error('You have view-only access to Bulk Sender.'); return }
-    if (channel === 'sms') { toast.message(SMS_DISABLED_MESSAGE); return }
+    if (channel === 'sms') { toast.info(SMS_DISABLED_MESSAGE); return }
     if (ls.length > OUTREACH_MAX_LEADS) { toast.error(`Choose at most ${OUTREACH_MAX_LEADS} leads at a time.`); return }
     setComposer({ leads: ls, channel })
   }
 
-  const sel = Array.from(picked.values())
-  const select = 'min-h-[44px] rounded-lg border border-[#e8ecf2] bg-white px-3 text-sm text-[#0f1d33] cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0f1d33]'
-  const iconBtn = 'inline-flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer'
-  const actions = (l: BulkLead) => (
-    <div className="flex items-center gap-1">
-      <button type="button" onClick={() => open([l], 'sms')} className={`${iconBtn} text-[#8a99ad] hover:bg-[#f3f5f8]`} title="SMS (disabled)" aria-label={`SMS ${l.name || l.phone}`}><Smartphone className="h-4 w-4" /></button>
-      <button type="button" onClick={() => open([l], 'whatsapp')} className={`${iconBtn} text-[#1ea952] hover:bg-emerald-50`} title="WhatsApp" aria-label={`WhatsApp ${l.name || l.phone}`}><WaIcon className="h-4 w-4" /></button>
-      <button type="button" onClick={() => open([l], 'email')} className={`${iconBtn} text-[#1e3a5f] hover:bg-[#f3f5f8]`} title="Email" aria-label={`Email ${l.name || l.email}`}><Mail className="h-4 w-4" /></button>
-      {canDelete && <button type="button" onClick={() => setConfirmDel([l])} className={`${iconBtn} text-red-600 hover:bg-red-50`} title="Delete" aria-label={`Delete ${l.name || l.phone}`}><Trash2 className="h-4 w-4" /></button>}
-    </div>
+  const confirmDelete = async () => {
+    if (!deleteTargets) return
+    setDeleting(true)
+    try {
+      const res = await deleteBulkLeads(deleteTargets.map((l) => l.id))
+      if ('error' in res) { toast.error(res.error); return }
+      toast.success(`Deleted ${res.deleted} lead${res.deleted === 1 ? '' : 's'}`)
+      const gone = new Set(deleteTargets.map((l) => l.id))
+      setSelected((prev) => { const m = new Map(prev); gone.forEach((id) => m.delete(id)); return m })
+      setDeleteTargets(null)
+      load(page, filters)
+    } finally { setDeleting(false) }
+  }
+  useEffect(() => {
+    if (!deleteTargets) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !deleting) setDeleteTargets(null) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [deleteTargets, deleting])
+
+  const sendBtn = 'inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+  const iconBtn = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+  const select = 'min-h-[44px] w-full appearance-none rounded-lg border border-[#e8ecf2] bg-white pl-3 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] cursor-pointer'
+
+  const dateOf = (l: BulkLead) => new Date(l.last_enquiry_at || l.created_at)
+  const sourceText = (l: BulkLead) => (l.source_page && l.source_page !== 'contact' ? l.source_page : 'Unassigned')
+  const statusOf = (k: string | null) => options.statuses.find((s) => s.key === (k || 'new').toLowerCase())
+
+  const rowActions = (l: BulkLead, labelled = false) => (
+    <>
+      <button type="button" onClick={() => open([l], 'sms')} title={SMS_DISABLED_MESSAGE} aria-label="SMS is disabled" aria-disabled="true"
+        className={labelled ? `${sendBtn} border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]` : `${iconBtn} border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]`}>
+        <Smartphone className="h-4 w-4" />{labelled && 'SMS'}
+      </button>
+      <button type="button" onClick={() => open([l], 'whatsapp')} disabled={!phoneMatchKey(l.phone)} title="Send WhatsApp" aria-label="Send WhatsApp"
+        className={labelled ? `${sendBtn} border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100` : `${iconBtn} border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-[#25D366] hover:text-white`}>
+        <WhatsAppGlyph className="h-4 w-4" />{labelled && 'WhatsApp'}
+      </button>
+      <button type="button" onClick={() => open([l], 'email')} disabled={!isValidEmail(l.email)} title={l.email ? `Send email to ${l.email}` : 'No email address'} aria-label="Send email"
+        className={labelled ? `${sendBtn} border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100` : `${iconBtn} border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white`}>
+        <Mail className="h-4 w-4" />{labelled && 'Email'}
+      </button>
+      {canDelete && (
+        <button type="button" onClick={() => setDeleteTargets([l])} title="Delete this lead" aria-label={`Delete ${l.name || 'lead'}`}
+          className={labelled ? `${sendBtn} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100` : `${iconBtn} border-red-200 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white`}>
+          <Trash2 className="h-4 w-4" />{labelled && 'Delete'}
+        </button>
+      )}
+    </>
   )
 
+  const StatusBadge = ({ l }: { l: BulkLead }) => {
+    const s = statusOf(l.status)
+    return (
+      <span className={`inline-block max-w-full truncate rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${s ? `${s.color_bg} ${s.color_text} ${s.color_border || 'border-transparent'}` : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+        {s?.name || l.status || 'New'}
+      </span>
+    )
+  }
+
   return (
-    <div className="w-full space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-[#0f1d33]">Bulk Sender</h1>
-        <p className="text-sm text-[#5a6a82]">Message one lead, a few, or everyone matching a filter, by Email or WhatsApp. SMS is switched off for now.</p>
-      </div>
+    <div className="space-y-4 sm:space-y-5">
+      {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => setComposer(null)} />}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project" className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-3 text-sm text-[#0f1d33] focus:outline-none focus:ring-1 focus:ring-[#0f1d33]" />
+      <div className="flex flex-col gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-bold text-[#0f1d33]"><Send className="h-6 w-6 text-[#1e3a5f]" /> Bulk Sender</h1>
+          <p className="mt-1 text-sm text-[#5a6a82]">Select one lead, a few, or all of them, and send a WhatsApp message or email. SMS is switched off for now.</p>
         </div>
-        <select value={source} onChange={(e) => setSource(e.target.value)} className={select} aria-label="Filter by source">
-          <option value="all">All sources</option>
-          {options.sources.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-        </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className={select} aria-label="Filter by status">
-          <option value="all">All statuses</option>
-          {options.statuses.map((s) => <option key={s} value={s.toLowerCase()}>{s}</option>)}
-        </select>
       </div>
 
-      {sel.length > 0 && (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-[#d0d7e2] bg-white p-3 shadow-sm">
-          <span className="text-sm font-semibold text-[#0f1d33]">{sel.length} selected</span>
-          {count > sel.length && count <= 100000 && (
-            <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="text-xs font-semibold text-[#1e3a5f] underline cursor-pointer disabled:opacity-60">
-              {selectingAll ? 'Selecting…' : `Select all ${count.toLocaleString('en-IN')} matching${count > OUTREACH_MAX_LEADS ? ` (max ${OUTREACH_MAX_LEADS})` : ''}`}
-            </button>
-          )}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => open(sel, 'whatsapp')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1ea952] px-3 text-sm font-semibold text-white hover:bg-[#178a43] cursor-pointer"><WaIcon className="h-4 w-4" /> WhatsApp</button>
-            <button type="button" onClick={() => open(sel, 'email')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0f1d33] px-3 text-sm font-semibold text-white hover:bg-[#1e3a5f] cursor-pointer"><Send className="h-4 w-4" /> Email</button>
-            {canDelete && <button type="button" onClick={() => setConfirmDel(sel)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-600 hover:bg-red-50 cursor-pointer"><Trash2 className="h-4 w-4" /> Delete</button>}
-            <button type="button" onClick={() => setPicked(new Map())} className="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#f3f5f8] cursor-pointer" aria-label="Clear selection"><X className="h-4 w-4 text-[#5a6a82]" /></button>
+      {/* Filters */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] sm:gap-3">
+        <label className="relative block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project"
+            className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
+          {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
+        </label>
+        <div className="relative sm:w-48">
+          <select value={source} onChange={(e) => setSource(e.target.value)} className={select} aria-label="Filter by source">
+            <option value="all">All sources</option>
+            {options.sources.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+        </div>
+        <div className="relative sm:w-48">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className={select} aria-label="Filter by status">
+            <option value="all">All statuses</option>
+            {options.statuses.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+        </div>
+      </div>
+
+      {/* Selection bar */}
+      {canSend && (
+        <div className={`sticky top-16 md:top-0 z-20 flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${selected.size ? 'border-[#1e3a5f]/30 bg-[#eef4ff]' : 'border-[#e8ecf2] bg-white'}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="font-semibold text-[#0f1d33]">{selected.size ? `${selected.size} selected` : 'No leads selected'}</span>
+            {count > leads.length && (
+              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-[#1e3a5f] underline cursor-pointer disabled:opacity-60">
+                {selectingAll && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Select all {count} matching
+              </button>
+            )}
+            {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="min-h-[32px] font-semibold text-[#5a6a82] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
+          </div>
+          <div className={`grid gap-2 sm:flex ${canDelete ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <button type="button" onClick={() => open(selectedList, 'sms')} title={SMS_DISABLED_MESSAGE} aria-disabled="true" className={`${sendBtn} justify-center border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]`}><Smartphone className="h-4 w-4" /> SMS</button>
+            <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'whatsapp')} className={`${sendBtn} justify-center bg-[#1ea952] text-white hover:bg-[#178a43]`}><WhatsAppGlyph className="h-4 w-4" /> WhatsApp</button>
+            <button type="button" disabled={!selected.size} onClick={() => open(selectedList, 'email')} className={`${sendBtn} justify-center bg-indigo-600 text-white hover:bg-indigo-700`}><Mail className="h-4 w-4" /> Email</button>
+            {canDelete && (
+              <button type="button" disabled={!selected.size} onClick={() => setDeleteTargets(selectedList)} className={`${sendBtn} justify-center border border-red-200 bg-white text-red-700 hover:bg-red-50`}><Trash2 className="h-4 w-4" /> Delete</button>
+            )}
           </div>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-[#e8ecf2] bg-white">
-        <div className="flex items-center justify-between gap-2 border-b border-[#e8ecf2] px-4 py-2.5 text-xs text-[#5a6a82]">
-          <span className="flex items-center gap-2">{loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {count.toLocaleString('en-IN')} lead{count === 1 ? '' : 's'}</span>
-          <Pager page={page} pages={pages} disabled={loading} onGo={(p) => load(p, filters())} />
+      {/* Pagination (top) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#5a6a82]">
+        <span>{count} lead{count === 1 ? '' : 's'}</span>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => goPage(Math.max(1, page - 1))} disabled={page <= 1 || loading} className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white disabled:opacity-40 cursor-pointer" aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="min-w-[90px] text-center">Page {page} of {pages}</span>
+          <button type="button" onClick={() => goPage(Math.min(pages, page + 1))} disabled={page >= pages || loading} className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white disabled:opacity-40 cursor-pointer" aria-label="Next page"><ChevronRight className="h-4 w-4" /></button>
         </div>
-
-        {/* Desktop table */}
-        <div className="hidden xl:block overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-[#f8fafc] text-left text-[11px] font-bold uppercase tracking-wider text-[#5a6a82]">
-              <tr>
-                <th className="w-10 px-4 py-2"><input type="checkbox" checked={pageAllPicked} onChange={togglePage} aria-label="Select all on this page" className="h-4 w-4 cursor-pointer" /></th>
-                <th className="px-2 py-2">Name</th><th className="px-2 py-2">Mobile</th><th className="px-2 py-2">Email</th><th className="px-2 py-2">Project</th><th className="px-2 py-2">Status</th><th className="px-2 py-2">Source</th><th className="px-2 py-2">Added</th><th className="px-2 py-2">Send</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#eef1f6]">
-              {leads.map((l) => (
-                <tr key={l.id} className={picked.has(l.id) ? 'bg-[#f3f7fc]' : ''}>
-                  <td className="px-4 py-2"><input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l)} aria-label={`Select ${l.name || l.phone}`} className="h-4 w-4 cursor-pointer" /></td>
-                  <td className="px-2 py-2 font-semibold text-[#0f1d33]">{l.name || '—'}</td>
-                  <td className="px-2 py-2 text-[#5a6a82]">{l.phone || '—'}</td>
-                  <td className="max-w-[200px] truncate px-2 py-2 text-[#5a6a82]">{l.email || '—'}</td>
-                  <td className="max-w-[160px] truncate px-2 py-2 text-[#5a6a82]">{l.project || '—'}</td>
-                  <td className="px-2 py-2 capitalize text-[#5a6a82]">{l.status || '—'}</td>
-                  <td className="px-2 py-2 text-[#5a6a82]">{l.source_page || 'Unassigned'}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-[#8a99ad]">{fmtDate(l.created_at)}</td>
-                  <td className="px-2 py-2">{actions(l)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Cards below xl */}
-        <ul className="divide-y divide-[#eef1f6] xl:hidden">
-          {leads.map((l) => (
-            <li key={l.id} className={`flex items-start gap-3 p-3 ${picked.has(l.id) ? 'bg-[#f3f7fc]' : ''}`}>
-              <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l)} aria-label={`Select ${l.name || l.phone}`} className="mt-1 h-5 w-5 shrink-0 cursor-pointer" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#0f1d33]">{l.name || '—'}</p>
-                <p className="truncate text-xs text-[#5a6a82]">{[l.phone, l.email].filter(Boolean).join(' · ') || '—'}</p>
-                <p className="truncate text-[11px] text-[#8a99ad]">{[l.project, l.status, l.source_page || 'Unassigned', fmtDate(l.created_at)].filter(Boolean).join(' · ')}</p>
-              </div>
-              {actions(l)}
-            </li>
-          ))}
-        </ul>
-
-        {leads.length === 0 && <p className="px-4 py-10 text-center text-sm text-[#8a99ad]">{loading ? 'Loading…' : 'No leads match these filters.'}</p>}
-
-        <div className="flex justify-end border-t border-[#e8ecf2] px-4 py-2.5"><Pager page={page} pages={pages} disabled={loading} onGo={(p) => load(p, filters())} /></div>
       </div>
 
-      {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => setComposer(null)} />}
+      <div className="relative overflow-hidden rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
+        {loading && <div className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-[#1e3a5f]" />}
 
-      {confirmDel && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onClick={() => !deleting && setConfirmDel(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true">
-            <h2 className="text-base font-bold text-[#0f1d33]">Delete {confirmDel.length} lead{confirmDel.length === 1 ? '' : 's'}?</h2>
-            <p className="mt-1 text-sm text-[#5a6a82]">This permanently removes {confirmDel.length === 1 ? (confirmDel[0].name || 'this lead') : 'them'} and their history. It cannot be undone.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" disabled={deleting} onClick={() => setConfirmDel(null)} className="min-h-[44px] rounded-lg px-4 text-sm font-semibold text-[#5a6a82] hover:bg-[#f3f5f8] cursor-pointer">Cancel</button>
-              <button type="button" disabled={deleting} onClick={doDelete} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer">{deleting && <Loader2 className="h-4 w-4 animate-spin" />} Delete</button>
+        {/* Wide screens: table that fits (fixed layout, no sideways scrolling) */}
+        <table className="hidden w-full table-fixed text-left text-sm xl:table">
+          <thead className="border-b border-[#e8ecf2] bg-[#f3f5f8] text-xs font-semibold uppercase text-[#1e3a5f]">
+            <tr>
+              {canSend && (
+                <th className="w-11 px-3 py-3">
+                  <input type="checkbox" checked={pageAllSelected} onChange={togglePage} className="h-4 w-4 rounded border-[#cbd5e1] cursor-pointer" aria-label="Select all on this page" />
+                </th>
+              )}
+              <th className="w-16 px-3 py-3">Sr. No</th>
+              <th className="px-3 py-3">Name</th>
+              <th className="w-[28%] px-3 py-3">Email / Mobile</th>
+              <th className="w-[170px] px-3 py-3">Source / Status</th>
+              {canSend && <th className={`${canDelete ? 'w-[196px]' : 'w-[148px]'} px-3 py-3 text-right`}>Actions</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#e8ecf2]">
+            {leads.length === 0 ? (
+              <tr><td colSpan={7} className="px-6 py-12 text-center text-[#5a6a82]">No leads match these filters.</td></tr>
+            ) : leads.map((l, i) => (
+              <tr key={l.id} className={`align-middle transition-colors ${selected.has(l.id) ? 'bg-[#f4f8ff]' : 'hover:bg-[#f8fafc]'}`}>
+                {canSend && (
+                  <td className="px-3 py-2.5">
+                    <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l)} className="h-4 w-4 rounded border-[#cbd5e1] cursor-pointer" aria-label={`Select ${l.name || 'lead'}`} />
+                  </td>
+                )}
+                <td className="px-3 py-2.5 text-[#5a6a82]">{(page - 1) * PAGE_SIZE + i + 1}</td>
+                <td className="px-3 py-2.5">
+                  <div className="truncate font-semibold text-[#0f1d33]" title={l.name || ''}>{l.name || '-'}</div>
+                  {(Number(l.enquiry_count) || 1) > 1 && <div className="text-[11px] font-semibold text-violet-700">Enquired {l.enquiry_count}×</div>}
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="truncate text-[#0f1d33]" title={l.email || ''}>{l.email || 'No email'}</div>
+                  <div className="truncate text-xs text-[#8a99ad]">{l.phone || '-'}</div>
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="mb-1"><StatusBadge l={l} /></div>
+                  <span className="inline-block max-w-full truncate rounded-full bg-[#f3f5f8] px-2.5 py-0.5 text-[11px] font-medium text-[#1e3a5f]">{sourceText(l)}</span>
+                </td>
+                {canSend && <td className="px-3 py-2.5"><div className="flex justify-end gap-1.5">{rowActions(l)}</div></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Phones and tablets: cards */}
+        <div className="divide-y divide-[#e8ecf2] xl:hidden">
+          {canSend && leads.length > 0 && (
+            <label className="flex min-h-[44px] items-center gap-3 bg-[#f8fafc] px-4 text-sm font-semibold text-[#1e3a5f]">
+              <input type="checkbox" checked={pageAllSelected} onChange={togglePage} className="h-5 w-5 rounded border-[#cbd5e1]" /> Select all on this page
+            </label>
+          )}
+          {leads.length === 0 ? (
+            <p className="p-8 text-center text-sm text-[#5a6a82]">No leads match these filters.</p>
+          ) : leads.map((l, i) => (
+            <div key={l.id} className={`flex gap-3 p-4 ${selected.has(l.id) ? 'bg-[#f4f8ff]' : ''}`}>
+              {canSend && <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l)} className="mt-1 h-5 w-5 shrink-0 rounded border-[#cbd5e1]" aria-label={`Select ${l.name || 'lead'}`} />}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-[#0f1d33]">{l.name || '-'}</div>
+                    <div className="text-xs text-[#8a99ad]">#{(page - 1) * PAGE_SIZE + i + 1} · {dateOf(l).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' })}{(Number(l.enquiry_count) || 1) > 1 ? ` · Enquired ${l.enquiry_count}×` : ''}</div>
+                  </div>
+                  <StatusBadge l={l} />
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[#0f1d33]"><Mail className="h-3.5 w-3.5 shrink-0 text-[#8a99ad]" /> {l.email || 'No email'}</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-[#5a6a82]"><Phone className="h-3.5 w-3.5 text-[#8a99ad]" /> {l.phone || '-'}</span>
+                  <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-medium text-[#1e3a5f]">{sourceText(l)}</span>
+                </div>
+                {canSend && <div className="mt-2.5 flex flex-wrap gap-2">{rowActions(l, true)}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Pagination */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#5a6a82]">
+        <span>{count} lead{count === 1 ? '' : 's'}</span>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => goPage(Math.max(1, page - 1))} disabled={page <= 1 || loading} className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white disabled:opacity-40 cursor-pointer" aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="min-w-[90px] text-center">Page {page} of {pages}</span>
+          <button type="button" onClick={() => goPage(Math.min(pages, page + 1))} disabled={page >= pages || loading} className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white disabled:opacity-40 cursor-pointer" aria-label="Next page"><ChevronRight className="h-4 w-4" /></button>
+        </div>
+      </div>
+
+      {deleteTargets && (
+        <div role="dialog" aria-modal="true" aria-labelledby="bulk-delete-title" className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
+          onClick={(e) => { if (e.target === e.currentTarget && !deleting) setDeleteTargets(null) }}>
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600"><Trash2 className="h-5 w-5" /></span>
+              <div className="min-w-0">
+                <h2 id="bulk-delete-title" className="text-lg font-bold text-[#0f1d33]">Delete {deleteTargets.length === 1 ? 'this lead' : `${deleteTargets.length} leads`}?</h2>
+                <p className="mt-1 text-sm text-[#5a6a82]">This permanently removes {deleteTargets.length === 1 ? 'the lead' : 'these leads'} and their history (messages, emails, follow-ups) from the CRM. It can&apos;t be undone.</p>
+              </div>
+            </div>
+            <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto rounded-lg border border-[#e8ecf2] bg-[#f8fafc] p-2 text-sm">
+              {deleteTargets.slice(0, 8).map((l) => (
+                <li key={l.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-[#0f1d33]">{l.name || '-'}</span>
+                  <span className="shrink-0 text-xs text-[#5a6a82]">{l.phone || l.email || ''}</span>
+                </li>
+              ))}
+              {deleteTargets.length > 8 && <li className="text-xs text-[#5a6a82]">and {deleteTargets.length - 8} more</li>}
+            </ul>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setDeleteTargets(null)} disabled={deleting} className="min-h-[44px] rounded-lg border border-[#e8ecf2] bg-white text-sm font-semibold text-[#0f1d33] hover:bg-[#f3f5f8] cursor-pointer disabled:opacity-60">Cancel</button>
+              <button type="button" onClick={confirmDelete} disabled={deleting} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-700 cursor-pointer disabled:opacity-60">
+                {deleting && <Loader2 className="h-4 w-4 animate-spin" />} Delete
+              </button>
             </div>
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function Pager({ page, pages, disabled, onGo }: { page: number; pages: number; disabled: boolean; onGo: (p: number) => void }) {
-  return (
-    <div className="flex items-center gap-1 text-xs text-[#5a6a82]">
-      <button type="button" disabled={disabled || page <= 1} onClick={() => onGo(page - 1)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[#f3f5f8] disabled:opacity-40 cursor-pointer" aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
-      <span className="min-w-[70px] text-center">Page {page} of {pages}</span>
-      <button type="button" disabled={disabled || page >= pages} onClick={() => onGo(page + 1)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[#f3f5f8] disabled:opacity-40 cursor-pointer" aria-label="Next page"><ChevronRight className="h-4 w-4" /></button>
     </div>
   )
 }

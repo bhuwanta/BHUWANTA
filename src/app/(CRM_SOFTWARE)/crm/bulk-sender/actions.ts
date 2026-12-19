@@ -8,10 +8,11 @@ import { splitByWindow, windowStart } from '@/lib/whatsapp-window'
 import { emailConfigured, sendEmails, whatsappConfigured, sendWhatsAppText, sendWhatsAppTemplate } from '@/lib/bulk-send'
 
 export interface BulkFilters { search?: string; source?: string; status?: string }
-export interface BulkLead extends OutreachLead { status: string | null; source_page: string | null; created_at: string }
+export interface BulkLead extends OutreachLead { status: string | null; source_page: string | null; created_at: string; last_enquiry_at?: string | null; enquiry_count?: number | null }
+export interface BulkStatus { key: string; name: string; color_bg?: string | null; color_text?: string | null; color_border?: string | null }
 export interface SendSummary { sent: number; failed: number; skipped: number; errors: string[] }
 
-const COLS = 'id, name, phone, email, project, status, source_page, created_at'
+const COLS = 'id, name, phone, email, project, status, source_page, created_at, last_enquiry_at, enquiry_count'
 
 /** Source filter → PostgREST "or" parts (terms come from Modules → Lead Sources; Unassigned = none / 'contact'). */
 async function sourceParts(source?: string): Promise<string[]> {
@@ -27,7 +28,7 @@ async function sourceParts(source?: string): Promise<string[]> {
 function applyFilters(query: any, f: BulkFilters, srcParts: string[]) {
   const search = (f.search || '').replace(/[,()*%]/g, ' ').trim()
   if (search) query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%,email.ilike.%${search}%,project.ilike.%${search}%`)
-  if (f.status && f.status !== 'all') query = query.eq('status', f.status.toLowerCase())
+  if (f.status && f.status !== 'all') query = query.eq('status', f.status)
   if (srcParts.length) query = query.or(srcParts.join(','))
   return query
 }
@@ -36,11 +37,11 @@ export async function getBulkSenderOptions() {
   await requireAccess('bulk_sender')
   const db = createServiceClient()
   const [st, so] = await Promise.all([
-    db.from('lead_statuses').select('name').order('sort_order', { ascending: true }).order('name', { ascending: true }),
+    db.from('lead_statuses').select('key, name, color_bg, color_text, color_border').order('sort_order', { ascending: true }).order('name', { ascending: true }),
     db.from('lead_sources').select('key, name').order('sort_order', { ascending: true }),
   ])
   return {
-    statuses: ((st.data || []) as any[]).map((s) => String(s.name)),
+    statuses: ((st.data || []) as any[]).map((s) => ({ key: String(s.key), name: String(s.name), color_bg: s.color_bg, color_text: s.color_text, color_border: s.color_border })) as BulkStatus[],
     sources: ((so.data || []) as any[]).map((s) => ({ key: String(s.key), name: String(s.name) })),
   }
 }
@@ -50,7 +51,7 @@ export async function getBulkLeads(filters: BulkFilters, page = 1, size = 25): P
   const p = Math.max(1, page), n = Math.min(Math.max(1, size), 100)
   let q = createServiceClient().from('leads').select(COLS, { count: 'exact' })
   q = applyFilters(q, filters, await sourceParts(filters.source))
-  const { data, count, error } = await q.order('created_at', { ascending: false }).range((p - 1) * n, p * n - 1)
+  const { data, count, error } = await q.order('last_enquiry_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).range((p - 1) * n, p * n - 1)
   if (error) return { data: [], count: 0 }
   return { data: (data || []) as BulkLead[], count: count || 0 }
 }
@@ -60,7 +61,7 @@ export async function getBulkLeadsForSelection(filters: BulkFilters): Promise<{ 
   await requireAccess('bulk_sender')
   let q = createServiceClient().from('leads').select(COLS, { count: 'exact' })
   q = applyFilters(q, filters, await sourceParts(filters.source))
-  const { data, count } = await q.order('created_at', { ascending: false }).limit(OUTREACH_MAX_LEADS)
+  const { data, count } = await q.order('last_enquiry_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(OUTREACH_MAX_LEADS)
   return { data: (data || []) as BulkLead[], total: count || 0 }
 }
 
