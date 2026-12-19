@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
 import { createServiceClient } from '@/lib/supabase/server'
+import { findLeadsByPhone } from '@/lib/lead-phone'
 import { buildReceiptPdf } from '@/lib/receipt/pdf'
 import { sendInvoiceEmail, type DeliveryStatus } from '@/lib/receipt/email'
 import {
@@ -184,6 +185,7 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   const amountRaw = get('amount')
   const invoiceDate = get('invoiceDate')
   const shownTail = get('invoiceTail')
+  const leadStatus = get('leadStatus')
 
   const tooLong = (v: string, k: keyof typeof LIMITS) => v.length > LIMITS[k]
   const nameOk = (v: string, k: 'firstName' | 'surname') => v.length >= 1 && !tooLong(v, k) && /^[A-Za-z][A-Za-z .'-]*$/.test(v)
@@ -261,6 +263,24 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
     }
   }
   if (!invoiceNo) return { ok: false, error: 'Could not allocate an invoice number. Please try again.' }
+
+  // Optional: set the status of this customer's CRM lead(s) (matched by mobile number). Best effort, never blocks the invoice.
+  if (leadStatus) {
+    try {
+      const { data: st } = await admin.from('lead_statuses').select('key, name').eq('key', leadStatus).maybeSingle()
+      if (st) {
+        const leads = await findLeadsByPhone(admin, `+${mobile}`, 'id, status')
+        const changing = leads.filter((l: any) => String(l.status || '').toLowerCase() !== st.key)
+        if (changing.length) {
+          const ids = changing.map((l: any) => l.id)
+          await admin.from('leads').update({ status: st.key, updated_at: new Date().toISOString() }).in('id', ids)
+          await admin.from('lead_activities').insert(changing.map((l: any) => ({
+            lead_id: l.id, activity_type: 'Status Changed', details: `${l.status || 'new'} → ${st.key} (invoice ${invoiceNo})`, description: `Status set to ${st.name} from invoice ${invoiceNo}`,
+          })))
+        }
+      }
+    } catch (e) { console.error('receipt: lead status update failed', e) }
+  }
 
   const pdf = buildReceiptPdf({
     receiptNo: invoiceNo, customerName, mobile: `+${mobile}`, address, projectName, plotNo, plotArea,

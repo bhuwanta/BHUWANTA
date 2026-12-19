@@ -52,12 +52,13 @@ function Ticks({ name, options, value, onChange }: { name: string; options: read
 }
 
 /** `today` is the current date in India (YYYY-MM-DD): the default and latest allowed invoice date. */
-export default function ReceiptClient({ projects, today, initialTail }: { projects: ProjectOption[]; today: string; initialTail: string }) {
+export default function ReceiptClient({ projects, today, initialTail, statuses = [] }: { projects: ProjectOption[]; today: string; initialTail: string; statuses?: { key: string; name: string }[] }) {
   const [firstName, setFirstName] = useState('')
   const [surname, setSurname] = useState('')
   const [mobile, setMobile] = useState('')
   const [email, setEmail] = useState('')
   const [address, setAddress] = useState('')
+  const [leadStatus, setLeadStatus] = useState('')
   const [projectSel, setProjectSel] = useState('')
   const [projectOther, setProjectOther] = useState('')
   const [locationSel, setLocationSel] = useState('')
@@ -308,6 +309,17 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   <input id="email" name="email" type="email" required maxLength={LIMITS.email} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@email.com" className={input} /></div>
                 <div className="sm:col-span-2"><label htmlFor="address" className={label}>Address <span className="font-normal normal-case">(optional)</span></label>
                   <input id="address" name="address" maxLength={LIMITS.address} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Flat 201, Sri Sai Residency, Madhapur, Hyderabad - 500081" className={input} /></div>
+                {statuses.length > 0 && (
+                  <div className="sm:col-span-2"><label htmlFor="leadStatus" className={label}>Lead status <span className="font-normal normal-case">(optional, updates this customer&apos;s lead in the CRM)</span></label>
+                    <div className="relative">
+                      <select id="leadStatus" name="leadStatus" value={leadStatus} onChange={(e) => setLeadStatus(e.target.value)} className={selectCls}>
+                        <option value="">Keep current status</option>
+                        {statuses.map((st) => <option key={st.key} value={st.key}>{st.name}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0b3d20]" />
+                    </div>
+                  </div>
+                )}
               </div>
             </Section>
 
