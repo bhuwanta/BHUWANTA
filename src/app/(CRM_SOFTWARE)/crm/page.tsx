@@ -31,12 +31,12 @@ export default function DashboardPage() {
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({})
   const statusByKey = Object.fromEntries(statuses.map(st => [st.key.toLowerCase(), st]))
   
-  // Follow Ups is the first card and is selected by default; changed from the same popup as the Leads page
+  // Today's Leads is selected by default; Follow Ups can be changed from the same popup as the Leads page
   const [followUpCount, setFollowUpCount] = useState<number | null>(null)
   const [followUpLead, setFollowUpLead] = useState<any | null>(null)
   const [canEditFollowUps, setCanEditFollowUps] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  const [selectedFilter, setSelectedFilter] = useState<{ id: string, title: string } | null>({ id: FOLLOW_UPS_CARD, title: 'Follow Ups' })
+  const [selectedFilter, setSelectedFilter] = useState<{ id: string, title: string } | null>({ id: 'todays', title: "Today's Leads" })
   const [tableLeads, setTableLeads] = useState<any[]>([])
   const [tableCount, setTableCount] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
