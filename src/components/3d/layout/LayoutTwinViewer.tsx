@@ -165,9 +165,37 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const [openHighlight, setOpenHighlight] = useState<Highlight | null>(null)
   /** the Nearby list row whose line to its map pin is showing (none until one is tapped) */
   const [linked, setLinked] = useState<string | null>(null)
-  useEffect(() => {
-    if (panel !== 'nearby') setLinked(null)
-  }, [panel])
+
+  /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
+  const highlights: Highlight[] = useMemo(() => {
+    if (!region) return []
+    const all: Highlight[] = [
+      ...region.landmarks.map((l) => ({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })),
+      ...(region.unpinned ?? []).map((u) => ({ n: u.n, sub: u.sub, k: u.k, bmin: u.bmin, points: u.points, pinned: false })),
+    ]
+    return all.sort((a, b) => (a.bmin ?? a.min ?? 999) - (b.bmin ?? b.min ?? 999))
+  }, [region])
+
+  /**
+   * Where a Nearby list row points on the map: its own pin, or for the few rows with no position of
+   * their own, the project (the layout's road widths) or the pinned place named in the row (villas at Kandawada).
+   */
+  const linkTarget = useCallback(
+    (row: Highlight): string | null => {
+      if (row.pinned) return row.n
+      if ((row.bmin ?? row.min) === 0) return PROJECT_LINK
+      const words = row.n.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 4)
+      const named = region?.landmarks.find((l) => words.some((w) => l.n.toLowerCase().includes(w)))
+      return named?.n ?? null
+    },
+    [region],
+  )
+  // only while the Nearby list is open; opening a different view starts it clear again
+  const linkedTarget = panel !== 'nearby' || !linked ? null : linked === PROJECT_LINK ? PROJECT_LINK : (() => {
+    const row = highlights.find((h) => h.n === linked)
+    return row ? linkTarget(row) : null
+  })()
+
   const [download, setDownload] = useState<{ urls: string[]; documentType: string } | null>(null)
 
   // ── data ───────────────────────────────────────────────
@@ -420,7 +448,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         region.landmarks.forEach((l, i) => NEARBY_EXITS.test(l.n) && pin(`r:exit:${i}`, l.lat, l.lon, 170, 0, true))
       }
       // only the place picked in the Nearby list gets a pin (and its line); the map starts clear
-      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => l.n === linked && pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
+      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => l.n === linkedTarget && pin(`r:lm:${i}`, l.lat, l.lon, 300, 0, true))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
         const [oLat, oLon] = region.orr.nearest ?? [17.2183, 78.3823] // older files: Vian Valley's nearest ORR point
@@ -432,7 +460,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       }
     }
     scene.setOverlay(items)
-  }, [ready, data, region, sceneMode, showLabels, availablePins, project.annotations, annotationAnchors, contextLabels, sceneKey, overlayEls, linked])
+  }, [ready, data, region, sceneMode, showLabels, availablePins, project.annotations, annotationAnchors, contextLabels, sceneKey, overlayEls, linkedTarget])
 
   // ── actions ────────────────────────────────────────────
   const toSite = useCallback(() => {
@@ -453,6 +481,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
   const onMenu = (key: MenuKey) => {
     const scene = sceneRef.current
+    setLinked(null)
     setMenu(key)
     setHover(null)
     if (key === 'aerial') {
@@ -542,15 +571,22 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       ? activeStatuses.map((k) => ({ key: k, label: `${STATUS_LABELS[k]}${data ? ` (${counts[k]})` : ''}`, color: STATUS_COLORS[k] }))
       : (Object.keys(CATEGORY_COLORS) as PlotCategory[]).map((k) => ({ key: k, label: CATEGORY_LABELS[k], color: CATEGORY_COLORS[k] }))
 
-  /** every brochure highlight, nearest first: pinned landmarks plus those without a verified position */
-  const highlights: Highlight[] = useMemo(() => {
-    if (!region) return []
-    const all: Highlight[] = [
-      ...region.landmarks.map((l) => ({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })),
-      ...(region.unpinned ?? []).map((u) => ({ n: u.n, sub: u.sub, k: u.k, bmin: u.bmin, points: u.points, pinned: false })),
-    ]
-    return all.sort((a, b) => (a.bmin ?? a.min ?? 999) - (b.bmin ?? b.min ?? 999))
-  }, [region])
+  // a picked place that is off screen: zoom out to frame it together with the project
+  useEffect(() => {
+    if (panel !== 'nearby' || !linkedTarget || !region) return
+    const t = setTimeout(() => {
+      const scene = sceneRef.current
+      const pin = document.querySelector<HTMLElement>(`[data-lm="${CSS.escape(linkedTarget)}"]`)
+      if (!scene || !pin?.parentElement || pin.parentElement.style.visibility !== 'hidden') return
+      const lm = region.landmarks.find((l) => l.n === linkedTarget)
+      if (!lm) return
+      const a = scene.latLonToData(region.project.lat, region.project.lon)
+      const b = scene.latLonToData(lm.lat, lm.lon)
+      const pad = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 0.15
+      scene.flyToBox(Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad, { polar: scene.polarAngle })
+    }, 120)
+    return () => clearTimeout(t)
+  }, [linkedTarget, panel, region])
 
   const setRef = (key: string) => (el: HTMLDivElement | null) => {
     if (el) overlayEls.set(key, el)
@@ -1217,11 +1253,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                   <li key={l.n}>
                     <button
                       type="button"
-                      // places on the map: show their pin and the line to it (the pin opens the details),
-                      // tapping the same row again clears the map; places with no map position open their details
-                      onClick={() => (l.pinned ? setLinked((cur) => (cur === l.n ? null : l.n)) : setOpenHighlight(l))}
-                      aria-pressed={l.pinned ? linked === l.n : undefined}
-                      data-hl={l.pinned && linked === l.n ? l.n : undefined}
+                      // every row points at its place on the map (the pin opens the details);
+                      // tapping the same row again clears the map
+                      onClick={() => (linkTarget(l) ? setLinked((cur) => (cur === l.n ? null : l.n)) : setOpenHighlight(l))}
+                      aria-pressed={linked === l.n}
+                      data-hl={linked === l.n ? l.n : undefined}
+                      data-target={linked === l.n ? linkTarget(l) ?? undefined : undefined}
                       data-hue={landmarkHue(l.n, l.k)}
                       className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10 ${linked === l.n ? 'bg-white/15' : ''}`}
                       aria-label={`${l.n}: show details`}
@@ -1399,7 +1436,7 @@ function NearbyConnectors() {
       frame = requestAnimationFrame(draw)
       const parts: Array<{ d: string; hue: string }> = []
       document.querySelectorAll<HTMLElement>('[data-hl]').forEach((row) => {
-        const name = row.dataset.hl
+        const name = row.dataset.target ?? row.dataset.hl
         const pin = Array.from(document.querySelectorAll<HTMLElement>('[data-lm]')).find((el) => el.dataset.lm === name)
         const holder = pin?.parentElement
         if (!pin || !holder || holder.style.visibility === 'hidden') return

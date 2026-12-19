@@ -742,6 +742,11 @@ export class LayoutScene {
     cam.updateProjectionMatrix()
   }
 
+  /** current camera tilt, so a reframe can keep it */
+  get polarAngle() {
+    return this.controls.getPolarAngle()
+  }
+
   /** Fly to frame a dataset-space rectangle. */
   flyToBox(x0: number, y0: number, x1: number, y1: number, opts: { polar?: number; azimuth?: number; duration?: number } = {}) {
     const a = this.world(x0, y0), b = this.world(x1, y1)
