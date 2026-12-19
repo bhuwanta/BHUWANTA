@@ -113,7 +113,7 @@ async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount:
     }
 
     // 2. Send it. WhatsApp only lets a business message someone first through
-    //    an approved template (WHATSAPP_RECEIPT_TEMPLATE: a document header and
+    //    an approved template (`payment_invoice`, or WHATSAPP_RECEIPT_TEMPLATE: a document header and
     //    3 body variables - name, amount, invoice no.). If that is unset or is
     //    rejected, send the PDF directly, which reaches anyone who messaged
     //    Bhuwanta in the last 24 hours.
@@ -124,7 +124,8 @@ async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount:
         body: JSON.stringify(payload),
       }).then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
 
-    const template = process.env.WHATSAPP_RECEIPT_TEMPLATE
+    // `payment_invoice` was submitted to Meta on 2026-12-19 (WABA "Bhuwanta Developers").
+    const template = process.env.WHATSAPP_RECEIPT_TEMPLATE || 'payment_invoice'
     let templateError = ''
     if (template) {
       const r = await send({

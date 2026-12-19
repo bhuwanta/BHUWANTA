@@ -272,7 +272,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                 </div>
                 <div><label htmlFor="plotNo" className={label}>Plot no.{star}</label>
                   <input id="plotNo" name="plotNo" required maxLength={30} value={plotNo} onChange={(e) => setPlotNo(e.target.value)} placeholder="A-42" className={input} /></div>
-                <div><label htmlFor="plotArea" className={label}>Plot area{star}</label>
+                <div><label htmlFor="plotArea" className={label}>Plot area / Plot size{star}</label>
                   <input id="plotArea" name="plotArea" required maxLength={40} value={plotArea} onChange={(e) => setPlotArea(e.target.value)} placeholder="200 Sq. Yds" className={input} /></div>
               </div>
             </Section>
