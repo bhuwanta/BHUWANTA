@@ -17,7 +17,8 @@ import {
   MessageCircle,
   SlidersHorizontal,
   Settings,
-  ReceiptText
+  ReceiptText,
+  Megaphone
 } from "lucide-react";
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
@@ -27,6 +28,7 @@ const navigation = [
   { id: 'dashboard', name: 'Dashboard', href: '/crm', icon: LayoutDashboard },
   { id: 'leads', name: 'Leads', href: '/crm/leads', icon: Users },
   { id: 'whatsapp', name: 'WhatsApp Leads', href: '/crm/whatsapp', icon: MessageCircle },
+  { id: 'meta', name: 'Meta', href: '/crm/meta', icon: Megaphone },
   { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
   { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
   { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },
