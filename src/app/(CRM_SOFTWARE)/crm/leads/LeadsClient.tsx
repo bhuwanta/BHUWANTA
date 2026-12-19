@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -9,6 +9,8 @@ import { canonicalPhoneNumber } from '@/lib/phone-input'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
 import { isFollowUpActivity } from '@/lib/lead-follow-up'
+import { getLeadFormOptions } from './lead-form-options'
+import { normalizeIndianPhoneInput } from '@/lib/phone-input'
 import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
@@ -176,6 +178,12 @@ export default function LeadsClient({
   const pageSize = 50
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingLead, setEditingLead] = useState<any | null>(null)
+  const [formOptions, setFormOptions] = useState<{ locations: string[]; projects: { name: string; location: string }[] }>({ locations: [], projects: [] })
+  const [formLocation, setFormLocation] = useState('')
+  const [formProject, setFormProject] = useState('')
+  const [formPhone, setFormPhone] = useState('')
+  const [formNotes, setFormNotes] = useState('')
+  useEffect(() => { getLeadFormOptions().then(setFormOptions).catch(() => {}) }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -307,12 +315,15 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes('')
     setError('')
     setIsModalOpen(true)
   }
 
   const openEditModal = (lead: any) => {
     setEditingLead(lead)
+    setFormLocation(lead.location || ''); setFormProject(lead.project || '')
+    setFormPhone(normalizeIndianPhoneInput(String(lead.phone || '')).slice(-10)); setFormNotes(lead.message || '')
     setError('')
     setIsModalOpen(true)
   }
@@ -1469,22 +1480,27 @@ export default function LeadsClient({
                   />
                 </div>
                 <div>
-                  <label htmlFor="phone" className="block text-sm font-medium text-[#0f1d33] mb-1">Phone</label>
+                  <label htmlFor="phone" className="mb-1 flex items-center justify-between text-sm font-medium text-[#0f1d33]">Phone <span className="text-xs font-normal text-[#8a99ad]">{formPhone.length}/10</span></label>
                   <input
                     type="tel"
                     name="phone"
                     id="phone"
-                    defaultValue={editingLead?.phone}
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[0-9]{10}"
+                    title="Enter a 10-digit mobile number"
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
                 <div>
                   <label htmlFor="status" className="block text-sm font-medium text-[#0f1d33] mb-1">Status</label>
-                  <select
+                  <div className="relative"><select
                     name="status"
                     id="status"
                     defaultValue={editingLead?.status || 'new'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
+                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer"
                   >
                     {statuses.length > 0 ? (
                       statuses.map(s => (
@@ -1502,41 +1518,43 @@ export default function LeadsClient({
                         <option value="closed">Closed</option>
                       </>
                     )}
-                  </select>
+                  </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></div>
                 </div>
                 <div>
                   <label htmlFor="source_page" className="block text-sm font-medium text-[#0f1d33] mb-1">Source</label>
-                  <select
+                  <div className="relative"><select
                     name="source_page"
                     id="source_page"
                     defaultValue={editingLead?.source_page || 'Unassigned'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
+                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer"
                   >
                     {editingLead?.source_page && !initialSources.some(x => x.name.toLowerCase() === String(editingLead.source_page).toLowerCase()) && (
                       <option value={editingLead.source_page}>{editingLead.source_page}</option>
                     )}
                     {initialSources.map(x => <option key={x.key} value={x.name}>{x.name}</option>)}
-                  </select>
+                  </select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></div>
                 </div>
                 <div>
                   <label htmlFor="location" className="block text-sm font-medium text-[#0f1d33] mb-1">Location</label>
-                  <input
-                    type="text"
-                    name="location"
-                    id="location"
-                    defaultValue={editingLead?.location}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <div className="relative">
+                    <select name="location" id="location" value={formLocation} onChange={(e) => { setFormLocation(e.target.value); setFormProject('') }} className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer">
+                      <option value="">Select location</option>
+                      {formLocation && !formOptions.locations.includes(formLocation) && <option value={formLocation}>{formLocation}</option>}
+                      {formOptions.locations.map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="project" className="block text-sm font-medium text-[#0f1d33] mb-1">Project</label>
-                  <input
-                    type="text"
-                    name="project"
-                    id="project"
-                    defaultValue={editingLead?.project}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <div className="relative">
+                    <select name="project" id="project" value={formProject} onChange={(e) => setFormProject(e.target.value)} className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] pl-3 pr-9 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] appearance-none cursor-pointer">
+                      <option value="">Select project</option>
+                      {formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) && <option value={formProject}>{formProject}</option>}
+                      {formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="enquiry_type" className="block text-sm font-medium text-[#0f1d33] mb-1">Enquiry Type</label>
@@ -1548,36 +1566,17 @@ export default function LeadsClient({
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
-                <div>
-                  <label htmlFor="property_interest" className="block text-sm font-medium text-[#0f1d33] mb-1">Property Interest</label>
-                  <input
-                    type="text"
-                    name="property_interest"
-                    id="property_interest"
-                    defaultValue={editingLead?.property_interest}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="downloaded_item" className="block text-sm font-medium text-[#0f1d33] mb-1">Downloaded Item</label>
-                  <input
-                    type="text"
-                    name="downloaded_item"
-                    id="downloaded_item"
-                    defaultValue={editingLead?.downloaded_item}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
               </div>
               
               <div>
-                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Message *</label>
+                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Notes</label>
                 <textarea
                   name="message"
                   id="message"
-                  required
                   rows={3}
-                  defaultValue={editingLead?.message}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Add any notes about this lead"
                   className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                 />
               </div>
