@@ -661,36 +661,50 @@ export default function LeadsClient({
               Filter by Source:
             </span>
 
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+              {/* All Sources: the default (nothing selected), fixed outside the scroll like All Statuses */}
+              <button
+                onClick={() => setSelectedSources([])}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                  selectedSources.length === 0
+                    ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
+                    : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                }`}
+              >
+                All Sources
+              </button>
+              <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
             <div 
-              className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#94a3b8 #f1f5f9'
-              }}
-            >
-              <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
-                {initialSources.map(src => {
-                  const on = selectedSources.includes(src.key)
-                  // Icons only for the three built-in channels; everything else is a plain text pill.
-                  const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
-                    : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
-                    : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
-                    : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
-                  return (
-                    <button
-                      key={src.key}
-                      onClick={() => toggleSourceFilter(src.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                        on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                      }`}
-                    >
-                      {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
-                      {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
-                      {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
-                      {src.name}
-                    </button>
-                  )
-                })}
+                className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
+                style={{
+                  scrollbarWidth: 'thin',
+                  scrollbarColor: '#94a3b8 #f1f5f9'
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
+                  {initialSources.map(src => {
+                    const on = selectedSources.includes(src.key)
+                    // Icons only for the three built-in channels; everything else is a plain text pill.
+                    const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
+                      : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
+                      : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
+                      : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
+                    return (
+                      <button
+                        key={src.key}
+                        onClick={() => toggleSourceFilter(src.key)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
+                          on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                        }`}
+                      >
+                        {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
+                        {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
+                        {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
+                        {src.name}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           </div>
