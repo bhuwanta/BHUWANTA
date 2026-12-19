@@ -11,6 +11,8 @@ import {
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
 import { getMySidebarOrder } from "@/app/(CRM_SOFTWARE)/crm/settings/sidebar-order-actions";
+import { getBranding, type Branding } from "@/app/(CRM_SOFTWARE)/crm/settings/branding-actions";
+import { BRANDING_EVENT } from "@/lib/company-name";
 import { applySidebarOrder, SIDEBAR_ORDER_EVENT, visibleNavigation } from "./nav-items";
 import { useEffect, useState } from "react";
 
@@ -27,6 +29,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   const pathname = usePathname();
 
   const [permissions, setPermissions] = useState<Record<string, string>>({})
+  const [branding, setBranding] = useState<Branding>({ name: '', logoUrl: '' })
   const [savedOrder, setSavedOrder] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -45,7 +48,11 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
     // Settings → Sidebar Order saves, then tells us to re-read.
     const reload = () => { getMySidebarOrder().then(r => setSavedOrder(r.order)) }
     window.addEventListener(SIDEBAR_ORDER_EVENT, reload)
-    return () => window.removeEventListener(SIDEBAR_ORDER_EVENT, reload)
+    // Company name + logo (Settings → Company Branding)
+    const loadBranding = () => { getBranding().then(setBranding) }
+    loadBranding()
+    window.addEventListener(BRANDING_EVENT, loadBranding)
+    return () => { window.removeEventListener(SIDEBAR_ORDER_EVENT, reload); window.removeEventListener(BRANDING_EVENT, loadBranding) }
   }, [])
 
   // Permissions decide what is visible (while loading nothing; skeletons show); the saved order only reorders.
@@ -56,8 +63,14 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
       <div className={cn("flex h-16 shrink-0 items-center border-b border-[#e8ecf2]", isCollapsed ? "px-0 justify-center" : "px-6 justify-between")}>
         {!isCollapsed && (
           <Link href="/crm" onClick={() => onNavigate?.()} className="flex items-center gap-2 font-bold text-xl tracking-tight text-[#0f1d33]">
-            <Building2 className="h-6 w-6 text-[#c4a55a]" />
-            <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>
+            {branding.logoUrl
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded object-contain" />
+              : <Building2 className="h-6 w-6 text-[#c4a55a]" />}
+            <span className="flex flex-col leading-tight">
+              <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>
+              {branding.name && <span className="text-[11px] font-medium tracking-normal text-[#5a6a82] truncate max-w-[9rem]">{branding.name}</span>}
+            </span>
           </Link>
         )}
         <button 

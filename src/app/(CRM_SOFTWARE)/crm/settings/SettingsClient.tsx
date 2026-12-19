@@ -4,8 +4,9 @@ import { useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Loader2, Key, Eye, EyeOff } from 'lucide-react'
 import SidebarOrderCard from './SidebarOrderCard'
+import CompanyBrandingCard from './CompanyBrandingCard'
 
-export default function SettingsClient() {
+export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -61,6 +62,8 @@ export default function SettingsClient() {
         </p>
       </div>
       
+      {isSuperAdmin && <CompanyBrandingCard />}
+
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
         <div className="border-b border-[#e8ecf2] px-6 py-5">
           <div className="flex items-center gap-2">

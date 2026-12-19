@@ -144,13 +144,14 @@ export async function listAdminUsers() {
     return { error: profilesError.message }
   }
 
-  const { data, error } = await supabaseAdmin.auth.admin.listUsers()
-
-  if (error) {
-    return { error: error.message }
-  }
-
-  const authById = new Map(data.users.map((u) => [u.id, u]))
+  // Look each CRM account up by id. listUsers() is paginated (50 per page by default) and this auth
+  // project also holds ~1,000 BDCP users, so most CRM users fell outside page 1 and showed
+  // "Last Sign In: Never" with no created date.
+  const authById = new Map<string, any>()
+  await Promise.all((crmProfiles || []).map(async (p) => {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(p.id)
+    if (data?.user) authById.set(p.id, data.user)
+  }))
 
   return {
     success: true,
