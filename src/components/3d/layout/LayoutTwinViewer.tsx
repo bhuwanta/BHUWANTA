@@ -397,7 +397,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       }
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
       if (sceneMode === 'nearby') region.labels?.forEach((b, i) => pin(`r:lbl:${i}`, b.lat, b.lon, 190, 0))
-      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
+      // only the place picked in the Nearby list gets a pin (and its line); the map starts clear
+      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => l.n === linked && pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
         const [oLat, oLon] = region.orr.nearest ?? [17.2183, 78.3823] // older files: Vian Valley's nearest ORR point
@@ -409,7 +410,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       }
     }
     scene.setOverlay(items)
-  }, [ready, data, region, sceneMode, showLabels, availablePins, project.annotations, annotationAnchors, contextLabels, sceneKey, overlayEls])
+  }, [ready, data, region, sceneMode, showLabels, availablePins, project.annotations, annotationAnchors, contextLabels, sceneKey, overlayEls, linked])
 
   // ── actions ────────────────────────────────────────────
   const toSite = useCallback(() => {
@@ -1157,8 +1158,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                   <li key={l.n}>
                     <button
                       type="button"
-                      // first tap draws the line to its pin; tapping the same row again opens its details
-                      onClick={() => (l.pinned && linked !== l.n ? setLinked(l.n) : setOpenHighlight(l))}
+                      // places on the map: show their pin and the line to it (the pin opens the details);
+                      // places with no map position open their details straight away
+                      onClick={() => (l.pinned ? setLinked(l.n) : setOpenHighlight(l))}
                       aria-pressed={l.pinned ? linked === l.n : undefined}
                       data-hl={l.pinned && linked === l.n ? l.n : undefined}
                       data-hue={landmarkHue(l.n, l.k)}
