@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Loader2, Key, Eye, EyeOff } from 'lucide-react'
 import SidebarOrderCard from './SidebarOrderCard'
 import CompanyBrandingCard from './CompanyBrandingCard'
+import ThemeColorsCard from './ThemeColorsCard'
 
 export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [newPassword, setNewPassword] = useState('')
@@ -63,6 +64,8 @@ export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?
       </div>
       
       {isSuperAdmin && <CompanyBrandingCard />}
+
+      <ThemeColorsCard />
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
         <div className="border-b border-[#e8ecf2] px-6 py-5">

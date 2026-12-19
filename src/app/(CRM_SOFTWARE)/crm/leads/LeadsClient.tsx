@@ -342,6 +342,10 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
+  // Meta lead-ad leads have no WhatsApp conversation: no history icon, unless the bot has actually talked to them
+  const hasWhatsappHistory = (lead: any) =>
+    !/^meta/i.test(String(lead.source_page || '').trim()) || Number(lead.bot_interactions_count || 0) > 0
+
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
     setIsWhatsappHistoryOpen(true)
@@ -752,13 +756,13 @@ export default function LeadsClient({
             </span>
 
             <div 
-              className="overflow-x-auto pb-1.5 pt-0.5 w-full sm:w-auto min-w-0"
+              className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
               style={{
                 scrollbarWidth: 'thin',
                 scrollbarColor: '#94a3b8 #f1f5f9'
               }}
             >
-              <div className="flex items-center gap-1.5 min-w-max py-0.5">
+              <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
                 {initialSources.map(src => {
                   const on = selectedSources.includes(src.key)
                   // Icons only for the three built-in channels; everything else is a plain text pill.
@@ -1085,7 +1089,7 @@ export default function LeadsClient({
                     {userRole === 'Super Admin' && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
-                          {lead.phone && (
+                          {lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
                               className="text-green-600 hover:text-green-700 bg-green-50 p-1.5 rounded-full"
@@ -1201,7 +1205,7 @@ export default function LeadsClient({
 
                   {userRole === 'Super Admin' && (
                     <div className="flex items-center space-x-2">
-                      {lead.phone && (
+                      {lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
                           className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"

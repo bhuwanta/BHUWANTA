@@ -116,12 +116,12 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
                     : "text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#0f1d33]",
                   isCollapsed ? "justify-center py-3 px-2" : "gap-3 px-3 py-2.5"
                 )}
-                style={isActive ? { borderLeft: "3px solid #c4a55a" } : undefined}
+                style={isActive ? { borderLeft: "3px solid var(--crm-accent, #c4a55a)" } : undefined}
                 title={isCollapsed ? item.name : undefined}
               >
                 <item.icon
                   className={cn("flex-shrink-0 transition-colors", isCollapsed ? "h-6 w-6" : "h-5 w-5")}
-                  style={{ color: isActive ? "#c4a55a" : "#7a8b9e" }}
+                  style={{ color: isActive ? "var(--crm-accent, #c4a55a)" : "#7a8b9e" }}
                   aria-hidden="true"
                 />
                 {!isCollapsed && <span className="truncate">{item.name}</span>}

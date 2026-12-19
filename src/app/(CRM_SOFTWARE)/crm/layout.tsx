@@ -1,12 +1,15 @@
 'use client'
 import '@/app/globals.css'
 import '@/app/public-theme.css'
+import './crm-theme.css'
 
 import { useState, useEffect } from 'react'
 import { Sidebar } from "@/components/dashboard/Sidebar"
 import { createClient } from "@/lib/supabase/client"
 import { Building2, Menu, X } from "lucide-react"
 import Link from "next/link"
+import { DEFAULT_THEME, THEME_CACHE_KEY, THEME_EVENT, sanitizeTheme, themeVars, type ThemeSettings } from "@/lib/crm-theme"
+import { getMyTheme } from "@/app/(CRM_SOFTWARE)/crm/settings/theme-actions"
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false)
@@ -14,6 +17,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [userRole, setUserRole] = useState<string>('Admin')
   const [userName, setUserName] = useState<string>('')
   const [userEmail, setUserEmail] = useState<string>('')
+  // Personal theme colours (Settings → Theme Colours): cached for an instant first paint, then confirmed from the server
+  const [theme, setTheme] = useState<ThemeSettings>(DEFAULT_THEME)
+  useEffect(() => {
+    try { const c = localStorage.getItem(THEME_CACHE_KEY); if (c) setTheme(sanitizeTheme(JSON.parse(c))) } catch {}
+    getMyTheme().then(t => { setTheme(t); try { localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(t)) } catch {} })
+    const onTheme = (e: Event) => setTheme(sanitizeTheme((e as CustomEvent).detail))
+    window.addEventListener(THEME_EVENT, onTheme)
+    return () => window.removeEventListener(THEME_EVENT, onTheme)
+  }, [])
 
   useEffect(() => {
     async function fetchRole() {
@@ -29,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [])
 
   return (
-    <div className="flex h-[100dvh] min-h-[100dvh] w-full bg-[#f7f8fa] overflow-hidden">
+    <div className="crm-themed flex h-[100dvh] min-h-[100dvh] w-full bg-[#f7f8fa] overflow-hidden" style={themeVars(theme) as React.CSSProperties}>
       {/* Mobile Top Bar */}
       <div className="md:hidden flex items-center justify-between bg-white border-b border-[#e8ecf2] h-16 px-4 shrink-0 absolute top-0 w-full z-20">
         <Link href="/crm" className="flex items-center gap-2 font-bold text-lg tracking-tight text-[#0f1d33]" onClick={() => setIsMobileMenuOpen(false)}>
