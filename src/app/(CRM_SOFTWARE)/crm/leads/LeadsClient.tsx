@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2 } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -950,8 +950,8 @@ export default function LeadsClient({
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
         {/* Search sits with the table it filters */}
-        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3">
-          <div className="relative w-full">
+        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3 flex items-center gap-3">
+          <div className="relative flex-1 min-w-0">
             <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
               <Search className="h-4 w-4 text-[#5a6a82]" />
             </div>
@@ -963,6 +963,32 @@ export default function LeadsClient({
               className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
             />
           </div>
+          {/* Page controls, also here at the top (the full footer pager stays below) */}
+          {totalLeadsCount > 0 && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage === 1 || isPageLoading}
+                aria-label="Previous page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[4.5rem] text-center text-xs font-medium text-[#5a6a82] tabular-nums">
+                {currentPage} / {Math.max(1, Math.ceil(totalLeadsCount / pageSize))}
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage * pageSize >= totalLeadsCount || isPageLoading}
+                aria-label="Next page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-auto">
