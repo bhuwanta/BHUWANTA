@@ -269,14 +269,15 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   })
   const fileName = `Bhuwanta-Invoice-${invoiceNo}.pdf`
 
-  // WhatsApp is sent by the staff member from their own phone (click-to-chat on the result
-  // screen), so Generate only waits for the email.
-  const emailRes = await sendInvoiceEmail({ to: email, name: customerName, invoiceNo, amount, pdf, fileName, idempotencyKey: `invoice/${invoiceNo}` })
-  const waRes: DeliveryStatus = { ok: false, message: 'Sent manually from the staff phone (click-to-chat).' }
+  // Email and the WhatsApp bot (approved `payment_invoice` template) go out together.
+  const [emailRes, waRes] = await Promise.all([
+    sendInvoiceEmail({ to: email, name: customerName, invoiceNo, amount, pdf, fileName, idempotencyKey: `invoice/${invoiceNo}` }),
+    sendWhatsApp(mobile, customerName, invoiceNo, amount, pdf, fileName),
+  ])
 
   await admin.from('payment_receipts').update({
     email_status: emailRes.ok ? 'sent' : `failed: ${emailRes.message}`.slice(0, 300),
-    whatsapp_status: 'manual',
+    whatsapp_status: waRes.ok ? 'sent' : `failed: ${waRes.message}`.slice(0, 300),
   }).eq('receipt_no', invoiceNo)
 
   return {

@@ -229,12 +229,13 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   {resending === 'email' ? 'Sending…' : result.email.ok ? 'Send again' : 'Send email'}
                 </button>
               </div>
-              <div className="flex flex-col gap-3 rounded-lg border border-[#dbe5df] p-3 text-sm sm:flex-row sm:items-center">
+              <div className={`flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-center ${result.whatsapp.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
                 <div className="flex flex-1 items-start gap-3">
-                  <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#25D366]" />
+                  <MessageCircle className={`mt-0.5 h-4 w-4 shrink-0 ${result.whatsapp.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#0b3d20]">WhatsApp the customer</p>
-                    <p className="break-words text-[#46544c]">Opens WhatsApp on your phone with the message ready for +91 {mobile}. Download the PDF to attach it.</p>
+                    <p className="font-semibold text-[#0b3d20]">WhatsApp {result.whatsapp.ok ? 'sent' : 'not sent'}</p>
+                    <p className="break-words text-[#46544c]">{result.whatsapp.message}</p>
+                    <p className="mt-1 break-words text-xs text-[#46544c]/80">Use the button to also message +91 {mobile} from your own phone.</p>
                   </div>
                 </div>
                 <a href={whatsappLink()} target="_blank" rel="noopener noreferrer"
