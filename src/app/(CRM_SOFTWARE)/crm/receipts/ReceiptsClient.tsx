@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, ChevronDown, Trash2, X } from 'lucide-react'
 import type { ReceiptRow } from '@/lib/receipt/saved'
 import { PAYMENT_MODES, PAYMENT_TOWARDS, formatAmount } from '@/lib/receipt/format'
+import CrmSelect from '@/components/ui/CrmSelect'
 import { deleteReceipts, downloadReceiptPdf } from './actions'
 
 const inr = (n: number) => `₹ ${formatAmount(n)}`
@@ -153,20 +154,12 @@ export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows:
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, invoice no., mobile, email, project, plot…" className={`${field} w-full pl-9`} aria-label="Search receipts" />
         </label>
-        <div className="relative">
-        <select value={towards} onChange={(e) => setTowards(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment towards">
-          <option value="">All payment types</option>
-          {PAYMENT_TOWARDS.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
-        <div className="relative">
-        <select value={mode} onChange={(e) => setMode(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment mode">
-          <option value="">All modes</option>
-          {PAYMENT_MODES.map((m) => <option key={m}>{m}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
+        <CrmSelect value={towards} onChange={setTowards} ariaLabel="Payment towards"
+          options={[{ value: '', label: 'All payment types' }, ...PAYMENT_TOWARDS.map((t) => ({ value: t, label: t }))]}
+          buttonClassName={`${field} flex w-full cursor-pointer items-center justify-between gap-2 text-left`} />
+        <CrmSelect value={mode} onChange={setMode} ariaLabel="Payment mode"
+          options={[{ value: '', label: 'All modes' }, ...PAYMENT_MODES.map((m) => ({ value: m, label: m }))]}
+          buttonClassName={`${field} flex w-full cursor-pointer items-center justify-between gap-2 text-left`} />
         <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={field} aria-label="From date" title="From date" />
         <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={field} aria-label="To date" title="To date" />
         {filtersOn ? (

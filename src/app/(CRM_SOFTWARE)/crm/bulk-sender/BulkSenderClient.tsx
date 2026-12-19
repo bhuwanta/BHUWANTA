@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE, isValidEmail } from '@/lib/outreach'
 import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead, type BulkStatus } from './actions'
+import CrmSelect from '@/components/ui/CrmSelect'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
 
 const PAGE_SIZE = 25
@@ -161,20 +162,10 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
             className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
           {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
-        <div className="relative sm:w-48">
-          <select value={source} onChange={(e) => setSource(e.target.value)} className={select} aria-label="Filter by source">
-            <option value="all">All sources</option>
-            {options.sources.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
-        <div className="relative sm:w-48">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className={select} aria-label="Filter by status">
-            <option value="all">All statuses</option>
-            {options.statuses.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
+        <CrmSelect className="sm:w-48" value={source} onChange={setSource} ariaLabel="Filter by source"
+          options={[{ value: 'all', label: 'All sources' }, ...options.sources.map((x) => ({ value: x.key, label: x.name }))]} />
+        <CrmSelect className="sm:w-48" value={status} onChange={setStatus} ariaLabel="Filter by status"
+          options={[{ value: 'all', label: 'All statuses' }, ...options.statuses.map((x) => ({ value: x.key, label: x.name }))]} />
       </div>
 
       {/* Selection bar */}
