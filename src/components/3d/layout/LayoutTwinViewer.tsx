@@ -849,9 +849,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           <ViewDropdown opensUp={place === 'phone'} items={menuItems} active={menu}>
             {(close) => (
               <>
-                {menuItems.map((m, i) => (
-                  <MenuPill key={m.key} n={i + 1} label={m.label} color={m.color} active={menu === m.key} onClick={() => { close(); onMenu(m.key) }} />
-                ))}
+                {/* The current view is already on the dropdown button, so the list leaves it out. */}
+                {menuItems.map((m, i) =>
+                  menu === m.key ? null : (
+                    <MenuPill key={m.key} n={i + 1} label={m.label} color={m.color} onClick={() => { close(); onMenu(m.key) }} />
+                  ),
+                )}
                 <MenuPill n={menuItems.length + 1} label="View in Google Maps" color="#6366f1" href={project.googleMapsUrl} onClick={close} />
                 {hasBrochure && (
                   <MenuPill
