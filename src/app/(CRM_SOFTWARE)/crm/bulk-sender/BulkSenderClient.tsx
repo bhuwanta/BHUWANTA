@@ -172,7 +172,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
       {canSend && (
         <div className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${selected.size ? 'sticky top-16 md:top-2 z-20 border-[#1e3a5f]/30 bg-[#eef4ff] shadow-md' : 'border-[#e8ecf2] bg-white'}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="font-semibold text-[#0f1d33]">{selected.size ? `${selected.size} selected` : 'No leads selected'}</span>
+            {selected.size > 0 && <span className="font-semibold text-[#0f1d33]">{selected.size} selected</span>}
             {count > leads.length && (
               <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#1e3a5f]/30 bg-white px-3 text-xs font-semibold text-[#1e3a5f] shadow-xs transition-colors hover:bg-[#eef4ff] cursor-pointer disabled:opacity-60">
                 {selectingAll && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Select all {count} matching
