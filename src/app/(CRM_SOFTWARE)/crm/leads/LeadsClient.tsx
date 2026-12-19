@@ -6,7 +6,7 @@ import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle
 
 import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
-import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getMetaForms, addMetaForm, deleteMetaForm, updateMetaFormName, getLeads } from './actions'
+import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
@@ -153,12 +153,14 @@ export default function LeadsClient({
   initialLeads, 
   totalCount = 0, 
   userRole = 'Admin',
-  initialStatuses = []
+  initialStatuses = [],
+  initialSources = []
 }: { 
   initialLeads: any[]
   totalCount?: number
   userRole?: string
   initialStatuses?: any[]
+  initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
   const [leads, setLeads] = useState(initialLeads)
@@ -234,14 +236,6 @@ export default function LeadsClient({
   // Bulk Selection State
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
   
-  // Meta Settings State
-  const [isMetaSettingsOpen, setIsMetaSettingsOpen] = useState(false)
-  const [metaForms, setMetaForms] = useState<any[]>([])
-  const [newFormId, setNewFormId] = useState('')
-  const [newFormName, setNewFormName] = useState('')
-  const [editingMetaFormId, setEditingMetaFormId] = useState<string | null>(null)
-  const [editingMetaFormName, setEditingMetaFormName] = useState('')
-  const [isMetaLoading, setIsMetaLoading] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncCountdown, setSyncCountdown] = useState(15 * 60) // 15 minutes
   
@@ -251,7 +245,6 @@ export default function LeadsClient({
   const isBulkDeletingRef = useRef(false)
   const isExportingCsvRef = useRef(false)
   const isSyncingRef = useRef(false)
-  const isMetaLoadingRef = useRef(false)
   
   // Sort State
   type SortField = 'created_at' | 'name' | 'phone' | 'source_page' | 'status'
@@ -351,73 +344,6 @@ export default function LeadsClient({
     setIsLoadingActivities(false)
   }
 
-  const openMetaSettings = async () => {
-    setIsMetaSettingsOpen(true)
-    setIsMetaLoading(true)
-    const { data } = await getMetaForms()
-    setMetaForms(data || [])
-    setIsMetaLoading(false)
-  }
-
-  const handleAddMetaForm = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (isMetaLoadingRef.current) return
-    if (!newFormId.trim()) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await addMetaForm(newFormId, newFormName)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setNewFormId('')
-        setNewFormName('')
-        const { data } = await getMetaForms()
-        setMetaForms(data || [])
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
-  const handleDeleteMetaForm = async (id: string) => {
-    if (isMetaLoadingRef.current) return
-    if (!confirm('Remove this Form ID?')) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await deleteMetaForm(id)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setMetaForms(metaForms.filter(f => f.id !== id))
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
-  const handleUpdateMetaFormName = async (id: string) => {
-    if (isMetaLoadingRef.current) return
-    if (!editingMetaFormId) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await updateMetaFormName(id, editingMetaFormName)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setMetaForms(metaForms.map(f => f.id === id ? { ...f, name: editingMetaFormName } : f))
-        setEditingMetaFormId(null)
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
   const handleManualSync = async () => {
     if (isSyncingRef.current) return
     isSyncingRef.current = true
@@ -458,16 +384,15 @@ export default function LeadsClient({
         if (isBulkDeleteModalOpen) setIsBulkDeleteModalOpen(false)
         if (isModalOpen) closeModal()
         if (isWhatsappHistoryOpen) closeWhatsappHistory()
-        if (isMetaSettingsOpen) setIsMetaSettingsOpen(false)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen])
 
   // Prevent background scrolling when modal overlays are active
   useEffect(() => {
-    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isWhatsappHistoryOpen || isMetaSettingsOpen)
+    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isWhatsappHistoryOpen)
     if (anyModalOpen) {
       const orig = document.body.style.overflow
       document.body.style.overflow = 'hidden'
@@ -475,7 +400,7 @@ export default function LeadsClient({
         document.body.style.overflow = orig
       }
     }
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen])
 
   const toggleSelectAll = () => {
     if (selectedLeadIds.length === filteredLeads.length && filteredLeads.length > 0) {
@@ -795,13 +720,6 @@ export default function LeadsClient({
                   <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? 'Syncing...' : `Sync Meta (${formatCountdown(syncCountdown)})`}
                 </button>
-                <button
-                  onClick={openMetaSettings}
-                  className="inline-flex items-center gap-1.5 justify-center rounded-lg bg-[#f3f5f8] border border-[#e8ecf2] px-3 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold text-[#1e3a5f] hover:bg-[#e8ecf2] transition-colors"
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                  Meta Setup
-                </button>
               </>
             )}
 
@@ -833,38 +751,28 @@ export default function LeadsClient({
               }}
             >
               <div className="flex items-center gap-1.5 min-w-max py-0.5">
-                <button
-                  onClick={() => toggleSourceFilter('meta')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('meta')
-                      ? 'bg-blue-50 border-blue-200 text-blue-700 font-semibold ring-1 ring-blue-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <FacebookIcon className="w-3.5 h-3.5" /> Meta
-                </button>
-
-                <button
-                  onClick={() => toggleSourceFilter('website')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('website')
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold ring-1 ring-emerald-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" /> Website
-                </button>
-
-                <button
-                  onClick={() => toggleSourceFilter('whatsapp')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('whatsapp')
-                      ? 'bg-green-50 border-green-200 text-green-700 font-semibold ring-1 ring-green-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-                </button>
+                {initialSources.map(src => {
+                  const on = selectedSources.includes(src.key)
+                  // Icons only for the three built-in channels; everything else is a plain text pill.
+                  const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
+                    : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
+                    : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
+                    : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
+                  return (
+                    <button
+                      key={src.key}
+                      onClick={() => toggleSourceFilter(src.key)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
+                        on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                      }`}
+                    >
+                      {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
+                      {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
+                      {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
+                      {src.name}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -1009,7 +917,7 @@ export default function LeadsClient({
 
           {selectedSources.length > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
-              Source: {selectedSources.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')}
+              Source: {selectedSources.map(k => initialSources.find(x => x.key === k)?.name || k).join(', ')}
             </span>
           )}
 
@@ -1605,13 +1513,17 @@ export default function LeadsClient({
                 </div>
                 <div>
                   <label htmlFor="source_page" className="block text-sm font-medium text-[#0f1d33] mb-1">Source</label>
-                  <input
-                    type="text"
+                  <select
                     name="source_page"
                     id="source_page"
-                    defaultValue={editingLead?.source_page || 'contact'}
+                    defaultValue={editingLead?.source_page || 'Unassigned'}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  >
+                    {editingLead?.source_page && !initialSources.some(x => x.name.toLowerCase() === String(editingLead.source_page).toLowerCase()) && (
+                      <option value={editingLead.source_page}>{editingLead.source_page}</option>
+                    )}
+                    {initialSources.map(x => <option key={x.key} value={x.name}>{x.name}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label htmlFor="location" className="block text-sm font-medium text-[#0f1d33] mb-1">Location</label>
@@ -1819,130 +1731,6 @@ export default function LeadsClient({
         </div>
       )}
 
-      {/* Meta Settings Modal */}
-      {isMetaSettingsOpen && (
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget) setIsMetaSettingsOpen(false) }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
-        >
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#e8ecf2]">
-              <div className="flex items-center gap-3">
-                <div className="bg-blue-100 p-2 rounded-full text-blue-600">
-                  <FacebookIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-[#0f1d33]">Meta Lead Ads Sync</h2>
-                  <p className="text-sm text-[#5a6a82]">Manage Form IDs to fetch leads automatically</p>
-                </div>
-              </div>
-              <button onClick={() => setIsMetaSettingsOpen(false)} className="text-[#5a6a82] hover:text-[#0f1d33]">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto pr-2 space-y-6">
-              <form onSubmit={handleAddMetaForm} className="bg-[#f7f8fa] p-4 rounded-lg border border-[#e8ecf2]">
-                <h3 className="text-sm font-semibold text-[#0f1d33] mb-3">Add New Form ID</h3>
-                <div className="space-y-3">
-                  <div>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Form ID (e.g. 10129381239)"
-                      value={newFormId}
-                      onChange={(e) => setNewFormId(e.target.value)}
-                      className="w-full rounded-lg border border-[#e8ecf2] bg-white px-3 py-2 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Form Name (Optional)"
-                      value={newFormName}
-                      onChange={(e) => setNewFormName(e.target.value)}
-                      className="flex-1 rounded-lg border border-[#e8ecf2] bg-white px-3 py-2 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isMetaLoading}
-                      className="inline-flex items-center justify-center rounded-lg bg-[#1e3a5f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0f1d33] disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      {isMetaLoading ? 'Adding...' : 'Add'}
-                    </button>
-                  </div>
-                </div>
-              </form>
-
-              <div>
-                <h3 className="text-sm font-semibold text-[#0f1d33] mb-3">Active Form IDs</h3>
-                {isMetaLoading && metaForms.length === 0 ? (
-                  <div className="text-sm text-[#5a6a82]">Loading forms...</div>
-                ) : metaForms.length === 0 ? (
-                  <div className="text-sm text-[#5a6a82] bg-[#f3f5f8] p-3 rounded-lg text-center">No active forms added yet.</div>
-                ) : (
-                  <div className="space-y-4">
-                    <ul className="space-y-2">
-                      {metaForms.map((form) => (
-                        <li key={form.id} className="flex items-center justify-between bg-white border border-[#e8ecf2] p-3 rounded-lg shadow-sm">
-                          {editingMetaFormId === form.id ? (
-                            <div className="flex-1 flex gap-2 mr-3">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={editingMetaFormName}
-                                onChange={(e) => setEditingMetaFormName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleUpdateMetaFormName(form.id)
-                                  if (e.key === 'Escape') setEditingMetaFormId(null)
-                                }}
-                                className="w-full rounded border border-[#e8ecf2] px-2 py-1 text-sm outline-none focus:border-[#1e3a5f]"
-                              />
-                              <button onClick={() => handleUpdateMetaFormName(form.id)} className="p-1.5 text-green-600 hover:bg-green-50 rounded" title="Save"><Check className="w-4 h-4" /></button>
-                              <button onClick={() => setEditingMetaFormId(null)} className="p-1.5 text-[#5a6a82] hover:bg-[#f3f5f8] rounded" title="Cancel"><X className="w-4 h-4" /></button>
-                            </div>
-                          ) : (
-                            <div className="flex-1 flex items-center justify-between mr-3">
-                              <div>
-                                <div className="text-sm font-medium text-[#0f1d33]">{form.form_id}</div>
-                                {form.name && <div className="text-xs text-[#5a6a82] mt-0.5">{form.name}</div>}
-                              </div>
-                              <button
-                                onClick={() => {
-                                  setEditingMetaFormId(form.id)
-                                  setEditingMetaFormName(form.name || '')
-                                }}
-                                className="text-[#5a6a82] hover:text-[#0f1d33] p-1.5 hover:bg-[#f3f5f8] rounded-md transition-colors"
-                                title="Edit Name"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
-                          
-                          {editingMetaFormId !== form.id && (
-                            <button
-                              onClick={() => handleDeleteMetaForm(form.id)}
-                              className="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded-md transition-colors"
-                              title="Remove Form"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="mt-6 border-t border-[#e8ecf2] pt-4 text-xs text-[#5a6a82]">
-              The system will automatically sync leads from these forms every 15 minutes.
-            </div>
-          </div>
-        </div>
-      )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}
       <ExportLeadsModal
         isOpen={isExportModalOpen}
