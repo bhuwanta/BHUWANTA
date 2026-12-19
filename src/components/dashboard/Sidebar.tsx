@@ -58,36 +58,53 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   // Permissions decide what is visible (while loading nothing; skeletons show); the saved order only reorders.
   const filteredNavigation = isLoading ? [] : applySidebarOrder(visibleNavigation(permissions), savedOrder);
 
+  const showName = !!branding.name && !isCollapsed;
+
   return (
     <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">
-      <div className={cn("flex h-16 shrink-0 items-center border-b border-[#e8ecf2]", isCollapsed ? "px-0 justify-center" : "px-6 justify-between")}>
-        {!isCollapsed && (
-          <Link href="/crm" onClick={() => onNavigate?.()} className="flex items-center gap-2 font-bold text-xl tracking-tight text-[#0f1d33]">
-            {branding.logoUrl
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded object-contain" />
-              : <Building2 className="h-6 w-6 text-[#c4a55a]" />}
-            <span className="flex flex-col leading-tight">
+      {/* Brand header: centered logo (or the default mark), as in the Mee Sampadha CRM */}
+      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", isCollapsed ? "h-20 px-2" : branding.logoUrl ? "h-36 px-4" : "h-20 px-4")}>
+        <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
+          {branding.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={branding.logoUrl} alt="Company logo" className={cn("rounded-full object-cover", isCollapsed ? "h-9 w-9" : "h-28 w-28")} />
+          ) : isCollapsed ? (
+            <Building2 className="h-7 w-7 text-[#c4a55a]" />
+          ) : (
+            <span className="flex items-center gap-2 font-bold text-xl tracking-tight text-[#0f1d33]">
+              <Building2 className="h-6 w-6 text-[#c4a55a]" />
               <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>
-              {branding.name && <span className="text-[11px] font-medium tracking-normal text-[#5a6a82] truncate max-w-[9rem]">{branding.name}</span>}
             </span>
-          </Link>
-        )}
-        <button 
-          onClick={toggleCollapse} 
-          className={cn("hidden md:inline-flex text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-md p-1.5 transition-colors", isCollapsed && "mx-auto")}
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-        >
-          {isCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
-        </button>
+          )}
+        </Link>
       </div>
-      <nav className={cn("flex-1 space-y-1 py-4", isCollapsed ? "px-2" : "px-3")}>
+
+      <nav className={cn("flex-1 space-y-1 py-3", isCollapsed ? "px-2" : "px-3")}>
+        {/* Company name (Settings → Company Branding), line below only */}
+        {showName && (
+          <div className="mb-2 pb-2 border-b border-[#e8ecf2]/80">
+            <div className="flex h-7 items-center justify-center px-2">
+              <span className="truncate text-sm font-bold tracking-tight text-[#0f1d33]" title={branding.name}>{branding.name}</span>
+            </div>
+          </div>
+        )}
+        {/* Collapse toggle, centered just above Dashboard */}
+        <div className="hidden md:flex mb-2 pb-2 border-b border-[#e8ecf2]/80 justify-center">
+          <button
+            onClick={toggleCollapse}
+            className={cn("flex h-7 items-center justify-center gap-1.5 rounded-lg border border-transparent text-xs font-semibold text-[#5a6a82] transition-colors hover:border-[#e8ecf2] hover:bg-[#f3f5f8] hover:text-[#0f1d33]", isCollapsed ? "w-8" : "px-3")}
+            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {isCollapsed ? <ChevronRight className="h-4 w-4" /> : (<><ChevronLeft className="h-3.5 w-3.5" /><span className="text-xs font-medium">Collapse</span></>)}
+          </button>
+        </div>
         {isLoading ? (
           // Skeleton loaders
           Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className={cn("flex items-center gap-3 rounded-md px-3 py-2", isCollapsed ? "justify-center" : "")}>
-              <div className="h-5 w-5 rounded bg-gray-200 animate-pulse shrink-0" />
-              {!isCollapsed && <div className="h-4 w-24 rounded bg-gray-200 animate-pulse" />}
+            <div key={i} className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 bg-slate-100/70 animate-pulse", isCollapsed ? "justify-center" : "")}>
+              <div className="h-5 w-5 rounded-md bg-slate-200 shrink-0" />
+              {!isCollapsed && <div className="h-4 w-24 rounded bg-slate-200/80" />}
             </div>
           ))
         ) : (
@@ -101,23 +118,21 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
                 href={item.href}
                 onClick={() => onNavigate?.()}
                 className={cn(
+                  "group flex items-center rounded-lg text-sm font-medium transition-all duration-150",
                   isActive
-                    ? "bg-[#1e3a5f]/10 text-[#1e3a5f]"
+                    ? "bg-[#0f1d33] text-white shadow-sm ring-1 ring-inset ring-white/10"
                     : "text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#0f1d33]",
-                  "group flex items-center rounded-md text-sm font-medium transition-colors",
-                  isCollapsed ? "justify-center py-3 px-2" : "px-3 py-2.5"
+                  isCollapsed ? "justify-center py-3 px-2" : "gap-3 px-3 py-2.5"
                 )}
+                style={isActive ? { borderLeft: "3px solid #c4a55a" } : undefined}
                 title={isCollapsed ? item.name : undefined}
               >
                 <item.icon
-                  className={cn(
-                    isActive ? "text-[#1e3a5f]" : "text-[#5a6a82] group-hover:text-[#0f1d33]",
-                    isCollapsed ? "h-6 w-6" : "mr-3 h-5 w-5",
-                    "flex-shrink-0 transition-colors"
-                  )}
+                  className={cn("flex-shrink-0 transition-colors", isCollapsed ? "h-6 w-6" : "h-5 w-5")}
+                  style={{ color: isActive ? "#c4a55a" : "#7a8b9e" }}
                   aria-hidden="true"
                 />
-                {!isCollapsed && <span>{item.name}</span>}
+                {!isCollapsed && <span className="truncate">{item.name}</span>}
               </Link>
             );
           })
