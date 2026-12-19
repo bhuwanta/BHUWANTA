@@ -1162,7 +1162,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                 <li>
                   <button
                     type="button"
-                    onClick={() => setLinked(PROJECT_LINK)}
+                    onClick={() => setLinked((cur) => (cur === PROJECT_LINK ? null : PROJECT_LINK))}
                     aria-pressed={linked === PROJECT_LINK}
                     data-hl={linked === PROJECT_LINK ? PROJECT_LINK : undefined}
                     data-hue="#fbbf24"
@@ -1180,9 +1180,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                   <li key={l.n}>
                     <button
                       type="button"
-                      // places on the map: show their pin and the line to it (the pin opens the details);
-                      // places with no map position open their details straight away
-                      onClick={() => (l.pinned ? setLinked(l.n) : setOpenHighlight(l))}
+                      // places on the map: show their pin and the line to it (the pin opens the details),
+                      // tapping the same row again clears the map; places with no map position open their details
+                      onClick={() => (l.pinned ? setLinked((cur) => (cur === l.n ? null : l.n)) : setOpenHighlight(l))}
                       aria-pressed={l.pinned ? linked === l.n : undefined}
                       data-hl={l.pinned && linked === l.n ? l.n : undefined}
                       data-hue={landmarkHue(l.n, l.k)}
