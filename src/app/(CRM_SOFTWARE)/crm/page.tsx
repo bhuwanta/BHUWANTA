@@ -5,7 +5,6 @@ import {
   Users, 
   Phone, 
   Database, 
-  Circle,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
@@ -170,7 +169,6 @@ export default function DashboardPage() {
             title={st.name}
             value={statusCounts[st.key] !== undefined ? statusCounts[st.key].toString() : '...'}
             description={st.description || 'Leads in this stage'}
-            icon={<Circle className={`h-4 w-4 fill-current ${st.color_text}`} />}
             onClick={() => handleCardClick(st.key, `${st.name} Leads`)}
             isSelected={selectedFilter?.id === st.key}
           />
@@ -387,7 +385,7 @@ function DashboardCard({
   title: string; 
   value: string; 
   description: string; 
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   onClick?: () => void;
   isSelected?: boolean;
 }) {
