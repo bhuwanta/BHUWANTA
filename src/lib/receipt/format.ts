@@ -31,16 +31,22 @@ function rupeesInWords(n: number): string {
   return parts.join(' ')
 }
 
-/** "Rupees Twenty Five Thousand Nine Hundred Ninety Nine Only" */
+/** "Two Lakh Fifty Thousand Rupees Only" (paise: "... Rupees and Fifty Paise Only") */
 export function amountInWords(amount: number): string {
   if (!Number.isFinite(amount) || amount <= 0) return ''
   const total = Math.round(amount * 100)
   const rupees = Math.floor(total / 100)
   const paise = total % 100
-  let out = `Rupees ${rupeesInWords(rupees)}`
-  if (paise) out += ` and ${below100(paise)} Paise`
+  let out = rupees > 0 ? `${rupeesInWords(rupees)} Rupees` : ''
+  if (paise) out += `${out ? ' and ' : ''}${below100(paise)} Paise`
   return `${out} Only`
 }
+
+export const PAYMENT_TOWARDS = ['Plot Booking', 'Advance Payment', 'Sale Consideration'] as const
+export const PAYMENT_MODES = ['Cash', 'Cheque', 'UPI', 'RTGS', 'Bank Transfer'] as const
+
+/** The built-in PDF font is Latin-1 only; other scripts would print as garbage. */
+export const isLatin = (s: string) => /^[\x20-\x7E\u00A0-\u00FF\n]*$/.test(s)
 
 /** 25999 -> "25,999.00" (Indian digit grouping). */
 export function formatAmount(amount: number): string {
