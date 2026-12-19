@@ -132,10 +132,11 @@
 }
 .eyebrow {
   display: block;
-  font-size: 10px;
+  /* 12px is the smallest size phones show legibly; the spacing is a little tighter to keep the width. */
+  font-size: 12px;
   line-height: 1.6;
   font-weight: 600;
-  letter-spacing: 0.23em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--site-accent);
   margin-bottom: 24px;
@@ -259,7 +260,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: #5c695f;
 }
 .trust-strip svg {
@@ -313,7 +314,7 @@
   color: #35523c;
 }
 .location-art > span:not(.location-number) {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.15em;
   text-transform: uppercase;
 }
@@ -333,13 +334,14 @@
   transform: scale(1.04);
 }
 .location-number {
+  z-index: 20;
   position: absolute;
   left: 16px;
   top: 16px;
   background: #00291e;
   color: #e6ac3a;
   padding: 8px 10px;
-  font-size: 10px;
+  font-size: 12px;
   border-radius: 8px;
 }
 .location-info {
@@ -388,7 +390,7 @@
   padding-top: 0;
 }
 .principle-index {
-  font-size: 11px;
+  font-size: 12px;
   color: #e6ac3a;
   padding-top: 4px;
 }
@@ -567,7 +569,7 @@
 }
 .public-site > footer h3 {
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.17em;
 }
 .public-site > footer .absolute.top-0 {
@@ -745,7 +747,7 @@
     flex-direction: column;
   }
   .hero-baseline {
-    font-size: 8px;
+    font-size: 12px;
     letter-spacing: 0.08em;
   }
   .hero-baseline a {
@@ -989,7 +991,7 @@
   margin-top: -15px;
   text-align: center;
   color: #afbdad;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.025em;
 }
 .artwork-orbit {
@@ -1015,7 +1017,7 @@
   align-items: center;
   gap: 10px;
   color: #e6ac3a;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   padding: 9px 13px;
   border: 1px solid #e6ac3a;
@@ -1049,7 +1051,7 @@
   border-top: 1px solid #e6ac3a30;
   padding-block: 22px;
   color: #e0b766;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.06em;
 }
 /* Gold mouse outline that bobs up and down, with a wheel dot rolling inside
@@ -1064,7 +1066,7 @@
   animation: hero-mouse-bob 2s ease-in-out infinite;
 }
 .hero-mouse-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.28em;
   text-transform: uppercase;
@@ -1340,7 +1342,8 @@
     min-height: 48px;
   }
   .immersive-copy .eyebrow {
-    font-size: 9px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
   }
   .immersive-copy .hero-actions {
     gap: 12px;
@@ -1351,12 +1354,13 @@
     margin-left: -5%;
   }
   .artwork-marker {
-    font-size: 8px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
     gap: 6px;
-    padding: 7px 9px;
+    padding: 6px 9px;
   }
   .immersive-artwork figcaption {
-    font-size: 8px;
+    font-size: 12px;
   }
   .hero-mouse {
     width: 20px;
@@ -1470,7 +1474,7 @@
   margin: 0 0 22px;
   color: #e6ac3a;
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.15em;
   line-height: 1.5;
@@ -1490,6 +1494,16 @@
   transition:
     color 0.2s,
     transform 0.2s;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  .footer-link-column ul {
+    gap: 8px;
+  }
+  .footer-link-column li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }
 .footer-link-column li a:hover {
   color: #f2cd82;
@@ -1545,9 +1559,9 @@
   align-items: center;
   gap: 8px;
   color: #e6ac3a;
-  font-size: 11px;
-  margin-top: 16px;
-  padding-block: 4px;
+  font-size: 12px;
+  margin-top: 8px;
+  min-height: 44px;
 }
 .footer-inline-link:hover {
   color: #f2cd82;
@@ -1563,7 +1577,8 @@
 }
 .footer-contact-list {
   display: grid;
-  gap: 13px;
+  /* 44px links 4px apart: each link is a full finger-width target (it was 19px tall, 13px from the next). */
+  gap: 4px;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -1572,6 +1587,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   font-size: 12px;
   line-height: 1.6;
   color: #dde4d8;
@@ -1593,11 +1609,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 23px 76px 28px 0;
+  padding: 12px 76px 16px 0;
   border-top: 1px solid #cbd4bd24;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.8;
   color: #9bac9e;
+}
+.footer-bottom-row a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .footer-bottom-row > div {
   display: flex;
@@ -1741,7 +1762,7 @@
   letter-spacing: -0.02em;
 }
 .hero-highlights-heading p {
-  font-size: 10px;
+  font-size: 12px;
   color: #aebfb2;
 }
 .hero-highlight-controls {
@@ -1862,7 +1883,7 @@
   bottom: 14px;
   right: 18px;
   color: #e6e9e0;
-  font-size: 10px;
+  font-size: 12px;
   background: #00291ed9;
   padding: 5px 9px;
 }

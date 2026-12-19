@@ -1,3 +1,5 @@
+import '@/app/globals.css'
+import '@/app/public-theme.css'
 import { Metadata } from "next";
 
 export const metadata: Metadata = {

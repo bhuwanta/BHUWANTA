@@ -2,6 +2,7 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export const metadata: Metadata = buildStaticOgMetadata({
   title: 'UK NRI Guide to Buying Open Plots in Hyderabad | Bhuwanta',
@@ -42,9 +43,11 @@ export default function NriGuideUkPage() {
       description="A complete 2026 guide for UK-based NRIs buying open plots near Hyderabad, FEMA eligibility, UK tax basics, the Notary Public + FCDO apostille Power of Attorney process, and how to buy remotely."
       tag="NRI Guide"
       publishDate="2026-07-16"
+      updatedDate="2026-12-13"
       faqs={faqs}
       whatsappContext="buying an open plot in Hyderabad as a UK-based NRI"
       relatedLinks={[
+        { href: cc.path, label: `${cc.name}: HMDA & RERA plots in Shabad` },
         { href: '/hmda-vs-dtcp-plots-hyderabad', label: 'HMDA vs DTCP Approved Plots in Hyderabad' },
         { href: '/resources/hyderabad-plot-buyer-legal-checklist', label: "Free: Hyderabad Plot Buyer's Legal Checklist" },
         { href: '/projects', label: "View Bhuwanta's Approved Projects" },
@@ -141,29 +144,25 @@ export default function NriGuideUkPage() {
       <p>
         For a buyer managing a purchase from thousands of miles away, title risk is the single biggest fear, and
         it&apos;s a legitimate one. This is where we can speak with full confidence about our own projects, not
-        just the market in general: every Bhuwanta project is HMDA, DTCP, or YTDA approved and RERA registered,
-        and we make the approval documents and RERA certificates available on request. We&apos;d rather a UK buyer
-        verify everything independently, through the government portals, or through their own lawyer, than take
-        our word for it. That verification is exactly what removes the remote-buying risk. Here&apos;s where that
-        actually applies, project by project:
+        just the market in general: every project Bhuwanta sells has HMDA or DTCP layout approval, and we make the
+        approval documents, and RERA certificates where registered, available on request. We&apos;d rather a UK
+        buyer verify everything independently, through the government portals, or through their own lawyer, than
+        take our word for it. That verification is exactly what removes the remote-buying risk. Here&apos;s where
+        that applies, project by project:
       </p>
 
-      <h3>Vian Valley: Shabad</h3>
+      <h3>{cc.name}: Shabad</h3>
       <p>
-        Located in Shabad, Telangana, southwest of Hyderabad. HMDA and RERA approved.{' '}
-        <Link href="/projects/vian-vally">View Vian Valley</Link>.
+        An HMDA approved (L.P. No. {cc.hmdaLpNumber}), TG RERA registered ({cc.reraNumber}) layout in Shabad,
+        southwest of Hyderabad: {cc.totalPlots} plots from {cc.minSqYds} to {cc.maxSqYds} sq. yds, starting from{' '}
+        {COLLABORATE_PRICE_LABEL} per sq. yd. Both numbers can be checked on the official portals from the UK.{' '}
+        <Link href={cc.path}>View {cc.name}</Link>.
       </p>
 
-      <h3>S.V. Kanaka Maple Homes: Yadagirigutta / Warangal Highway</h3>
+      <h3>Arudra Exotica Earthstay Villas: Near Kothur / Bengaluru Highway</h3>
       <p>
-        Located on the Warangal Highway, near the Yadagirigutta Temple corridor. DTCP and RERA approved.{' '}
-        <Link href="/projects/sv-kanaka-maple-homes">View S.V. Kanaka Maple Homes</Link>.
-      </p>
-
-      <h3>TJR Township: Sangareddy / Mumbai Highway, Near the Regional Ring Road</h3>
-      <p>
-        Located at Sangareddy Junction on the Mumbai Highway, close to the Regional Ring Road corridor. HMDA and
-        RERA approved. <Link href="/projects/tjr-township">View TJR Township</Link>.
+        HMDA approved villa plots near Kothur on the NH-44 Bengaluru Highway, south of Hyderabad.{' '}
+        <Link href="/projects/arudra">View Arudra</Link>.
       </p>
 
       <h3>Vaibhav County: Sadashivpet</h3>
@@ -173,9 +172,14 @@ export default function NriGuideUkPage() {
       </p>
 
       <p>
+        In Shabad, you can also ask about current plots in Vian Valley, Bhuwanta&apos;s other layout there.
+        Bhuwanta&apos;s TJR Township and S.V. Kanaka Maple Homes are not currently on sale.
+      </p>
+
+      <p>
         Ready to see the approval documents for yourself, or want to talk through the process for a specific
         project? Reach out via WhatsApp or the{' '}
-        <Link href="/contact">contact form</Link>, and our team will walk UK-based buyers through what to expect,
+        <Link href="/#book-visit">enquiry form</Link>, and our team will walk UK-based buyers through what to expect,
         step by step.
       </p>
     </ArticleLayout>

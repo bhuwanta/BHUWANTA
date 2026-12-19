@@ -4,6 +4,7 @@ import { sanityFetch } from '@/lib/sanity'
 import { BrandLockup } from './BrandLockup'
 import { GoogleMapsIcon } from '@/components/ui/GoogleMapsIcon'
 import { ProjectVisitLink } from '@/components/ui/ProjectVisitLink'
+import { ProtectedEmailLink } from '@/components/ui/ProtectedEmailLink'
 
 const LinkedinIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg
@@ -113,6 +114,8 @@ export async function Footer() {
   const mapsUrl =
     settings.googleMapsUrl || 'https://maps.app.goo.gl/USjC2iYeGiXbZ5U16'
   const email = settings.footerEmail || 'info@bhuwanta.com'
+  // Passed to the link in two parts so the address never appears whole in the page source.
+  const [emailUser, emailDomain] = email.split('@')
   const copyright = settings.copyrightText || 'Bhuwanta. All rights reserved.'
 
   const socialItems = [
@@ -151,7 +154,8 @@ export async function Footer() {
     { label: 'Sangareddy', href: '/sangareddy-open-plots' },
     { label: 'Sadashivpet', href: '/sadashivpet-open-plots' },
     { label: 'Yadagirigutta', href: '/yadagirigutta-open-plots' },
-    { label: 'Kothur', href: '/projects?category=bangalore-highway' },
+    // Arudra is the project on sale near Kothur; the Projects page filter is client-side only.
+    { label: 'Kothur', href: '/projects/arudra' },
   ]
 
   return (
@@ -213,12 +217,13 @@ export async function Footer() {
           <div className="footer-contact-column">
             <h3 className="footer-contact-heading">Contact Us</h3>
             <ul className="footer-contact-list">
-              <li>
-                <a href={`mailto:${email}`}>
-                  <Mail size={16} aria-hidden="true" />
-                  <span>{email}</span>
-                </a>
-              </li>
+              {emailUser && emailDomain && (
+                <li>
+                  <ProtectedEmailLink user={emailUser} domain={emailDomain}>
+                    <Mail size={16} aria-hidden="true" />
+                  </ProtectedEmailLink>
+                </li>
+              )}
               <li>
                 <ProjectVisitLink>
                   <CalendarDays size={16} aria-hidden="true" />

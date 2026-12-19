@@ -10,7 +10,7 @@ import { getSiteUrl } from '@/lib/site-url'
 import { getLayoutProject } from '@/data/projects3d/registry'
 
 export async function generateMetadata(): Promise<Metadata> {
-  return generatePageMetadata('projects', 'Our Projects', 'Explore Bhuwanta projects around Hyderabad. Compare locations, request project documents and book a free site visit.')
+  return generatePageMetadata('projects', 'HMDA & DTCP Open Plot Projects near Hyderabad', 'Compare Bhuwanta open plot projects near Hyderabad, including Collaborate County in Shabad. Request project documents and book a free site visit.')
 }
 
 // Refreshed on publish by the Sanity webhook; 60s is only the fallback.

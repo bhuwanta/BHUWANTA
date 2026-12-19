@@ -3,15 +3,18 @@
 import { useState, useEffect } from 'react'
 import { MapPin } from 'lucide-react'
 import Image from 'next/image'
+import { displayImagePosition } from '@/lib/image-display'
 
 interface ProjectImageCarouselProps {
   images?: string[]
   projectName: string
   videoUrl?: string
   youtubeUrl?: string
+  /** 'contain' shows each picture whole (no cropping) on the frame's background. */
+  fit?: 'cover' | 'contain'
 }
 
-export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl }: ProjectImageCarouselProps) {
+export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl, fit = 'cover' }: ProjectImageCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
 
   useEffect(() => {
@@ -75,24 +78,34 @@ export function ProjectImageCarousel({ images, projectName, videoUrl, youtubeUrl
   // Handle Image Carousel
   return (
     <div className="absolute inset-0 w-full h-full overflow-hidden bg-brand-soft">
-      {images.map((imgUrl, i) => (
+      {images.map((imgUrl, i) => {
+        // Only the slide on screen, the one fading out and the next one are in the page, so a slideshow
+        // downloads one or two pictures at a time instead of all of them at once (page speed).
+        const count = images.length
+        if (count > 2 && i !== currentIndex && i !== (currentIndex + 1) % count && i !== (currentIndex - 1 + count) % count) return null
+        return (
         <div
           key={i}
-          className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out ${
-            i === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'
-          }`}
+          className={`absolute transition-opacity duration-1000 ease-in-out ${
+            fit === 'contain' ? 'inset-[8%]' : 'inset-0'
+          } ${i === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
         >
           <Image
             src={imgUrl}
             alt={`${projectName} - Image ${i + 1}`}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className={`object-cover transition-transform duration-[5000ms] ease-out ${
-              i === currentIndex ? 'scale-100' : 'scale-110'
-            }`}
+            className={
+              // 'contain' is zoomed out: the whole picture, smaller, with a margin and no zoom-in animation.
+              fit === 'contain'
+                ? 'object-contain'
+                : `object-cover transition-transform duration-[5000ms] ease-out ${i === currentIndex ? 'scale-100' : 'scale-110'}`
+            }
+            style={{ objectPosition: displayImagePosition(imgUrl) }}
           />
         </div>
-      ))}
+        )
+      })}
       
       {/* Dots Indicator */}
       {images.length > 1 && (

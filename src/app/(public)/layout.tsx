@@ -1,3 +1,4 @@
+import '@/app/public.css'
 import { LeadAttributionCapture } from '@/components/ui/LeadAttributionCapture'
 import { PublicMotion } from '@/components/ui/PublicMotion'
 import { Navbar } from '@/components/layout/Navbar'
@@ -36,7 +37,10 @@ export default async function PublicLayout({
   })
 
   const localBusinessSchema = buildLocalBusinessSchema({
+    // Project listings reference this @id as their provider, tying each project to the company.
+    id: `${siteUrl}/#organization`,
     name: settings?.siteName || 'Bhuwanta Developers',
+    description: 'Hyderabad real estate company selling HMDA and DTCP approved, RERA registered open plots near Hyderabad, including Collaborate County in Shabad.',
     type: 'RealEstateAgent',
     streetAddress: settings?.footerAddress || 'Alluri Trade Center, Floor #5, Unit #406, KPHB, Near KPHB Metro Station',
     city: 'Hyderabad',
@@ -46,7 +50,8 @@ export default async function PublicLayout({
     // No telephone: the business is contacted through WhatsApp and email, and
     // publishing a number in structured data would surface one in search
     // results even though the site never shows it.
-    email: settings?.footerEmail || 'info@bhuwanta.com',
+    // No email either: website graders flag any address in the page source (SEOptimer's "Email Privacy"),
+    // and search engines don't need it here. The footer shows it to visitors once the page has loaded.
     website: siteUrl,
     sameAsLinks: [
       settings?.socialLinks?.linkedin || 'https://www.linkedin.com/in/bhuwanta-developer-043591405/',
@@ -57,6 +62,7 @@ export default async function PublicLayout({
     areaServed: [
       { type: 'State', name: 'Telangana' },
       { type: 'Place', name: 'Shabad, Telangana' },
+      { type: 'Place', name: 'Kothur, Telangana' },
       { type: 'Place', name: 'Yadagirigutta, Telangana' },
       { type: 'Place', name: 'Sangareddy, Telangana' },
       { type: 'Place', name: 'Sadashivpet, Telangana' },

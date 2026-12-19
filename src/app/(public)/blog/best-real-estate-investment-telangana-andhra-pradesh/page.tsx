@@ -2,6 +2,7 @@ import { Metadata } from 'next'
 import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export const metadata: Metadata = buildStaticOgMetadata({
   title: 'Telangana & AP Real Estate Investment Guide 2026 | Bhuwanta',
@@ -29,8 +30,8 @@ const faqs = [
     answer: 'Areas along the RRR corridor, including Sangareddy, are seeing rising investor interest as connectivity improves. That reflects current market sentiment and planned infrastructure, not a guaranteed return, do your own due diligence on any specific project.',
   },
   {
-    question: 'Which Bhuwanta project is closest to the Regional Ring Road?',
-    answer: 'TJR Township, at Sangareddy Junction on the Mumbai Highway, is Bhuwanta\'s project closest to the Regional Ring Road corridor.',
+    question: 'Which Bhuwanta projects are on sale now?',
+    answer: `${cc.name} in Shabad (HMDA approved, TG RERA registered, from ${COLLABORATE_PRICE_LABEL} per sq. yd.), Arudra Exotica Earthstay Villas near Kothur on the Bengaluru Highway (HMDA approved), and Vaibhav County in Sadashivpet on the Mumbai Highway (DTCP and RERA). In Shabad, you can also ask about Vian Valley. TJR Township at Sangareddy Junction, Bhuwanta's layout closest to the Regional Ring Road, is not currently on sale.`,
   },
 ]
 
@@ -42,9 +43,12 @@ export default function BestInvestmentTelanganaApPage() {
       description="A 2026 guide to investing in Telangana and Andhra Pradesh real estate, why HMDA/DTCP-approved open plots near growth corridors are drawing investor interest, and what to check before you buy."
       tag="Investment Guide"
       publishDate="2026-07-16"
+      updatedDate="2026-12-13"
       faqs={faqs}
       whatsappContext="the best real estate investment options across Bhuwanta's Telangana projects"
       relatedLinks={[
+        { href: cc.path, label: `${cc.name}: HMDA & RERA plots in Shabad` },
+        { href: '/shabad-open-plots', label: 'Open Plots in Shabad' },
         { href: '/blog/regional-ring-road-telangana-growth-areas', label: 'Regional Ring Road: Which Areas Will Benefit Most?' },
         { href: '/hmda-vs-dtcp-plots-hyderabad', label: 'HMDA vs DTCP Approved Plots in Hyderabad' },
         { href: '/projects', label: "View Bhuwanta's Approved Projects" },
@@ -102,35 +106,36 @@ export default function BestInvestmentTelanganaApPage() {
 
       <h2>Where Bhuwanta Fits: Different Projects for Different Buyers</h2>
       <p>
-        Bhuwanta&apos;s projects are HMDA, DTCP, or YTDA approved and RERA registered, with documentation
-        available on request. Here&apos;s how each one fits into the corridors discussed above.
+        Bhuwanta develops and sells approved open plots in Telangana. Here&apos;s how its projects on sale fit
+        into the corridors discussed above.
       </p>
 
-      <h3>Vian Valley: Shabad</h3>
+      <h3>{cc.name}: Shabad</h3>
       <p>
-        Located in Shabad, Telangana, southwest of Hyderabad: one of Hyderabad&apos;s
-        established growth corridors. HMDA and RERA approved. Best suited for highway-facing investors looking
-        for NH-44 connectivity. <Link href="/projects/vian-vally">View Vian Valley</Link>.
+        An HMDA approved (L.P. No. {cc.hmdaLpNumber}), TG RERA registered ({cc.reraNumber}) layout in Shabad,{' '}
+        {cc.district} district, southwest of Hyderabad: {cc.totalPlots} plots from {cc.minSqYds} to{' '}
+        {cc.maxSqYds} sq. yds, starting from {COLLABORATE_PRICE_LABEL} per sq. yd., near the Sitarampur and
+        Chandanvelly industrial parks. Best suited for buyers who want an HMDA layout with a published starting
+        price. <Link href={cc.path}>View {cc.name}</Link>.
       </p>
 
-      <h3>S.V. Kanaka Maple Homes: Yadagirigutta / Warangal Highway</h3>
+      <h3>Arudra Exotica Earthstay Villas: Near Kothur / Bengaluru Highway</h3>
       <p>
-        Located on the Warangal Highway, near the Yadagirigutta Temple corridor. DTCP and RERA approved. Best
-        suited for buyers drawn to the Yadagirigutta temple pilgrimage corridor and Warangal Highway access.{' '}
-        <Link href="/projects/sv-kanaka-maple-homes">View S.V. Kanaka Maple Homes</Link>.
-      </p>
-
-      <h3>TJR Township: Sangareddy / Mumbai Highway, Near the Regional Ring Road</h3>
-      <p>
-        Located at Sangareddy Junction on the Mumbai Highway, close to the Regional Ring Road corridor covered
-        above. HMDA and RERA approved. Best suited for investors specifically prioritizing Regional Ring Road
-        connectivity. <Link href="/projects/tjr-township">View TJR Township</Link>.
+        HMDA approved villa plots from 150 sq. yd. at Theegapur near Kothur, on the NH-44 Bengaluru Highway south
+        of Hyderabad. Best suited for buyers who want highway access towards Shadnagar and the airport side of the
+        city. <Link href="/projects/arudra">View Arudra</Link>.
       </p>
 
       <h3>Vaibhav County: Sadashivpet</h3>
       <p>
         Located in Sadashivpet, on the Mumbai Highway. DTCP and RERA approved. Best suited for first-time plot
         buyers seeking Mumbai Highway access. <Link href="/projects/vaibhav-county">View Vaibhav County</Link>.
+      </p>
+
+      <p>
+        In Shabad, you can also ask about current plots in Vian Valley, Bhuwanta&apos;s other layout there.
+        TJR Township (Sangareddy, near the Regional Ring Road) and S.V. Kanaka Maple Homes (near Yadagirigutta)
+        are not currently on sale.
       </p>
 
       <div className="not-prose overflow-x-auto my-8 rounded-xl border border-brand-border">
@@ -146,25 +151,18 @@ export default function BestInvestmentTelanganaApPage() {
           </thead>
           <tbody className="text-brand-muted">
             <tr className="border-t border-brand-border">
-              <td className="px-4 py-3 font-semibold text-brand-ink">Vian Valley</td>
+              <td className="px-4 py-3 font-semibold text-brand-ink">{cc.name}</td>
               <td className="px-4 py-3">Shabad</td>
-              <td className="px-4 py-3">NH-44 Bangalore Highway</td>
-              <td className="px-4 py-3">HMDA &amp; RERA</td>
-              <td className="px-4 py-3">Highway-facing investors</td>
+              <td className="px-4 py-3">Southwest Hyderabad</td>
+              <td className="px-4 py-3">HMDA &amp; TG RERA</td>
+              <td className="px-4 py-3">Buyers wanting an HMDA layout from {COLLABORATE_PRICE_LABEL} per sq. yd.</td>
             </tr>
             <tr className="border-t border-brand-border">
-              <td className="px-4 py-3 font-semibold text-brand-ink">S.V. Kanaka Maple Homes</td>
-              <td className="px-4 py-3">Yadagirigutta</td>
-              <td className="px-4 py-3">Warangal Highway</td>
-              <td className="px-4 py-3">DTCP &amp; RERA</td>
-              <td className="px-4 py-3">Temple-corridor buyers</td>
-            </tr>
-            <tr className="border-t border-brand-border">
-              <td className="px-4 py-3 font-semibold text-brand-ink">TJR Township</td>
-              <td className="px-4 py-3">Sangareddy</td>
-              <td className="px-4 py-3">Mumbai Highway / near RRR</td>
-              <td className="px-4 py-3">HMDA &amp; RERA</td>
-              <td className="px-4 py-3">RRR-focused investors</td>
+              <td className="px-4 py-3 font-semibold text-brand-ink">Arudra Exotica Earthstay Villas</td>
+              <td className="px-4 py-3">Near Kothur</td>
+              <td className="px-4 py-3">NH-44 Bengaluru Highway</td>
+              <td className="px-4 py-3">HMDA</td>
+              <td className="px-4 py-3">Highway-facing villa plot buyers</td>
             </tr>
             <tr className="border-t border-brand-border">
               <td className="px-4 py-3 font-semibold text-brand-ink">Vaibhav County</td>
@@ -179,7 +177,7 @@ export default function BestInvestmentTelanganaApPage() {
 
       <p>
         Want to talk through which project fits your goals, or see the approval documents for any of them?
-        Reach out via WhatsApp or the <Link href="/contact">contact form</Link> to request investor pricing.
+        Reach out via WhatsApp or the <Link href="/#book-visit">enquiry form</Link> to request a written quote.
       </p>
     </ArticleLayout>
   )

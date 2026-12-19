@@ -22,6 +22,9 @@ export function JsonLd({ data }: JsonLdProps) {
 
 export function buildLocalBusinessSchema(business: {
   name: string
+  /** Stable @id (e.g. `${siteUrl}/#organization`) that other schemas reference as their provider. */
+  id?: string
+  description?: string
   type?: string
   streetAddress?: string
   city?: string
@@ -43,7 +46,9 @@ export function buildLocalBusinessSchema(business: {
   return {
     '@context': 'https://schema.org',
     '@type': ['LocalBusiness', business.type || 'RealEstateAgent'],
+    ...(business.id && { '@id': business.id }),
     name: business.name,
+    ...(business.description && { description: business.description }),
     ...(business.streetAddress && {
       address: {
         '@type': 'PostalAddress',
@@ -241,7 +246,16 @@ export function buildRealEstateListingSchema(listing: {
   url: string
   imageUrl?: string
   price?: string
+  /** Free-text address, used when locality is not given. */
   address?: string
+  locality?: string
+  region?: string
+  latitude?: number
+  longitude?: number
+  /** @id of the company schema in the site layout, so the listing is tied to Bhuwanta. */
+  providerId?: string
+  /** Starting rate per square yard in INR, for plots priced by area rather than per plot. */
+  pricePerSqYd?: number
   status?: string
 }) {
   return {
@@ -258,12 +272,41 @@ export function buildRealEstateListingSchema(listing: {
         priceCurrency: 'INR',
       },
     }),
-    ...(listing.address && {
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: listing.address,
+    ...(!listing.price && listing.pricePerSqYd && {
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'INR',
+        priceSpecification: {
+          '@type': 'UnitPriceSpecification',
+          price: listing.pricePerSqYd,
+          priceCurrency: 'INR',
+          // UN/CEFACT code for square yard
+          unitCode: 'YDK',
+          unitText: 'square yard',
+          referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'YDK' },
+        },
       },
     }),
+    // RealEstateListing is a page type, so the plot's address and coordinates belong on the place it is about
+    // (contentLocation), not on the listing itself.
+    ...((listing.locality || listing.address) && {
+      contentLocation: {
+        '@type': 'Place',
+        name: listing.name,
+        address: listing.locality
+          ? {
+              '@type': 'PostalAddress',
+              addressLocality: listing.locality,
+              ...(listing.region && { addressRegion: listing.region }),
+              addressCountry: 'IN',
+            }
+          : { '@type': 'PostalAddress', streetAddress: listing.address },
+        ...(listing.latitude !== undefined && listing.longitude !== undefined && {
+          geo: { '@type': 'GeoCoordinates', latitude: listing.latitude, longitude: listing.longitude },
+        }),
+      },
+    }),
+    ...(listing.providerId && { provider: { '@id': listing.providerId } }),
   }
 }
 
@@ -306,7 +349,7 @@ export function buildVideoObjectSchema(video: {
   thumbnailUrl?: string
   contentUrl?: string
   embedUrl?: string
-  uploadDate?: string
+  uploadDate: string
   pageUrl: string
 }) {
   return {
@@ -315,8 +358,10 @@ export function buildVideoObjectSchema(video: {
     name: video.name,
     description: video.description || video.name,
     // uploadDate is required by Google for video rich results; editors often
-    // leave the date blank, so fall back rather than emit an invalid object.
-    uploadDate: video.uploadDate || new Date().toISOString().split('T')[0],
+    // leave the date blank. It used to fall back to today's date, which changed
+    // on every rebuild, so callers now pass a real date (the recording date, or
+    // when the file was uploaded) and leave out a video that has neither.
+    uploadDate: video.uploadDate,
     ...(video.thumbnailUrl ? { thumbnailUrl: [video.thumbnailUrl] } : {}),
     ...(video.contentUrl ? { contentUrl: video.contentUrl } : {}),
     ...(video.embedUrl ? { embedUrl: video.embedUrl } : {}),

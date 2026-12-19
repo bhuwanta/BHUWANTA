@@ -330,7 +330,7 @@ export function LeadPopup({ projectsList = [], locationNames = [] }: { projectsL
                             setFormData({ ...formData, phone: digitsOnly });
                           }}
                         />
-                        {phoneError && <p className="text-red-500 text-[10px] mt-1">{phoneError}</p>}
+                        {phoneError && <p className="text-red-500 text-xs mt-1">{phoneError}</p>}
                       </div>
                       <input
                         required
@@ -421,7 +421,7 @@ export function LeadPopup({ projectsList = [], locationNames = [] }: { projectsL
                         'Book Visit'
                       )}
                     </button>
-                    <p className="text-[11px] text-center text-brand-deep/40 mt-3 font-medium">
+                    <p className="text-xs text-center text-brand-deep/40 mt-3 font-medium">
                       Your information is kept 100% confidential.
                     </p>
                   </div>

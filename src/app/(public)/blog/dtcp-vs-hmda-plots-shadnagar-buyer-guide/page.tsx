@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { ArticleLayout } from '@/components/ui/ArticleLayout'
 import { buildStaticOgMetadata } from '@/lib/seo'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
+import { COLLABORATE_COUNTY as cc, COLLABORATE_PRICE_LABEL } from '@/data/collaborateCounty'
 
 export async function generateMetadata(): Promise<Metadata> {
-  const vianVally = await sanityFetch<{ images?: string[] } | null>({
+  // Share image: Collaborate County, the live HMDA project this guide points to.
+  const collaborate = await sanityFetch<{ images?: string[] } | null>({
     query: projectByNameQuery,
-    params: { name: 'VIAN VALLEY' },
+    params: { name: cc.sanityName },
     tags: ['projects'],
   }).catch(() => null)
 
@@ -17,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     url: 'https://bhuwanta.com/blog/dtcp-vs-hmda-plots-shadnagar-buyer-guide',
     ogTitle: 'DTCP vs HMDA Plots in Shadnagar',
     ogSubtitle: "Complete Buyer's Guide (2026)",
-    image: vianVally?.images?.[0],
+    image: collaborate?.images?.[0],
   })
 }
 
@@ -28,7 +30,7 @@ const faqs = [
   },
   {
     question: 'Does Bhuwanta have HMDA or DTCP approved plots near Shadnagar?',
-    answer: 'Bhuwanta\'s nearest live project to Shadnagar is Vian Valley in Shabad, southwest of Hyderabad, which is HMDA approved and RERA registered.',
+    answer: `Not in Shadnagar itself, but nearby. ${cc.name} in Shabad, about 18 km from Shadnagar town, is HMDA approved (L.P. No. ${cc.hmdaLpNumber}) and TG RERA registered (${cc.reraNumber}), from ${COLLABORATE_PRICE_LABEL} per sq. yd. Arudra Exotica Earthstay Villas near Kothur on the Bengaluru Highway is HMDA approved.`,
   },
 ]
 
@@ -39,11 +41,13 @@ export default function DtcpVsHmdaShadnagarPage() {
       title="DTCP vs HMDA Approved Plots in Shadnagar: Complete Buyer's Guide (2026)"
       description="DTCP vs HMDA approved plots in the Shadnagar area, what applies where, how to verify either approval type, and where Bhuwanta's nearest verified project fits in."
       tag="Shadnagar"
-      whatsappContext="plots near Shadnagar and Vian Valley in Shabad"
+      whatsappContext="plots near Shadnagar and Collaborate County in Shabad"
       publishDate="2026-07-13"
+      updatedDate="2026-12-13"
       faqs={faqs}
       relatedLinks={[
         { href: '/hmda-vs-dtcp-plots-hyderabad', label: 'HMDA vs DTCP Approved Plots in Hyderabad (full comparison)' },
+        { href: cc.path, label: `${cc.name}: HMDA approved plots in Shabad` },
         { href: '/shadnagar-open-plots', label: 'Plots Near Shadnagar' },
         { href: '/blog/open-plots-shabad-hyderabad-hmda-approved-guide', label: 'Open Plots in Shabad Guide' },
         { href: '/resources/hyderabad-plot-buyer-legal-checklist', label: "Free: Hyderabad Plot Buyer's Legal Checklist" },
@@ -80,16 +84,18 @@ export default function DtcpVsHmdaShadnagarPage() {
 
       <h2>Where Bhuwanta Fits</h2>
       <p>
-        Bhuwanta doesn&apos;t currently have inventory in Shadnagar itself. Our nearest live, verified project on this
-        corridor is <Link href="/projects/vian-vally">Vian Valley</Link>, in neighboring Shabad, HMDA approved and
-        RERA registered, on the same NH-44 highway corridor. If you&apos;re specifically evaluating Shadnagar, see our{' '}
+        Bhuwanta doesn&apos;t currently have inventory in Shadnagar itself. Our live HMDA approved project nearby is{' '}
+        <Link href={cc.path}>{cc.name}</Link> in neighbouring Shabad, about 18 km from Shadnagar town: HMDA layout
+        approval L.P. No. {cc.hmdaLpNumber} and TG RERA registration {cc.reraNumber}, the two numbers this guide tells
+        you to check. Near Kothur on the Bengaluru Highway, <Link href="/projects/arudra">Arudra Exotica Earthstay
+        Villas</Link> is also HMDA approved. If you&apos;re specifically evaluating Shadnagar, see our{' '}
         <Link href="/blog/open-plots-shadnagar-growth-story-2026">Shadnagar growth story guide</Link>{' '}
         alongside this one before deciding.
       </p>
       <p>
-        As with everything on this site, we don&apos;t publish plot pricing, reach out through the enquiry form or
-        WhatsApp on the{' '}
-        <Link href="/shadnagar-open-plots">Shadnagar plots page</Link> to talk to our investment team directly.
+        {cc.name} plots start from {COLLABORATE_PRICE_LABEL} per sq. yd. For a written quote on a specific plot, use the
+        enquiry form on the{' '}
+        <Link href="/shabad-open-plots#book-visit">Shabad plots page</Link> to talk to our team directly.
       </p>
     </ArticleLayout>
   )

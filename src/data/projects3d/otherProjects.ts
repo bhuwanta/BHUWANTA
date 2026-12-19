@@ -71,7 +71,8 @@ export const OTHER_LAYOUTS: LayoutProjectConfig[] = [
     plotRoads: COLLABORATE_PLOT_ROADS,
     plotDetails: COLLABORATE_PLOT_DETAILS,
     projectName: 'Collaborate County',
-    location: 'Shabad, near Shamshabad ORR',
+    // Not "near Shamshabad ORR": the layout is about 38 km from ORR Exit 16 (src/data/collaborateCounty.ts).
+    location: 'Shabad, southwest of Hyderabad',
     district: 'Ranga Reddy',
     datasetUrl: '/data/layouts/collaborate-county.json',
     regionUrl: '/data/layouts/collaborate-county-region.json',

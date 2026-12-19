@@ -15,6 +15,7 @@ export function ArticleLayout({
   description,
   tag,
   publishDate,
+  updatedDate,
   children,
   faqs,
   relatedLinks,
@@ -26,6 +27,8 @@ export function ArticleLayout({
   description: string
   tag: string
   publishDate: string
+  /** Set when the article's content changes, so the page and its Article markup show the real update date. */
+  updatedDate?: string
   children: React.ReactNode
   faqs: ArticleFaq[]
   relatedLinks: { href: string; label: string }[]
@@ -45,6 +48,7 @@ export function ArticleLayout({
     description,
     url: pageUrl,
     datePublished: publishDate,
+    dateModified: updatedDate,
     authorName: 'Bhuwanta Team',
     publisherName: 'Bhuwanta',
   })
@@ -62,6 +66,12 @@ export function ArticleLayout({
                 <span className="flex items-center gap-1.5 text-brand-accent">
                   <Calendar className="w-4 h-4" /> <span className="text-brand-muted">{publishDate}</span>
                 </span>
+                {updatedDate && updatedDate !== publishDate && (
+                  <>
+                    <span className="text-brand-border">•</span>
+                    <span className="text-brand-muted">Updated <time dateTime={updatedDate}>{updatedDate}</time></span>
+                  </>
+                )}
                 <span className="text-brand-border">•</span>
                 <span className="text-brand-muted font-semibold">Bhuwanta Team</span>
                 <span className="text-brand-border">•</span>
@@ -101,11 +111,11 @@ export function ArticleLayout({
             )}
 
             {relatedLinks.length > 0 && (
-              <footer className="mt-16 pt-8 border-t border-brand-border flex flex-wrap gap-x-2 gap-y-1 text-sm text-brand-muted">
+              <footer className="mt-16 pt-8 border-t border-brand-border flex flex-wrap items-baseline gap-x-3 gap-y-3 text-sm text-brand-muted">
                 <span>Related:</span>
                 {relatedLinks.map((link, i) => (
                   <span key={link.href}>
-                    <Link href={link.href} className="font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
+                    <Link href={link.href} className="inline-block py-2 font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
                     {i < relatedLinks.length - 1 ? ',' : ''}
                   </span>
                 ))}

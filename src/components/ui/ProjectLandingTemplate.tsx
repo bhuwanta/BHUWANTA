@@ -1,8 +1,9 @@
 import { Metadata } from 'next'
 import { displayProjectPlace } from '@/lib/project-links'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { isProjectHidden } from '@/lib/project-visibility'
+import { areaPageForProject } from '@/lib/project-area-pages'
 import { Check, Download, MapPin } from 'lucide-react'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
 import { getLayoutProject } from '@/data/projects3d/registry'
@@ -93,16 +94,17 @@ export async function buildProjectPageMetadata(
 }
 
 /**
- * Call at the top of a project page's default export so a project switched off in Sanity returns a
- * real 404 status (a notFound() thrown from the streamed child component would still answer 200).
+ * Call at the top of a project page's default export so a project switched off in Sanity answers a real
+ * 307 redirect to its area page (a redirect thrown from the streamed child component would only be a meta
+ * refresh). Blog posts and guides link to these pages, so a 404 here turned every such link into a dead end.
  */
 export async function assertProjectVisible(config: Pick<ProjectLandingConfig, 'slug' | 'sanityName'>) {
-  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) notFound()
+  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) redirect(areaPageForProject(config.slug))
 }
 
 export async function ProjectLandingTemplate({ config }: { config: ProjectLandingConfig }) {
-  // Switched off in Sanity ("Show on website"): this hand-authored page 404s like any removed project
-  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) notFound()
+  // Switched off in Sanity ("Show on website"): send visitors to the project's area page
+  if (await isProjectHidden({ slug: config.slug, name: config.sanityName })) redirect(areaPageForProject(config.slug))
 
   // Several Sanity entries have a trailing space in their name field, so an
   // exact match misses them. projectByNameQuery now matches on a name prefix
@@ -267,11 +269,11 @@ export async function ProjectLandingTemplate({ config }: { config: ProjectLandin
             </div>
 
             {config.relatedLinks.length > 0 && (
-              <div className="mt-8 pt-8 border-t border-brand-border flex flex-wrap gap-x-2 gap-y-1 text-sm text-brand-muted">
+              <div className="mt-8 pt-8 border-t border-brand-border flex flex-wrap items-baseline gap-x-3 gap-y-3 text-sm text-brand-muted">
                 <span>Related:</span>
                 {config.relatedLinks.map((link, i) => (
                   <span key={link.href}>
-                    <Link href={link.href} className="font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
+                    <Link href={link.href} className="inline-block py-2 font-semibold text-brand-primary hover:text-brand-accent">{link.label}</Link>
                     {i < config.relatedLinks.length - 1 ? ',' : ''}
                   </span>
                 ))}
