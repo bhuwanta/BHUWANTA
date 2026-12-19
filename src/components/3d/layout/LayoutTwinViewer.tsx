@@ -487,9 +487,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       const rrrPts = [...(region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []), ...(region.rrr.southIndicative ? [region.rrr.southIndicative] : [])].flat() as [number, number][]
       ringSides(rrrPts).forEach((p, k) => pin(`r:nb-rrr:${k}`, p[0], p[1], 160, 0, true))
       if (sceneMode === 'nearby') {
-        // badge at the middle of the gold triangle (average of its corners)
+        // badge at the middle of the gold triangle (average of its corners); not forced on, so when
+        // zoomed out (or on a small screen) it gives way to the project label instead of covering it
         const gold = goldCentre(region)
-        if (gold) pin('r:gold', gold[0], gold[1], 240, 0, true)
+        if (gold) pin('r:gold', gold[0], gold[1], 240)
         // the ORR exits closest to the project
         region.landmarks.forEach((l, i) => NEARBY_EXITS.test(l.n) && pin(`r:exit:${i}`, l.lat, l.lon, 170, 0, true))
       }
