@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ChevronDown, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
-import { generateReceipt, type ReceiptResult } from './actions'
-import { PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
+import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
+import { generateReceipt, resendEmail, resendWhatsApp, type ReceiptResult } from './actions'
+import { EMAIL_RE, LIMITS, LOGO_MAX_BYTES, PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
 
 const GREEN = '#0b3d20'
 const GOLD = '#d4a017'
@@ -76,6 +76,9 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<Extract<ReceiptResult, { ok: true }> | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Blocks a second submit in the same tick, before `pending` re-renders the button.
+  const submitting = useRef(false)
+  const [resending, setResending] = useState<'' | 'email' | 'whatsapp'>('')
 
   const locations = useMemo(() => Array.from(new Set(projects.map((p) => p.location).filter(Boolean))), [projects])
   const projectName = (projectSel === OTHER ? projectOther : projectSel).trim()
@@ -96,17 +99,24 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
   const amountNum = Number(amount)
   const words = useMemo(() => amountInWords(amountNum), [amountNum])
   const ready =
-    firstName.trim() && surname.trim() && mobile.replace(/\D/g, '').length >= 10 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && projectName && plotNo.trim() && invoiceDate &&
+    firstName.trim() && surname.trim() && /^[6-9]\d{9}$/.test(mobile) &&
+    EMAIL_RE.test(email.trim()) && projectName && plotNo.trim() && invoiceDate &&
     plotArea.trim() && location && amountNum > 0 && towards && mode
 
   function pickLogo(f: File | null) {
+    if (f && (!['image/png', 'image/jpeg'].includes(f.type) || f.size > LOGO_MAX_BYTES)) {
+      setError('Logo must be a PNG or JPG under 500 KB.')
+      if (fileRef.current) fileRef.current.value = ''
+      return
+    }
     if (logoPreview) URL.revokeObjectURL(logoPreview)
     setLogoFile(f)
     setLogoPreview(f ? URL.createObjectURL(f) : null)
   }
 
   async function submit(formData: FormData) {
+    if (submitting.current) return
+    submitting.current = true
     setPending(true)
     setError(null)
     try {
@@ -114,9 +124,23 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
       if (res.ok) { setResult(res); window.scrollTo({ top: 0, behavior: 'smooth' }) }
       else setError(res.error)
     } catch {
-      setError('Something went wrong. Please try again.')
+      setError('Something went wrong. Please check your connection and try again.')
     } finally {
       setPending(false)
+      submitting.current = false
+    }
+  }
+
+  async function sendAgain(channel: 'email' | 'whatsapp') {
+    if (!result || resending) return
+    setResending(channel)
+    try {
+      const st = channel === 'email' ? await resendEmail(result.receiptNo) : await resendWhatsApp(result.receiptNo)
+      setResult((r) => (r ? { ...r, [channel]: st } : r))
+    } catch {
+      setResult((r) => (r ? { ...r, [channel]: { ok: false, message: 'Could not send right now. Please try again.' } } : r))
+    } finally {
+      setResending('')
     }
   }
 
@@ -168,12 +192,19 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                 { icon: Mail, name: 'Email', s: result.email },
                 { icon: MessageCircle, name: 'WhatsApp', s: result.whatsapp },
               ].map(({ icon: Icon, name, s }) => (
-                <div key={name} className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${s.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
-                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
-                  <div>
-                    <p className="font-semibold text-[#0b3d20]">{name} {s.ok ? 'sent' : 'not sent'}</p>
-                    <p className="text-[#46544c]">{s.message}</p>
+                <div key={name} className={`flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-center ${s.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
+                  <div className="flex flex-1 items-start gap-3">
+                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#0b3d20]">{name} {s.ok ? 'sent' : 'not sent'}</p>
+                      <p className="break-words text-[#46544c]">{s.message}</p>
+                    </div>
                   </div>
+                  <button type="button" onClick={() => sendAgain(name === 'Email' ? 'email' : 'whatsapp')} disabled={!!resending}
+                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm disabled:cursor-wait disabled:opacity-60 ${name === 'WhatsApp' ? 'bg-[#25D366] hover:bg-[#1ebe5a]' : 'bg-[#0b3d20] hover:bg-[#0f5129]'}`}>
+                    {resending === (name === 'Email' ? 'email' : 'whatsapp') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    {resending === (name === 'Email' ? 'email' : 'whatsapp') ? 'Sending…' : `${s.ok ? 'Send again' : 'Send'} on ${name === 'Email' ? 'email' : 'WhatsApp'}`}
+                  </button>
                 </div>
               ))}
             </div>
@@ -187,7 +218,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
             </div>
           </div>
         ) : (
-          <form action={submit} className="space-y-8 rounded-2xl border border-[#dbe5df] bg-white p-4 shadow-sm sm:p-8">
+          <form action={submit} aria-busy={pending} className={`${pending ? 'pointer-events-none select-none [&_fieldset]:opacity-60' : ''} space-y-8 rounded-2xl border border-[#dbe5df] bg-white p-4 shadow-sm sm:p-8`}>
             {error && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-600">
                 <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
@@ -229,18 +260,18 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
             <Section title="CUSTOMER DETAILS">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label htmlFor="firstName" className={label}>First name{star}</label>
-                  <input id="firstName" name="firstName" required maxLength={60} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Ravi" className={input} /></div>
+                  <input id="firstName" name="firstName" required maxLength={LIMITS.firstName} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Ravi" className={input} /></div>
                 <div><label htmlFor="surname" className={label}>Surname{star}</label>
-                  <input id="surname" name="surname" required maxLength={60} value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="Kumar Reddy" className={input} /></div>
+                  <input id="surname" name="surname" required maxLength={LIMITS.surname} value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="Kumar Reddy" className={input} /></div>
                 <div><label htmlFor="mobile" className={label}>Mobile number (WhatsApp){star}</label>
                   <div className="flex">
                     <span className="flex items-center rounded-l-lg border border-r-0 border-[#dbe5df] bg-white px-3 text-sm text-[#46544c]">+91</span>
-                    <input id="mobile" name="mobile" required inputMode="numeric" maxLength={15} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^\d ]/g, ''))} placeholder="98765 43210" className={`${input} rounded-l-none`} />
+                    <input id="mobile" name="mobile" type="tel" required inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[6-9][0-9]{9}" title="10-digit mobile number" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="9876543210" className={`${input} rounded-l-none`} />
                   </div></div>
                 <div><label htmlFor="email" className={label}>Email{star}</label>
-                  <input id="email" name="email" type="email" required maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@email.com" className={input} /></div>
+                  <input id="email" name="email" type="email" required maxLength={LIMITS.email} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@email.com" className={input} /></div>
                 <div className="sm:col-span-2"><label htmlFor="address" className={label}>Address <span className="font-normal normal-case">(optional)</span></label>
-                  <input id="address" name="address" maxLength={200} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Flat 201, Sri Sai Residency, Madhapur, Hyderabad - 500081" className={input} /></div>
+                  <input id="address" name="address" maxLength={LIMITS.address} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Flat 201, Sri Sai Residency, Madhapur, Hyderabad - 500081" className={input} /></div>
               </div>
             </Section>
 
@@ -257,7 +288,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   </select>
                   <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0b3d20]" />
                   </div>
-                  {locationSel === OTHER && <input aria-label="Location" required maxLength={80} value={locationOther} onChange={(e) => setLocationOther(e.target.value)} placeholder="Type the location" className={`${input} mt-2`} />}
+                  {locationSel === OTHER && <input aria-label="Location" required maxLength={LIMITS.location} value={locationOther} onChange={(e) => setLocationOther(e.target.value)} placeholder="Type the location" className={`${input} mt-2`} />}
                 </div>
                 <div><label htmlFor="projectSel" className={label}>Project name{star}</label>
                   <div className="relative">
@@ -268,12 +299,12 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   </select>
                   <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0b3d20]" />
                   </div>
-                  {projectSel === OTHER && <input aria-label="Project name" required maxLength={80} value={projectOther} onChange={(e) => setProjectOther(e.target.value)} placeholder="Type the project name" className={`${input} mt-2`} />}
+                  {projectSel === OTHER && <input aria-label="Project name" required maxLength={LIMITS.projectName} value={projectOther} onChange={(e) => setProjectOther(e.target.value)} placeholder="Type the project name" className={`${input} mt-2`} />}
                 </div>
                 <div><label htmlFor="plotNo" className={label}>Plot no.{star}</label>
-                  <input id="plotNo" name="plotNo" required maxLength={30} value={plotNo} onChange={(e) => setPlotNo(e.target.value)} placeholder="A-42" className={input} /></div>
+                  <input id="plotNo" name="plotNo" required maxLength={LIMITS.plotNo} value={plotNo} onChange={(e) => setPlotNo(e.target.value)} placeholder="A-42" className={input} /></div>
                 <div><label htmlFor="plotArea" className={label}>Plot area / Plot size{star}</label>
-                  <input id="plotArea" name="plotArea" required maxLength={40} value={plotArea} onChange={(e) => setPlotArea(e.target.value)} placeholder="200 Sq. Yds" className={input} /></div>
+                  <input id="plotArea" name="plotArea" required maxLength={LIMITS.plotArea} value={plotArea} onChange={(e) => setPlotArea(e.target.value)} placeholder="200 Sq. Yds" className={input} /></div>
               </div>
             </Section>
 
@@ -283,7 +314,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                   <label htmlFor="amount" className={label}>Amount{star}</label>
                   <div className="flex">
                     <span className="flex items-center rounded-l-lg border border-r-0 border-[#dbe5df] bg-white px-3 text-sm font-semibold text-[#0b3d20]">₹</span>
-                    <input id="amount" name="amount" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} placeholder="250000" className={`${input} rounded-l-none`} />
+                    <input id="amount" name="amount" required inputMode="decimal" value={amount} onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ''); if (/^\d{0,9}(\.\d{0,2})?$/.test(v)) setAmount(v) }} placeholder="250000" className={`${input} rounded-l-none`} />
                   </div>
                 </div>
                 <div>
@@ -295,9 +326,10 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                 <div><span className={label}>Payment towards{star}</span><Ticks name="paymentTowards" options={PAYMENT_TOWARDS} value={towards} onChange={setTowards} /></div>
                 <div><span className={label}>Payment mode{star}</span><Ticks name="paymentMode" options={PAYMENT_MODES} value={mode} onChange={setMode} /></div>
                 <div><label htmlFor="transactionRef" className={label}>Transaction / Cheque no. <span className="font-normal normal-case">(optional)</span></label>
-                  <input id="transactionRef" name="transactionRef" maxLength={60} value={txn} onChange={(e) => setTxn(e.target.value)} placeholder="UPI/4412908817" className={input} /></div>
+                  <input id="transactionRef" name="transactionRef" maxLength={LIMITS.transactionRef} value={txn} onChange={(e) => setTxn(e.target.value)} placeholder="UPI/4412908817" className={input} /></div>
                 <div><label htmlFor="notes" className={label}>Notes <span className="font-normal normal-case">(optional)</span></label>
-                  <textarea id="notes" name="notes" maxLength={300} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance due within 30 days of booking." className={input} /></div>
+                  <textarea id="notes" name="notes" maxLength={LIMITS.notes} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Balance due within 30 days of booking." className={input} />
+                  <p className="mt-1 text-right text-xs text-[#46544c]/70">{notes.length}/{LIMITS.notes}</p></div>
 
               </div>
             </Section>
@@ -306,7 +338,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0b3d20] py-4 text-base font-semibold text-white shadow-lg shadow-[#0b3d20]/20 transition hover:bg-[#0f5129] disabled:cursor-not-allowed disabled:opacity-50"
               style={{ borderBottom: `3px solid ${GOLD}` }}>
               {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileText className="h-5 w-5" />}
-              {pending ? 'Generating & sending…' : 'Generate Receipt'}
+              {pending ? 'Generating… please wait' : 'Generate Receipt'}
             </button>
             <p className="-mt-4 text-center text-xs text-[#46544c]">The invoice PDF is sent to the email and WhatsApp number above.</p>
           </form>

@@ -62,3 +62,30 @@ export function randomInvoiceTail(): string {
   return Array.from(bytes, (b) => INVOICE_ALPHABET[b % INVOICE_ALPHABET.length]).join('')
 }
 export const invoiceNumber = (dateYmd: string, tail: string) => `INV-${dateYmd.replace(/-/g, '')}-${tail}`
+
+/**
+ * Max characters per field. Shared by the form (maxLength), the server
+ * (validation) and the PDF, whose boxes are sized so text at these lengths
+ * always fits, even all-wide letters ("WWW..."), without being cut off.
+ */
+export const LIMITS = {
+  firstName: 30,
+  surname: 30,
+  email: 100,
+  address: 120,
+  location: 40,
+  projectName: 40,
+  plotNo: 20,
+  plotArea: 30,
+  transactionRef: 40,
+  notes: 140,
+} as const
+
+/** Logo upload cap; server actions accept 1 MB bodies in total. */
+export const LOGO_MAX_BYTES = 500_000
+
+/** Plain email shape: one address, no lists, no spaces. */
+export const EMAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/
+
+/** Amount as typed: up to 10 digits and 2 decimals, max Rs. 99,99,99,999.99. */
+export const AMOUNT_RE = /^\d{1,9}(\.\d{1,2})?$/

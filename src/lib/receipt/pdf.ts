@@ -45,13 +45,37 @@ export function buildReceiptPdf(d: ReceiptData): Uint8Array {
   }
   const box = (x: number, y: number, w: number, h: number) =>
     doc.setDrawColor(...GREEN).setLineWidth(0.35).roundedRect(x, y, w, h, 4, 4, 'S')
-  /** "Label :" then an underlined value that runs to x2. */
+  /**
+   * Picks a font size and line breaks so `text` fits in `width` on at most
+   * `maxLines` lines. Starts at `size`; stays on one line while it can, only
+   * wrapping once the font is down to `minSize`; past that keeps shrinking
+   * (down to 3pt) rather than ever cutting text off.
+   */
+  const measure = (text: string, width: number, size: number, minSize: number, maxLines: number, bold = true) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    let fs = size
+    let lines: string[] = [text]
+    for (; fs >= 3; fs -= 0.25) {
+      doc.setFontSize(fs)
+      lines = doc.splitTextToSize(text, width) as string[]
+      const fits = lines.every((l) => doc.getTextWidth(l) <= width + 0.01)
+      if (fits && (lines.length === 1 || (fs <= minSize && lines.length <= maxLines))) break
+    }
+    return { lines, fs }
+  }
+  /** Draws measured text; `y` is the baseline of the last line. */
+  const fit = (text: string, x: number, y: number, width: number, opts: { size: number; minSize?: number; maxLines?: number; bold?: boolean }) => {
+    const { lines, fs } = measure(text, width, opts.size, opts.minSize ?? opts.size, opts.maxLines ?? 1, opts.bold ?? true)
+    const lineH = fs * 0.3528 * 1.15
+    lines.forEach((l, i) => doc.text(l, x, y - (lines.length - 1 - i) * lineH))
+  }
+
+  /** "Label :" then an underlined value that runs to x2 (one or two lines). */
   const field = (label: string, value: string, x: number, y: number, x2: number, labelW: number) => {
     doc.setFont('helvetica', 'normal').setFontSize(9.5).setTextColor(...MUTED).text(label, x, y)
     doc.setDrawColor(150, 170, 158).setLineWidth(0.2).line(x + labelW, y + 1.3, x2, y + 1.3)
-    doc.setFont('helvetica', 'bold').setFontSize(10).setTextColor(...INK)
-    const fit = doc.splitTextToSize(value || '', x2 - x - labelW - 2)[0] ?? ''
-    doc.text(fit, x + labelW + 1.5, y)
+    doc.setTextColor(...INK)
+    if (value) fit(value, x + labelW + 1.5, y, x2 - x - labelW - 2.5, { size: 10, minSize: 7, maxLines: 2 })
   }
   const check = (label: string, on: boolean, x: number, y: number) => {
     doc.setDrawColor(...GREEN).setLineWidth(0.35)
@@ -104,12 +128,12 @@ export function buildReceiptPdf(d: ReceiptData): Uint8Array {
   pill('PAYMENT DETAILS', 15, 134.5)
   doc.setFont('helvetica', 'bold').setFontSize(10).setTextColor(...INK).text('AMOUNT (Rs.) :', 16, 148)
   doc.setDrawColor(150, 170, 158).setLineWidth(0.2).line(46, 149.3, 194, 149.3)
-  doc.setFontSize(11).text(formatAmount(d.amount), 47.5, 148)
+  fit(formatAmount(d.amount), 47.5, 148, 145, { size: 11 })
   doc.setFont('helvetica', 'normal').setFontSize(9.5).setTextColor(...MUTED).text('(In words) :', 16, 157)
-  const words = doc.splitTextToSize(amountInWords(d.amount), 150) as string[]
-  doc.setDrawColor(150, 170, 158).line(39, 158.3, 194, 158.3).line(16, 164.8, 194, 164.8)
-  doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...INK).text(words[0] ?? '', 40.5, 157)
-  if (words[1]) doc.text(words[1], 17, 163.5)
+  doc.setDrawColor(150, 170, 158).line(39, 158.3, 194, 158.3).line(39, 164.8, 194, 164.8)
+  const w = measure(amountInWords(d.amount), 152, 9.5, 8, 2)
+  doc.setTextColor(...INK)
+  w.lines.forEach((l, i) => doc.text(l, 40.5, 157 + i * 6.5))
 
   doc.setDrawColor(...GREEN).setLineWidth(0.35).line(L, 168.4, R, 168.4).line(L, 188, R, 188)
   doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...INK).text('Payment Towards :', 16, 175)
@@ -125,12 +149,12 @@ export function buildReceiptPdf(d: ReceiptData): Uint8Array {
   doc.setDrawColor(...GREEN).setLineWidth(0.35).line(105, 225.7, 105, 263.6)
   doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...INK).text('Notes :', 16, 232)
   doc.setDrawColor(150, 170, 158).setLineWidth(0.2)
-  const notes = doc.splitTextToSize(d.notes || '', 82) as string[]
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...INK)
-  for (let i = 0; i < 4; i++) {
-    const ly = 238 + i * 6.4
-    doc.line(16, ly + 1.4, 98, ly + 1.4)
-    if (notes[i]) doc.text(notes[i], 17, ly)
+  for (let i = 0; i < 4; i++) doc.line(16, 239.4 + i * 6.4, 98, 239.4 + i * 6.4)
+  if (d.notes) {
+    // Up to 4 lines on the rules; shrinks the font rather than dropping text.
+    const n = measure(d.notes, 81, 9, 9, 4, false)
+    doc.setTextColor(...INK)
+    n.lines.forEach((l, i) => doc.text(l, 17, 238 + i * 6.4))
   }
   doc.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...INK).text('For BHUWANTA Developers Pvt. Ltd.', 113, 232)
   doc.setDrawColor(...GREEN).setLineWidth(0.6).rect(113, 238.5, 63, 14, 'S')
