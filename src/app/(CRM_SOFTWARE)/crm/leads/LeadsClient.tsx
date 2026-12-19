@@ -691,20 +691,7 @@ export default function LeadsClient({
 
       <div className="flex flex-col gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm">
         {/* Row 1: Search Bar & Actions */}
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full">
-          <div className="relative flex-1 w-full">
-            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
-              <Search className="h-4 w-4 text-[#5a6a82]" />
-            </div>
-            <input
-              type="text"
-              placeholder="Search leads by name, email, phone, or project..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
-            />
-          </div>
-
+        <div className="flex flex-col md:flex-row items-center justify-end gap-3 w-full">
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
             {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || searchQuery) && (
               <button
@@ -963,6 +950,21 @@ export default function LeadsClient({
       </div>
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
+        {/* Search sits with the table it filters */}
+        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3">
+          <div className="relative w-full">
+            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+              <Search className="h-4 w-4 text-[#5a6a82]" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search leads by name, email, phone, or project..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
+            />
+          </div>
+        </div>
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-auto">
           <table className="w-full text-xs text-left relative">
