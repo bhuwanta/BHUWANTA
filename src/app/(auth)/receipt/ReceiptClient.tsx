@@ -139,12 +139,9 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
     <div className="min-h-screen bg-[#f4f7f5]">
       {/* Header, same green + gold as the invoice */}
       <header style={{ background: GREEN, borderBottom: `4px solid ${GOLD}` }}>
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4 sm:gap-5 sm:px-5 sm:py-5">
-          <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={84} height={84} priority className="h-14 w-14 sm:h-20 sm:w-20" />
-          <div>
-            <h1 className="text-xl font-bold tracking-wide text-[#f2c230] sm:text-3xl">PAYMENT INVOICE</h1>
-            <p className="text-sm text-white/80">Fill in the details to generate the invoice PDF.</p>
-          </div>
+        <div className="mx-auto max-w-3xl px-4 py-6 text-center sm:py-8">
+          <h1 className="text-2xl font-bold tracking-wide text-[#f2c230] sm:text-4xl">Bhuwanta Developers</h1>
+          <p className="mt-1 text-sm text-white/85 sm:text-base">Payment Invoice Generator</p>
         </div>
       </header>
 
@@ -195,22 +192,19 @@ export default function ReceiptClient({ projects, today }: { projects: ProjectOp
             {/* Honeypot: hidden from people, filled by bots */}
             <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
-            {/* Logo */}
-            <div className="flex items-center gap-4 rounded-xl border border-dashed border-[#c9d6ce] bg-[#f4f7f5] p-3">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg" style={{ background: logoPreview ? '#fff' : GREEN }}>
+            {/* Logo, centred */}
+            <div className="flex flex-col items-center text-center">
+              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28" style={{ background: logoPreview ? '#fff' : GREEN, boxShadow: `0 0 0 3px ${GOLD}` }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {logoPreview ? <img src={logoPreview} alt="Logo" className="max-h-full max-w-full object-contain" />
-                  : <Image src="/logo-badge.png" alt="Bhuwanta" width={64} height={64} />}
+                {logoPreview ? <img src={logoPreview} alt="Logo" className="max-h-full max-w-full object-contain p-2" />
+                  : <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority />}
               </div>
-              <div className="text-xs text-[#46544c]">
-                <p className="font-semibold text-[#0b3d20]">Logo</p>
-                <p>{logoFile ? logoFile.name : 'Bhuwanta logo (default)'}</p>
-                <div className="mt-1 flex gap-3">
-                  <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 font-semibold text-[#b8860b]">
-                    <ImagePlus className="h-3.5 w-3.5" /> Use a different logo
-                  </button>
-                  {logoFile && <button type="button" onClick={() => { pickLogo(null); if (fileRef.current) fileRef.current.value = '' }} className="font-semibold">Remove</button>}
-                </div>
+              <p className="mt-2 text-xs text-[#46544c]">{logoFile ? logoFile.name : 'Bhuwanta logo (default)'}</p>
+              <div className="mt-1 flex gap-4 text-xs">
+                <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 font-semibold text-[#b8860b]">
+                  <ImagePlus className="h-3.5 w-3.5" /> Use a different logo
+                </button>
+                {logoFile && <button type="button" onClick={() => { pickLogo(null); if (fileRef.current) fileRef.current.value = '' }} className="font-semibold text-[#46544c]">Remove</button>}
               </div>
               <input ref={fileRef} name="logo" type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => pickLogo(e.target.files?.[0] ?? null)} />
             </div>

@@ -2,7 +2,7 @@ import ReceiptClient, { type ProjectOption } from './ReceiptClient'
 import { sanityFetch } from '@/lib/sanity'
 
 export const metadata = {
-  title: 'Payment Invoice',
+  title: 'Payment Invoice Generator',
   robots: { index: false, follow: false },
 }
 
