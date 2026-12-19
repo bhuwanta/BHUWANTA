@@ -742,7 +742,60 @@ export default function LeadsClient({
           </div>
         </div>
 
-        {/* Date filter: its own row */}
+        {/* Row 3: Filters Section (Horizontally Scrollable Status Filters) */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
+            Filter by Status:
+          </span>
+
+          <div className="flex items-center gap-2 min-w-0 w-full flex-1">
+            {/* All Statuses Button - Fixed outside scroll so it never moves */}
+            <button
+              onClick={() => setSelectedStatus('all')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                selectedStatus === 'all'
+                  ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
+                  : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+              }`}
+            >
+              All Statuses
+            </button>
+
+            <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
+
+            {/* Dynamic Status Pills from Database (Horizontally Scrollable) */}
+            <div 
+              className="overflow-x-auto pb-1.5 pt-0.5 flex-1 min-w-0"
+              style={{
+                scrollbarWidth: 'thin',
+                scrollbarColor: '#94a3b8 #f1f5f9'
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-max py-0.5">
+                {/* Dynamic Status Pills from Database */}
+                {statuses.map((st: any) => {
+                  const isSelected = selectedStatus.toLowerCase() === st.key.toLowerCase()
+                  return (
+                    <button
+                      key={st.id || st.key}
+                      onClick={() => setSelectedStatus(isSelected ? 'all' : st.key)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 ${
+                        isSelected
+                          ? `${st.color_bg || 'bg-blue-50'} ${st.color_text || 'text-blue-700'} ${st.color_border || 'border-blue-300'} ring-2 ring-current/25 font-semibold shadow-xs`
+                          : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-current' : 'bg-gray-400'}`} />
+                      {st.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Date filter: its own row, below Status */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
@@ -794,59 +847,6 @@ export default function LeadsClient({
                   />
                 </>
               )}
-            </div>
-          </div>
-        </div>
-
-        {/* Row 3: Filters Section (Horizontally Scrollable Status Filters) */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
-          <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
-            Filter by Status:
-          </span>
-
-          <div className="flex items-center gap-2 min-w-0 w-full flex-1">
-            {/* All Statuses Button - Fixed outside scroll so it never moves */}
-            <button
-              onClick={() => setSelectedStatus('all')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
-                selectedStatus === 'all'
-                  ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
-                  : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-              }`}
-            >
-              All Statuses
-            </button>
-
-            <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
-
-            {/* Dynamic Status Pills from Database (Horizontally Scrollable) */}
-            <div 
-              className="overflow-x-auto pb-1.5 pt-0.5 flex-1 min-w-0"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#94a3b8 #f1f5f9'
-              }}
-            >
-              <div className="flex items-center gap-2 min-w-max py-0.5">
-                {/* Dynamic Status Pills from Database */}
-                {statuses.map((st: any) => {
-                  const isSelected = selectedStatus.toLowerCase() === st.key.toLowerCase()
-                  return (
-                    <button
-                      key={st.id || st.key}
-                      onClick={() => setSelectedStatus(isSelected ? 'all' : st.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 ${
-                        isSelected
-                          ? `${st.color_bg || 'bg-blue-50'} ${st.color_text || 'text-blue-700'} ${st.color_border || 'border-blue-300'} ring-2 ring-current/25 font-semibold shadow-xs`
-                          : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-current' : 'bg-gray-400'}`} />
-                      {st.name}
-                    </button>
-                  )
-                })}
-              </div>
             </div>
           </div>
         </div>
