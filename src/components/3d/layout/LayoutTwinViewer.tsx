@@ -1332,14 +1332,13 @@ function MenuPill({ n, icon, label, color, active, onClick, href }: MenuItemProp
  * Redrawn every frame while the list is open, since the camera and the list both move.
  */
 function NearbyConnectors() {
-  const svgRef = useRef<SVGSVGElement>(null)
+  const [lines, setLines] = useState<Array<{ d: string; hue: string }>>([])
   useEffect(() => {
+    let last = ''
     let frame = 0
     const draw = () => {
       frame = requestAnimationFrame(draw)
-      const svg = svgRef.current
-      if (!svg) return
-      const parts: string[] = []
+      const parts: Array<{ d: string; hue: string }> = []
       document.querySelectorAll<HTMLElement>('[data-hl]').forEach((row) => {
         const name = row.dataset.hl
         const pin = Array.from(document.querySelectorAll<HTMLElement>('[data-lm]')).find((el) => el.dataset.lm === name)
@@ -1366,23 +1365,34 @@ function NearbyConnectors() {
         const ex = sideways ? px + (rx < px ? -21 : 21) : px
         const ey = sideways ? py : py + (ry < py ? -21 : 21)
         const d = sideways ? `M${rx},${ry} C${mx},${ry} ${mx},${ey} ${ex},${ey}` : `M${rx},${ry} C${rx},${(ry + ey) / 2} ${ex},${(ry + ey) / 2} ${ex},${ey}`
-        // one arrowhead per line, in its colour (context-stroke is not supported everywhere)
-        const id = `nb-arrow-${parts.length}`
-        parts.push(
-          `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${hue}"/></marker>` +
-            `<path d="${d}" fill="none" stroke="${hue}" stroke-width="2" stroke-opacity="0.9" marker-start="url(#${id})" marker-end="url(#${id})"/>`,
-        )
+        parts.push({ d, hue })
       })
-      const g = svg.querySelector('g')
-      const html = parts.join('')
-      if (g && g.innerHTML !== html) g.innerHTML = html
+      const key = JSON.stringify(parts)
+      if (key !== last) {
+        last = key
+        setLines(parts)
+      }
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
   }, [])
+  // Drawn as React elements with explicit colours: markup injected with innerHTML lost its
+  // colours in some browsers and rendered black. A white casing keeps the line readable on any map.
   return (
-    <svg ref={svgRef} className="pointer-events-none fixed inset-0 z-[35] h-full w-full" aria-hidden>
-      <g />
+    <svg className="pointer-events-none fixed inset-0 z-[35] h-full w-full" aria-hidden>
+      <defs>
+        {lines.map((l, i) => (
+          <marker key={i} id={`nb-arrow-${i}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
+            <path d="M0,0 L10,5 L0,10 z" fill={l.hue} stroke="#ffffff" strokeWidth="1.2" />
+          </marker>
+        ))}
+      </defs>
+      {lines.map((l, i) => (
+        <g key={i}>
+          <path d={l.d} fill="none" stroke="#ffffff" strokeWidth={6} strokeLinecap="round" opacity={0.95} />
+          <path d={l.d} fill="none" stroke={l.hue} strokeWidth={3.5} strokeLinecap="round" markerStart={`url(#nb-arrow-${i})`} markerEnd={`url(#nb-arrow-${i})`} />
+        </g>
+      ))}
     </svg>
   )
 }
