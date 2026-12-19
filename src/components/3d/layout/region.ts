@@ -130,7 +130,9 @@ export class RegionLayers {
     const pts = (line: [number, number][]) => line.map(([la, lo]) => toScene(la, lo))
 
     // ORR – cyan
-    for (const line of region.orr.lines) this.road(this.ringRoads, pts(line), '#22d3ee', '#0e7490')
+    // only the ring itself: short pieces in the data are interchange spurs (e.g. at Narsingi) that read as stray stubs
+    // (some files split the ring in two halves, so keep every long piece, not just the longest)
+    for (const line of region.orr.lines) if (line.length >= 20) this.road(this.ringRoads, pts(line), '#22d3ee', '#0e7490')
     // RRR – orange, only where its alignment is mapped
     const rrr = region.rrr.lines ?? (region.rrr.north ?? []).map((l) => ({ status: 'proposed' as const, l }))
     for (const { l } of rrr) this.road(this.ringRoads, pts(l), '#fb923c', '#c2410c')
