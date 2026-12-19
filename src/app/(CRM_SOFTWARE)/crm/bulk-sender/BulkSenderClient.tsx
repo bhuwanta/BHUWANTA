@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Mail, Phone, Search, Send, Smartphone, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
-import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE, isValidEmail } from '@/lib/outreach'
+import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE, isValidEmail, realEmail } from '@/lib/outreach'
 import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead, type BulkStatus } from './actions'
 import CrmSelect from '@/components/ui/CrmSelect'
+import { EmailQuotaCard, SmsWalletDisabled, WhatsAppWalletCard } from './WalletCards'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
 
 const PAGE_SIZE = 10
@@ -39,6 +40,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
   const [deleteTargets, setDeleteTargets] = useState<BulkLead[] | null>(null)
   const [deleting, setDeleting] = useState(false)
   const first = useRef(true)
+  const [walletKey, setWalletKey] = useState(0)
 
   const filters: BulkFilters = { search, source, status }
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE))
@@ -121,7 +123,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
         className={labelled ? `${sendBtn} border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100` : `${iconBtn} border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-[#25D366] hover:text-white`}>
         <WhatsAppGlyph className="h-4 w-4" />{labelled && 'WhatsApp'}
       </button>
-      <button type="button" onClick={() => open([l], 'email')} disabled={!isValidEmail(l.email)} title={l.email ? `Send email to ${l.email}` : 'No email address'} aria-label="Send email"
+      <button type="button" onClick={() => open([l], 'email')} disabled={!isValidEmail(l.email)} title={realEmail(l.email) ? `Send email to ${realEmail(l.email)}` : 'No email address (WhatsApp only)'} aria-label="Send email"
         className={labelled ? `${sendBtn} border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100` : `${iconBtn} border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white`}>
         <Mail className="h-4 w-4" />{labelled && 'Email'}
       </button>
@@ -145,27 +147,18 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => setComposer(null)} />}
+      {composer && <MessageComposer leads={composer.leads} initialChannel={composer.channel} onClose={() => { setComposer(null); setWalletKey((k) => k + 1) }} />}
 
       <div className="flex flex-col gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl sm:text-2xl font-bold text-[#0f1d33]"><Send className="h-6 w-6 text-[#1e3a5f]" /> Bulk Sender</h1>
           <p className="mt-1 text-sm text-[#5a6a82]">Select one lead, a few, or all of them, and send a WhatsApp message or email. SMS is switched off for now.</p>
         </div>
-      </div>
-
-      {/* Filters */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] sm:gap-3">
-        <label className="relative block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project"
-            className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
-          {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
-        </label>
-        <CrmSelect className="sm:w-48" value={source} onChange={setSource} ariaLabel="Filter by source"
-          options={[{ value: 'all', label: 'All sources' }, ...options.sources.map((x) => ({ value: x.key, label: x.name }))]} />
-        <CrmSelect className="sm:w-48" value={status} onChange={setStatus} ariaLabel="Filter by status"
-          options={[{ value: 'all', label: 'All statuses' }, ...options.statuses.map((x) => ({ value: x.key, label: x.name }))]} />
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+          <SmsWalletDisabled />
+          <WhatsAppWalletCard canManage={canDelete} />
+          <EmailQuotaCard refreshKey={walletKey} />
+        </div>
       </div>
 
       {/* Selection bar */}
@@ -201,11 +194,24 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
-        {loading && <div className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-[#1e3a5f]" />}
+      <div className="relative rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
+        {loading && <div className="absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse rounded-t-xl bg-[#1e3a5f]" />}
+        {/* Search + filters live in the table section */}
+      <div className="grid grid-cols-1 gap-2 border-b border-[#e8ecf2] p-3 sm:grid-cols-[1fr_auto_auto] sm:gap-3 sm:p-4">
+        <label className="relative block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project"
+            className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
+          {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
+        </label>
+        <CrmSelect className="sm:w-48" value={source} onChange={setSource} ariaLabel="Filter by source"
+          options={[{ value: 'all', label: 'All sources' }, ...options.sources.map((x) => ({ value: x.key, label: x.name }))]} />
+        <CrmSelect className="sm:w-48" value={status} onChange={setStatus} ariaLabel="Filter by status"
+          options={[{ value: 'all', label: 'All statuses' }, ...options.statuses.map((x) => ({ value: x.key, label: x.name }))]} />
+      </div>
 
         {/* Fixed-height area (about 10 leads): scrolls inside, header stays put */}
-        <div className="max-h-[560px] overflow-y-auto overscroll-contain" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
+        <div className="max-h-[560px] overflow-y-auto overscroll-contain rounded-b-xl" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
         {/* Wide screens: table that fits (fixed layout, no sideways scrolling) */}
         <table className="hidden w-full table-fixed text-left text-sm xl:table">
           <thead className="sticky top-0 z-10 border-b border-[#e8ecf2] bg-[#f3f5f8] text-xs font-semibold uppercase text-[#1e3a5f] shadow-[0_1px_0_#e8ecf2]">
@@ -238,7 +244,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
                   {(Number(l.enquiry_count) || 1) > 1 && <div className="text-[11px] font-semibold text-violet-700">Enquired {l.enquiry_count}×</div>}
                 </td>
                 <td className="px-3 py-2.5">
-                  <div className="truncate text-[#0f1d33]" title={l.email || ''}>{l.email || 'No email'}</div>
+                  <div className="truncate text-[#0f1d33]" title={realEmail(l.email)}>{realEmail(l.email) || 'No email'}</div>
                   <div className="truncate text-xs text-[#8a99ad]">{l.phone || '-'}</div>
                 </td>
                 <td className="px-3 py-2.5">
@@ -272,7 +278,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
                   <StatusBadge l={l} />
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[#0f1d33]"><Mail className="h-3.5 w-3.5 shrink-0 text-[#8a99ad]" /> {l.email || 'No email'}</span>
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[#0f1d33]"><Mail className="h-3.5 w-3.5 shrink-0 text-[#8a99ad]" /> {realEmail(l.email) || 'No email'}</span>
                   <span className="inline-flex items-center gap-1 text-xs text-[#5a6a82]"><Phone className="h-3.5 w-3.5 text-[#8a99ad]" /> {l.phone || '-'}</span>
                   <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-medium text-[#1e3a5f]">{sourceText(l)}</span>
                 </div>
@@ -309,7 +315,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
               {deleteTargets.slice(0, 8).map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-2">
                   <span className="truncate font-semibold text-[#0f1d33]">{l.name || '-'}</span>
-                  <span className="shrink-0 text-xs text-[#5a6a82]">{l.phone || l.email || ''}</span>
+                  <span className="shrink-0 text-xs text-[#5a6a82]">{l.phone || realEmail(l.email) || ''}</span>
                 </li>
               ))}
               {deleteTargets.length > 8 && <li className="text-xs text-[#5a6a82]">and {deleteTargets.length - 8} more</li>}
