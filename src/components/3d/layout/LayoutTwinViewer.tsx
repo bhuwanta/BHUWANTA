@@ -737,7 +737,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             {goldCentre(region) && (
               <div ref={setRef('r:gold')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
                 <div className="whitespace-nowrap rounded-xl border border-amber-300/60 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl">
-                  <div className="text-[13px] font-black text-white">Total 3600 Acres</div>
+                  <div className="text-[13px] font-black text-white">Total 3600 Acres SEZ</div>
                 </div>
               </div>
             )}
