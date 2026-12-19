@@ -9,7 +9,7 @@ import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilte
 import CrmSelect from '@/components/ui/CrmSelect'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
 
-const PAGE_SIZE = 25
+const PAGE_SIZE = 10
 const SMS_ENABLED = false
 
 const WhatsAppGlyph = (p: React.SVGProps<SVGSVGElement>) => (
@@ -204,9 +204,11 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
       <div className="relative overflow-hidden rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
         {loading && <div className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-[#1e3a5f]" />}
 
+        {/* Fixed-height area (about 10 leads): scrolls inside, header stays put */}
+        <div className="max-h-[560px] overflow-y-auto overscroll-contain" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
         {/* Wide screens: table that fits (fixed layout, no sideways scrolling) */}
         <table className="hidden w-full table-fixed text-left text-sm xl:table">
-          <thead className="border-b border-[#e8ecf2] bg-[#f3f5f8] text-xs font-semibold uppercase text-[#1e3a5f]">
+          <thead className="sticky top-0 z-10 border-b border-[#e8ecf2] bg-[#f3f5f8] text-xs font-semibold uppercase text-[#1e3a5f] shadow-[0_1px_0_#e8ecf2]">
             <tr>
               {canSend && (
                 <th className="w-11 px-3 py-3">
@@ -278,6 +280,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
               </div>
             </div>
           ))}
+        </div>
         </div>
       </div>
 
