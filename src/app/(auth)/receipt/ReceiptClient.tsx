@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import Image from 'next/image'
 import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, ImagePlus, RotateCcw } from 'lucide-react'
-import { generateReceipt, resendEmail, resendWhatsApp, type ReceiptResult } from './actions'
+import { generateReceipt, resendEmail, type ReceiptResult } from './actions'
 import { EMAIL_RE, LIMITS, LOGO_MAX_BYTES, PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
 
 const GREEN = '#0b3d20'
@@ -78,6 +79,14 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
   const fileRef = useRef<HTMLInputElement>(null)
   // Blocks a second submit in the same tick, before `pending` re-renders the button.
   const submitting = useRef(false)
+  // Freeze the page behind the "Generating…" box so it can't scroll (incl. iOS rubber-banding).
+  useEffect(() => {
+    if (!pending) return
+    const { body, documentElement: html } = document
+    const prev = [body.style.overflow, html.style.overflow, body.style.touchAction]
+    body.style.overflow = 'hidden'; html.style.overflow = 'hidden'; body.style.touchAction = 'none'
+    return () => { [body.style.overflow, html.style.overflow, body.style.touchAction] = prev }
+  }, [pending])
   const [resending, setResending] = useState<'' | 'email' | 'whatsapp'>('')
 
   const locations = useMemo(() => Array.from(new Set(projects.map((p) => p.location).filter(Boolean))), [projects])
@@ -114,11 +123,14 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
     setLogoPreview(f ? URL.createObjectURL(f) : null)
   }
 
-  async function submit(formData: FormData) {
+  // onSubmit (not <form action>): a form action runs inside a React transition, so the
+  // "Generating…" state would only paint after the server had already answered.
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
     if (submitting.current) return
     submitting.current = true
-    setPending(true)
-    setError(null)
+    const formData = new FormData(e.currentTarget)
+    flushSync(() => { setPending(true); setError(null) })
     try {
       // Never leave the form locked: give up waiting after 60 s.
       const res = await Promise.race([
@@ -138,17 +150,25 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
     }
   }
 
-  async function sendAgain(channel: 'email' | 'whatsapp') {
+  async function sendEmailAgain() {
     if (!result || resending) return
-    setResending(channel)
+    setResending('email')
     try {
-      const st = channel === 'email' ? await resendEmail(result.receiptNo) : await resendWhatsApp(result.receiptNo)
-      setResult((r) => (r ? { ...r, [channel]: st } : r))
+      const st = await resendEmail(result.receiptNo)
+      setResult((r) => (r ? { ...r, email: st } : r))
     } catch {
-      setResult((r) => (r ? { ...r, [channel]: { ok: false, message: 'Could not send right now. Please try again.' } } : r))
+      setResult((r) => (r ? { ...r, email: { ok: false, message: 'Could not send right now. Please try again.' } } : r))
     } finally {
       setResending('')
     }
+  }
+
+  // Opens WhatsApp on this device, in a chat with the customer, with the message typed in.
+  function whatsappLink() {
+    if (!result) return '#'
+    const name = `${firstName} ${surname}`.trim()
+    const text = `Dear ${name}, thank you for your payment of Rs. ${formatAmount(Number(amount))} to Bhuwanta Developers. Your invoice number is ${result.receiptNo}. - Bhuwanta Developers`
+    return `https://wa.me/91${mobile.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`
   }
 
   function download() {
@@ -188,32 +208,41 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
                 <CheckCircle2 className="h-7 w-7 text-emerald-600" />
               </span>
               <div>
-                <p className="text-lg font-bold text-[#0b3d20]">Invoice generated</p>
+                <p className="text-lg font-bold text-[#0b3d20]">Receipt generated successfully</p>
                 <p className="text-sm text-[#46544c]">
                   Invoice No. <span className="font-mono font-semibold text-[#b8860b]">{result.receiptNo}</span>
                 </p>
               </div>
             </div>
             <div className="space-y-2.5">
-              {[
-                { icon: Mail, name: 'Email', s: result.email },
-                { icon: MessageCircle, name: 'WhatsApp', s: result.whatsapp },
-              ].map(({ icon: Icon, name, s }) => (
-                <div key={name} className={`flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-center ${s.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
-                  <div className="flex flex-1 items-start gap-3">
-                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#0b3d20]">{name} {s.ok ? 'sent' : 'not sent'}</p>
-                      <p className="break-words text-[#46544c]">{s.message}</p>
-                    </div>
+              <div className={`flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-center ${result.email.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
+                <div className="flex flex-1 items-start gap-3">
+                  <Mail className={`mt-0.5 h-4 w-4 shrink-0 ${result.email.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#0b3d20]">Email {result.email.ok ? 'sent' : 'not sent'}</p>
+                    <p className="break-words text-[#46544c]">{result.email.message}</p>
                   </div>
-                  <button type="button" onClick={() => sendAgain(name === 'Email' ? 'email' : 'whatsapp')} disabled={!!resending}
-                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-sm disabled:cursor-wait disabled:opacity-60 ${name === 'WhatsApp' ? 'bg-[#25D366] hover:bg-[#1ebe5a]' : 'bg-[#0b3d20] hover:bg-[#0f5129]'}`}>
-                    {resending === (name === 'Email' ? 'email' : 'whatsapp') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                    {resending === (name === 'Email' ? 'email' : 'whatsapp') ? 'Sending…' : `${s.ok ? 'Send again' : 'Send'} on ${name === 'Email' ? 'email' : 'WhatsApp'}`}
-                  </button>
                 </div>
-              ))}
+                <button type="button" onClick={sendEmailAgain} disabled={!!resending}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0b3d20] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0f5129] disabled:cursor-wait disabled:opacity-60">
+                  {resending === 'email' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  {resending === 'email' ? 'Sending…' : result.email.ok ? 'Send again' : 'Send email'}
+                </button>
+              </div>
+              <div className={`flex flex-col gap-3 rounded-lg border p-3 text-sm sm:flex-row sm:items-center ${result.whatsapp.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
+                <div className="flex flex-1 items-start gap-3">
+                  <MessageCircle className={`mt-0.5 h-4 w-4 shrink-0 ${result.whatsapp.ok ? 'text-emerald-600' : 'text-amber-600'}`} />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#0b3d20]">WhatsApp {result.whatsapp.ok ? 'sent' : 'not sent'}</p>
+                    <p className="break-words text-[#46544c]">{result.whatsapp.message}</p>
+                    <p className="mt-1 break-words text-xs text-[#46544c]/80">Use the button to also message +91 {mobile} from your own phone.</p>
+                  </div>
+                </div>
+                <a href={whatsappLink()} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#1ebe5a]">
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                </a>
+              </div>
             </div>
             <div className="flex flex-wrap gap-3">
               <button onClick={download} className="flex items-center gap-2 rounded-lg bg-[#0b3d20] px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-[#0f5129]">
@@ -225,7 +254,7 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
             </div>
           </div>
         ) : (
-          <form action={submit} aria-busy={pending} className={`${pending ? 'pointer-events-none select-none [&_fieldset]:opacity-60' : ''} space-y-8 rounded-2xl border border-[#dbe5df] bg-white p-4 shadow-sm sm:p-8`}>
+          <form onSubmit={submit} aria-busy={pending} className={`${pending ? 'pointer-events-none select-none [&_fieldset]:opacity-60' : ''} space-y-8 rounded-2xl border border-[#dbe5df] bg-white p-4 shadow-sm sm:p-8`}>
             {error && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-600">
                 <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
@@ -348,6 +377,15 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
               {pending ? 'Generating… please wait' : 'Generate Receipt'}
             </button>
             <p className="-mt-4 text-center text-xs text-[#46544c]">The invoice PDF is sent to the email and WhatsApp number above.</p>
+            {pending && (
+              <div role="status" aria-live="polite" onWheel={(e) => e.preventDefault()} onTouchMove={(e) => e.preventDefault()} className="fixed inset-0 z-50 flex touch-none overscroll-none items-center justify-center bg-[#0b3d20]/40 p-6 backdrop-blur-sm">
+                <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl bg-white p-6 text-center shadow-2xl">
+                  <Loader2 className="h-10 w-10 animate-spin text-[#d4a017]" />
+                  <p className="text-base font-bold text-[#0b3d20]">Generating receipt…</p>
+                  <p className="text-sm text-[#46544c]">Creating the PDF and emailing it. Please don&apos;t close this page.</p>
+                </div>
+              </div>
+            )}
           </form>
         )}
       </main>

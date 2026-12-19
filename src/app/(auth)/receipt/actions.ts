@@ -269,6 +269,7 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   })
   const fileName = `Bhuwanta-Invoice-${invoiceNo}.pdf`
 
+  // Email and the WhatsApp bot (approved `payment_invoice` template) go out together.
   const [emailRes, waRes] = await Promise.all([
     sendInvoiceEmail({ to: email, name: customerName, invoiceNo, amount, pdf, fileName, idempotencyKey: `invoice/${invoiceNo}` }),
     sendWhatsApp(mobile, customerName, invoiceNo, amount, pdf, fileName),
