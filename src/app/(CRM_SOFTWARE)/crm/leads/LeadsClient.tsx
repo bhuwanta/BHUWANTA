@@ -685,6 +685,16 @@ export default function LeadsClient({
             <Plus className="mr-2 h-4 w-4" />
             Add Lead
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center w-full sm:w-auto justify-center gap-1.5 rounded-lg bg-[#002935] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer"
+            title="Export leads as PDF, Excel, or CSV with custom columns"
+          >
+            <Download className="h-4 w-4 text-[#c4a55a]" />
+            Export
+          </button>
         </div>
       </div>
 
@@ -720,16 +730,6 @@ export default function LeadsClient({
                 </button>
               </>
             )}
-
-            <button
-              type="button"
-              onClick={() => setIsExportModalOpen(true)}
-              className={`${userRole === 'Super Admin' ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:w-auto'} inline-flex items-center gap-1.5 justify-center rounded-lg bg-[#002935] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer`}
-              title="Export leads as PDF, Excel, or CSV with custom columns"
-            >
-              <Download className="h-3.5 w-3.5 text-[#c4a55a]" />
-              Export
-            </button>
           </div>
         </div>
 
@@ -884,21 +884,10 @@ export default function LeadsClient({
         </div>
       </div>
 
-      {/* Component Just Above the Table: Number of leads for active filter */}
+      {/* Active filters (the lead count itself now sits in the table header) */}
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[#5a6a82]">Showing</span>
-          <span className="inline-flex items-center justify-center font-bold text-[#0f1d33] bg-[#f0f4f9] px-2.5 py-0.5 rounded-md border border-[#d8e2ed] text-xs">
-            {isPageLoading ? (
-              <span className="inline-block w-4 h-3 bg-gray-200 animate-pulse rounded" />
-            ) : (
-              totalLeadsCount
-            )}
-          </span>
-          <span className="text-[#5a6a82]">
-            {totalLeadsCount === 1 ? 'lead' : 'leads'}
-          </span>
-
           {selectedStatus !== 'all' && (() => {
             const currentStatusObj = statuses.find((s: any) => s.key.toLowerCase() === selectedStatus.toLowerCase())
             return (
@@ -947,6 +936,7 @@ export default function LeadsClient({
           </button>
         )}
       </div>
+      )}
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
         {/* Search sits with the table it filters */}
@@ -962,6 +952,14 @@ export default function LeadsClient({
               onChange={(e) => setSearchQuery(e.target.value)}
               className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
             />
+          </div>
+          {/* Lead count for the current filters */}
+          <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-xs sm:flex">
+            <span className="text-[#5a6a82]">Showing</span>
+            <span className="inline-flex items-center justify-center rounded-md border border-[#d8e2ed] bg-[#f0f4f9] px-2.5 py-0.5 text-xs font-bold text-[#0f1d33]">
+              {isPageLoading ? <span className="inline-block h-3 w-4 animate-pulse rounded bg-gray-200" /> : totalLeadsCount}
+            </span>
+            <span className="text-[#5a6a82]">{totalLeadsCount === 1 ? 'lead' : 'leads'}</span>
           </div>
           {/* Page controls, also here at the top (the full footer pager stays below) */}
           {totalLeadsCount > 0 && (
