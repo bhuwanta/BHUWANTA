@@ -1,13 +1,12 @@
 'use server'
 
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { headers } from 'next/headers'
 import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
 import { createServiceClient } from '@/lib/supabase/server'
 import { buildReceiptPdf } from '@/lib/receipt/pdf'
 import { sendInvoiceEmail, type DeliveryStatus } from '@/lib/receipt/email'
+import { loadDefaultLogo, pdfFromRow, type ReceiptRow } from '@/lib/receipt/saved'
 import {
   AMOUNT_RE, EMAIL_RE, formatAmount, invoiceNumber, INVOICE_TAIL_RE, isLatin, LIMITS, LOGO_MAX_BYTES,
   PAYMENT_MODES, PAYMENT_TOWARDS, randomInvoiceTail,
@@ -55,20 +54,16 @@ function imageType(buf: Buffer): 'image/png' | 'image/jpeg' | null {
   return null
 }
 
-async function loadDefaultLogo(): Promise<string | null> {
-  try {
-    const buf = await readFile(path.join(process.cwd(), 'public', 'logo-badge.png'))
-    return `data:image/png;base64,${buf.toString('base64')}`
-  } catch {
-    try {
-      const res = await fetch('https://bhuwanta.com/logo-badge.png')
-      if (!res.ok) return null
-      return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-    } catch {
-      return null
-    }
-  }
-}
+
+// A slow Meta API must never hang the form: each WhatsApp call gives up after this.
+const WA_TIMEOUT_MS = 10_000
+
+// Rate limits are switched off for now (staff were being blocked). Set to true to turn them back on.
+const RATE_LIMITS_ON = false
+
+// Rate-limit lookups fail open after this, so a slow Redis can't block invoices.
+const withTimeout = <T,>(p: Promise<T> | undefined, ms: number): Promise<T | undefined> =>
+  p ? Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]) : Promise.resolve(undefined)
 
 async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount: number, pdf: Uint8Array, fileName: string): Promise<DeliveryStatus> {
   const token = process.env.WHATSAPP_ACCESS_TOKEN
@@ -82,6 +77,7 @@ async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount:
     form.append('file', new Blob([Buffer.from(pdf)], { type: 'application/pdf' }), fileName)
     const up = await fetch(`${GRAPH}/${phoneId}/media`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
+      signal: AbortSignal.timeout(WA_TIMEOUT_MS),
     })
     const upJson = await up.json().catch(() => ({}))
     if (!up.ok || !upJson.id) {
@@ -99,6 +95,7 @@ async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount:
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(WA_TIMEOUT_MS),
       }).then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
 
     // `payment_invoice` was submitted to Meta on 2026-12-19 (WABA "Bhuwanta Developers").
@@ -220,8 +217,8 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   const ip = h.get('x-real-ip') || (h.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
   const checks = await Promise.all([
     perIp?.limit(ip), perEmail?.limit(email), perMobile?.limit(mobile), siteWide?.limit('all'),
-  ])
-  if (checks.some((c) => c && !c.success)) {
+  ].map((c) => withTimeout(c, 3000)))
+  if (RATE_LIMITS_ON && checks.some((c) => c && !c.success)) {
     return { ok: false, error: 'Too many invoices requested. Please try again later.' }
   }
 
@@ -285,18 +282,9 @@ type SavedInvoice = { name: string; mobileDigits: string; email: string; invoice
 
 /** Loads a saved invoice and rebuilds its PDF (default logo) from the record. */
 async function loadSavedInvoice(invoiceNo: string): Promise<SavedInvoice | null> {
-  const admin = createServiceClient()
-  const { data: r } = await admin.from('payment_receipts').select('*').eq('receipt_no', invoiceNo).maybeSingle()
+  const { data: r } = await createServiceClient().from('payment_receipts').select('*').eq('receipt_no', invoiceNo).maybeSingle() as { data: ReceiptRow | null }
   if (!r) return null
-  const name = `${r.first_name} ${r.surname}`
-  const pdf = buildReceiptPdf({
-    receiptNo: r.receipt_no, customerName: name, mobile: r.mobile, address: r.address ?? '',
-    projectName: r.project_name ?? '', plotNo: r.plot_no ?? '', plotArea: r.plot_size ?? '', location: r.location ?? '',
-    amount: Number(r.amount), paymentTowards: r.payment_towards ?? '', paymentMode: r.payment_mode ?? '',
-    transactionRef: r.transaction_ref ?? '', notes: r.notes ?? '',
-    issuedAt: new Date(`${r.invoice_date ?? String(r.created_at).slice(0, 10)}T12:00:00+05:30`),
-    logoDataUrl: await loadDefaultLogo(),
-  })
+  const { pdf, name } = await pdfFromRow(r)
   return {
     name, mobileDigits: String(r.mobile).replace(/\D/g, ''), email: r.email, invoiceNo: r.receipt_no,
     amount: Number(r.amount), pdf, fileName: `Bhuwanta-Invoice-${r.receipt_no}.pdf`,
@@ -304,6 +292,7 @@ async function loadSavedInvoice(invoiceNo: string): Promise<SavedInvoice | null>
 }
 
 async function resendAllowed(invoiceNo: string, channel: string): Promise<boolean> {
+  if (!RATE_LIMITS_ON) return true
   const h = await headers()
   const ip = h.get('x-real-ip') || (h.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
   const checks = await Promise.all([perInvoiceResend?.limit(`${channel}:${invoiceNo}`), perIp?.limit(`resend:${ip}`)])

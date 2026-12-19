@@ -120,11 +120,18 @@ export default function ReceiptClient({ projects, today, initialTail }: { projec
     setPending(true)
     setError(null)
     try {
-      const res = await generateReceipt(formData)
+      // Never leave the form locked: give up waiting after 60 s.
+      const res = await Promise.race([
+        generateReceipt(formData),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 60_000)),
+      ])
       if (res.ok) { setResult(res); window.scrollTo({ top: 0, behavior: 'smooth' }) }
       else setError(res.error)
-    } catch {
-      setError('Something went wrong. Please check your connection and try again.')
+    } catch (e) {
+      setError(e instanceof Error && e.message === 'timeout'
+        ? 'This is taking too long. The invoice may still have been created - check before trying again.'
+        : 'Something went wrong. Please check your connection and try again.')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } finally {
       setPending(false)
       submitting.current = false
