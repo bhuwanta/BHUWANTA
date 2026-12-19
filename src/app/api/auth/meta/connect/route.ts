@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (!staff) return NextResponse.redirect(`${origin}/crm/login`)
   if (!staff.isSuperAdmin || (await checkAccess('meta')) !== 'edit') return back('Only the Super Admin can connect Meta accounts.')
 
-  const appId = (process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID)
+  const appId = (process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)
   if (!appId) return back('The Meta app is not set up yet (META_APP_ID in Vercel).')
 
   let state: string

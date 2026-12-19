@@ -852,7 +852,7 @@ export async function confirmPendingMetaPage(token: string, pageId: string) {
  * multi-page flow can be demoed. Disabled automatically once a real Meta app is configured.
  */
 export async function startSandboxMetaConnection(token: string): Promise<{ success: boolean; error?: string }> {
-  if ((process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID)) return { success: false, error: 'Sandbox mode is disabled when a Meta app is configured.' }
+  if ((process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)) return { success: false, error: 'Sandbox mode is disabled when a Meta app is configured.' }
   if (!/^inv_[a-f0-9]{32}$/.test(String(token || ''))) return { success: false, error: 'Invalid invitation link.' }
   const check = await verifyClientConnectToken(token)
   if (!check.valid) return { success: false, error: check.error || 'Invalid invitation link.' }

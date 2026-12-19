@@ -38,14 +38,14 @@ export interface ParsedMetaLead {
 }
 
 export function isMetaConfigured(): boolean {
-  return Boolean((process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID) && process.env.META_APP_SECRET);
+  return Boolean((process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID) && process.env.META_APP_SECRET);
 }
 
 /**
  * Generates official Facebook OAuth Dialog URL
  */
 export function getMetaOAuthUrl(stateToken: string, customRedirectUri?: string): string {
-  const appId = (process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID) || '';
+  const appId = (process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID) || '';
   const redirectUri = customRedirectUri || `${resolveSiteUrl()}/api/auth/meta/callback`;
   return buildMetaOAuthDialogUrl(appId, redirectUri, stateToken);
 }
@@ -65,7 +65,7 @@ export async function exchangeCodeForPermanentPageTokens(
   pages?: MetaPageAccount[];
   error?: string;
 }> {
-  const appId = (process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID);
+  const appId = (process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID);
   const appSecret = process.env.META_APP_SECRET;
 
   if (!appId || !appSecret) {
@@ -195,7 +195,7 @@ export async function fetchPageLeadForms(
   pageAccessToken: string
 ): Promise<{ success: boolean; forms: MetaLeadForm[]; error?: string }> {
   // Sandbox Simulator Support (Allows instant UI testing without real Meta App review)
-  if (pageAccessToken.includes('simulated') || pageId.includes('page_') || !(process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID)) {
+  if (pageAccessToken.includes('simulated') || pageId.includes('page_') || !(process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)) {
     return {
       success: true,
       forms: [
@@ -416,7 +416,7 @@ const QUESTION_CACHE_TTL_MS = 10 * 60 * 1000;
  * Returns [] in sandbox mode or on error: callers then fall back to key-based formatting.
  */
 export async function fetchFormQuestions(formId: string, pageAccessToken: string): Promise<MetaFormQuestion[]> {
-  if (!formId || !pageAccessToken || pageAccessToken.includes('simulated') || formId.includes('form_') || !(process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID)) return [];
+  if (!formId || !pageAccessToken || pageAccessToken.includes('simulated') || formId.includes('form_') || !(process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)) return [];
   const cached = questionCache.get(formId);
   if (cached && Date.now() - cached.at < QUESTION_CACHE_TTL_MS) return cached.questions;
   try {
@@ -441,7 +441,7 @@ export async function fetchFormQuestions(formId: string, pageAccessToken: string
  * Returns subscribed=null when it cannot be determined (sandbox / no credentials / API error).
  */
 export async function checkPageLeadgenSubscription(pageId: string, pageAccessToken: string): Promise<{ subscribed: boolean | null; error?: string }> {
-  const appId = (process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID);
+  const appId = (process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID);
   if (!appId || !pageId || !pageAccessToken || pageAccessToken.includes('simulated')) return { subscribed: null, error: 'Sandbox or Meta app not configured' };
   try {
     const res = await fetch(`${META_BASE_URL}/${encodeURIComponent(pageId)}/subscribed_apps?access_token=${encodeURIComponent(pageAccessToken)}`);
@@ -502,7 +502,7 @@ export async function fetchHistoricalLeads(
   const sinceTimestamp = isAllTime ? 0 : Math.floor((Date.now() - daysBack * 86400 * 1000) / 1000);
 
   // Sandbox Simulator Support: return realistic past leads if in test mode
-  if (pageAccessToken.includes('simulated') || formId.includes('form_') || !(process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID)) {
+  if (pageAccessToken.includes('simulated') || formId.includes('form_') || !(process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)) {
     const mockNames = [
       { name: 'Vikramaditya Verma', phone: '+919876541234', email: 'vikram.verma@example.com', city: 'Bangalore' },
       { name: 'Pooja Kulkarni', phone: '+919845012345', email: 'pooja.kulkarni@example.com', city: 'Mumbai' },
@@ -608,7 +608,7 @@ export async function debugMetaAccessToken(
   isNeverExpiring?: boolean;
   unverified?: boolean;
 }> {
-  const appId = (process.env.META_APP_ID || process.env.META_CRM_LEADS_APP_ID);
+  const appId = (process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID);
   const appSecret = process.env.META_APP_SECRET;
 
   if (!appId || !appSecret) {
