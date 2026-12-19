@@ -155,10 +155,10 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
         <>
           {/* Desktop / tablet: table */}
           <div className="hidden overflow-x-auto rounded-xl border border-[#e8ecf2] bg-white shadow-sm md:block">
-            <table className="w-full min-w-[1150px] whitespace-nowrap text-left text-sm">
+            <table className="w-full min-w-[900px] whitespace-nowrap text-left text-sm">
               <thead className="bg-[#f7f8fa] text-xs uppercase tracking-wide text-[#5a6a82]">
                 <tr>
-                  {['Sr. No', 'Invoice No / Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Towards', 'Mode', 'Actions'].map((h) => (
+                  {['Sr. No', 'Invoice No / Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Actions'].map((h) => (
                     <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''} ${h === 'Actions' ? 'text-center' : ''}`}>{h}</th>
                   ))}
                 </tr>
@@ -173,8 +173,6 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
                     <td className="max-w-[170px] truncate px-4 py-3 text-[#0f1d33]" title={`${r.project_name} · ${r.location}`}>{r.project_name}</td>
                     <td className="max-w-[150px] truncate px-4 py-3 text-[#5a6a82]" title={`Plot ${r.plot_no} · ${r.plot_size}`}>{r.plot_no} · {r.plot_size}</td>
                     <td className="px-4 py-3 text-right font-bold text-[#0f1d33]">{inr(Number(r.amount))}</td>
-                    <td className="px-4 py-3 text-[#0f1d33]">{r.payment_towards}</td>
-                    <td className="px-4 py-3 text-[#5a6a82]">{r.payment_mode}</td>
                     <td className="px-4 py-3 text-center"><DownloadBtn no={r.receipt_no} /></td>
                   </tr>
                 ))}
@@ -194,7 +192,6 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
                   </div>
                   <p className="shrink-0 font-bold text-[#0f1d33]">{inr(Number(r.amount))}</p>
                 </div>
-                <p className="mt-2 text-xs text-[#5a6a82]">{r.payment_towards} · {r.payment_mode}</p>
                 <p className="truncate text-xs text-[#5a6a82]">{r.mobile} · {r.email}</p>
                 <div className="mt-3 flex justify-end">
                   <DownloadBtn no={r.receipt_no} />
