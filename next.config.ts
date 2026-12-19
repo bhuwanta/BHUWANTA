@@ -91,6 +91,8 @@ const nextConfig: NextConfig = {
         destination: '/REALESTATE_SOFTWARE/login',
         permanent: false,
       },
+      // Short link for staff; the page itself sits behind the CRM sign-in.
+      { source: '/receipt', destination: '/crm/receipt', permanent: false },
     ];
   },
 };
