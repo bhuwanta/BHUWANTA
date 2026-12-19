@@ -90,6 +90,27 @@ function rrrMain(region: RegionDataset): [number, number][] | undefined {
 /** ORR exits named on the Nearby map */
 const NEARBY_EXITS = /^ORR Exit (16|17|18)\b/i
 
+/** which section of the Nearby list a place belongs in */
+function nearbySection(h: { n: string; k: string }): string {
+  if (h.k === 'education') return 'Schools & colleges'
+  if (h.k === 'industry') return 'Industry & SEZs'
+  if (h.k === 'town' || /\btown\b|mandal/i.test(h.n) || /^(parigi|chevella)$/i.test(h.n)) return 'Towns'
+  if (h.k === 'transport' || h.k === 'airport') return 'Roads, ORR & airport'
+  return 'Spiritual centres & villas'
+}
+const SECTION_HUES: Record<string, string> = {
+  'Schools & colleges': '#84cc16',
+  'Industry & SEZs': '#f59e0b',
+  Towns: '#eab308',
+  'Roads, ORR & airport': '#06b6d4',
+  'Spiritual centres & villas': '#fb923c',
+}
+
+/** Nearby list row colours: a stripe and tint in the place's map colour, stronger when picked */
+function rowTheme(hue: string, picked: boolean): React.CSSProperties {
+  return { borderLeftColor: hue, background: picked ? `${hue}38` : `${hue}12` }
+}
+
 /** a ring road's northmost, eastmost, southmost and westmost points ([lat, lon]) */
 function ringSides(pts: [number, number][]): [number, number][] {
   if (!pts.length) return []
@@ -171,10 +192,21 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
     if (!region) return []
     const all: Highlight[] = [
       ...region.landmarks.map((l) => ({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })),
-      ...(region.unpinned ?? []).map((u) => ({ n: u.n, sub: u.sub, k: u.k, bmin: u.bmin, points: u.points, pinned: false })),
+      // the layout's road widths are not a nearby place, so they stay out of this list
+      ...(region.unpinned ?? []).filter((u) => !/road widths/i.test(u.n)).map((u) => ({ n: u.n, sub: u.sub, k: u.k, bmin: u.bmin, points: u.points, pinned: false })),
     ]
     return all.sort((a, b) => (a.bmin ?? a.min ?? 999) - (b.bmin ?? b.min ?? 999))
   }, [region])
+
+  /** the Nearby list in sections (schools & colleges together, etc.), nearest section first */
+  const nearbySections = useMemo(() => {
+    const groups = new Map<string, Highlight[]>()
+    for (const h of highlights) {
+      const g = nearbySection(h)
+      groups.set(g, [...(groups.get(g) ?? []), h])
+    }
+    return [...groups.entries()].map(([title, items]) => ({ title, items, hue: SECTION_HUES[title] ?? '#94a3b8' }))
+  }, [highlights])
 
   /**
    * Where a Nearby list row points on the map: its own pin, or for the few rows with no position of
@@ -430,14 +462,17 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         items.push({ el, x: c.x, y: c.y, lift: 3, priority: 100, hideNear: 480, sticky: true })
       }
     } else if (region) {
-      const pin = (key: string, lat: number, lon: number, priority: number, lift = 0, always = false) => {
+      // small screens have no room for every label at once: there only the picked place stays forced on
+      const roomy = typeof window === 'undefined' || (window.innerWidth >= 640 && window.innerHeight >= 600)
+      const pin = (key: string, lat: number, lon: number, priority: number, lift = 0, alwaysWanted = false) => {
+        const always = alwaysWanted && (roomy || priority >= 200)
         const el = ref(key)
         if (!el) return
         const at = scene.latLonToData(lat, lon)
         items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true, always })
       }
       // the project's label is always on the map (in Nearby it sits right on the spot, so the line can point at it)
-      pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 0, sceneMode === 'nearby')
+      pin('r:project', region.project.lat, region.project.lon, 250, sceneMode === 'rings' ? 6000 : 0, sceneMode === 'nearby')
       // ORR and RRR named on all four sides of each ring (its north, east, south and west points), in Nearby and in ORR & RRR
       const orrPts = (region.orr.lines ?? []).flat() as [number, number][]
       ringSides(orrPts).forEach((p, k) => pin(`r:nb-orr:${k}`, p[0], p[1], 160, 0, true))
@@ -582,9 +617,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       if (!lm) return
       const a = scene.latLonToData(region.project.lat, region.project.lon)
       const b = scene.latLonToData(lm.lat, lm.lon)
-      const pad = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 0.15
+      const pad = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 0.25
       scene.flyToBox(Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad, { polar: scene.polarAngle })
-    }, 120)
+    }, 600) // after the overlay has placed the new pin, so only a pin that is really off screen moves the map
     return () => clearTimeout(t)
   }, [linkedTarget, panel, region])
 
@@ -595,6 +630,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   const drawerCls = `absolute inset-x-3 ${ABOVE_STRIP} z-40 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-3xl p-5 desk:inset-x-auto desk:bottom-auto desk:left-4 desk:top-24 desk:max-h-[calc(100dvh-7.5rem)] desk:w-80 ${GLASS}`
   // the regional views are about the map: their panels stay shorter on phones
   const regionDrawerCls = drawerCls.replace('max-h-[58dvh]', 'max-h-[40dvh]')
+  // the Nearby list is wider on large screens so names are not cut off (tablets keep the narrow panel and more map)
+  const nearbyDrawerCls = regionDrawerCls.replace('desk:w-80', 'desk:w-80 lg:w-[28rem]')
   // Nearby / ORR & RRR need the project's regional data (scripts/layout3d/generic/region.py)
   const menuItems = project.regionUrl ? MENU : MENU.filter((m) => m.key !== 'nearby' && m.key !== 'rings')
   const showPlotPanel = panel === 'plot' && !selected
@@ -918,7 +955,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           className={
             place === 'desk'
               ? 'absolute right-4 top-[max(5rem,calc(env(safe-area-inset-top)+4rem))] z-30 hidden w-64 desk:block'
-              : 'absolute left-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 w-60 desk:hidden'
+              : // above the bottom sheets (z-40), so the list that opens upwards is never hidden behind them
+                'absolute left-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[45] w-60 desk:hidden'
           }
         >
           <ViewDropdown opensUp={place === 'phone'} items={menuItems} active={menu}>
@@ -1226,7 +1264,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
       {/* Nearby locations: project highlights + connectivity */}
       {panel === 'nearby' && (
-        <aside data-ui-chrome data-inset="sheet" className={regionDrawerCls}>
+        <aside data-ui-chrome data-inset="sheet" className={nearbyDrawerCls}>
           <PanelHead kicker={project.location} title="Nearby locations" onClose={() => setPanel(null)} />
           {region && (
             <>
@@ -1239,17 +1277,23 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                     aria-pressed={linked === PROJECT_LINK}
                     data-hl={linked === PROJECT_LINK ? PROJECT_LINK : undefined}
                     data-hue="#fbbf24"
-                    className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10 ${linked === PROJECT_LINK ? 'bg-white/15' : ''}`}
+                    className="flex w-full items-center gap-3 border-l-4 px-3 py-2.5 text-left transition hover:brightness-125"
+                    style={rowTheme('#fbbf24', linked === PROJECT_LINK)}
                     aria-label={`${project.projectName}: show on the map`}
                   >
-                    <span className="shrink-0 text-lg leading-none" aria-hidden>📍</span>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-base leading-none" style={{ background: '#fbbf2440' }} aria-hidden>📍</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-bold text-amber-300">{project.projectName}</div>
                       <div className="truncate text-[11px] text-slate-400">The project</div>
                     </div>
                   </button>
                 </li>
-                {highlights.map((l) => (
+                {nearbySections.map((sec) => (
+                  <React.Fragment key={sec.title}>
+                    <li className="px-3 pb-1 pt-3 text-[10px] font-black uppercase tracking-widest" style={{ color: sec.hue }}>
+                      {sec.title}
+                    </li>
+                    {sec.items.map((l) => (
                   <li key={l.n}>
                     <button
                       type="button"
@@ -1260,19 +1304,25 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                       data-hl={linked === l.n ? l.n : undefined}
                       data-target={linked === l.n ? linkTarget(l) ?? undefined : undefined}
                       data-hue={landmarkHue(l.n, l.k)}
-                      className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10 ${linked === l.n ? 'bg-white/15' : ''}`}
+                      // each row wears its map colour (ORR exits cyan, schools green, SEZs amber…)
+                      className="flex w-full items-center gap-3 border-l-4 px-3 py-2.5 text-left transition hover:brightness-125"
+                      style={rowTheme(landmarkHue(l.n, l.k), linked === l.n)}
                       aria-label={`${l.n}: show details`}
                     >
-                      <span className="shrink-0 text-lg leading-none" aria-hidden>{landmarkIcon(l.n, l.k)}</span>
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-base leading-none" style={{ background: `${landmarkHue(l.n, l.k)}40` }} aria-hidden>
+                        {landmarkIcon(l.n, l.k)}
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold">{l.n}</div>
-                        {l.sub && <div className="truncate text-[11px] text-slate-400">{l.sub}</div>}
+                        <div className="line-clamp-2 text-sm font-bold leading-snug">{l.n}</div>
+                        {l.sub && <div className="line-clamp-2 text-[11px] text-slate-400">{l.sub}</div>}
                       </div>
-                      <div className="text-right text-xs">
-                        <div className="font-bold">~{l.bmin ?? l.min} min</div>
+                      <div className="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: `${landmarkHue(l.n, l.k)}33`, color: landmarkHue(l.n, l.k) }}>
+                        ~{l.bmin ?? l.min} min
                       </div>
                     </button>
                   </li>
+                    ))}
+                  </React.Fragment>
                 ))}
               </ul>
             </>
