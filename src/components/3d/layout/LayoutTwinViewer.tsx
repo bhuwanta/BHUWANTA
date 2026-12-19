@@ -472,7 +472,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true, always })
       }
       // the project's label is always on the map (in Nearby it sits right on the spot, so the line can point at it)
-      pin('r:project', region.project.lat, region.project.lon, 250, sceneMode === 'rings' ? 6000 : 0, sceneMode === 'nearby')
+      pin('r:project', region.project.lat, region.project.lon, 250, 0, sceneMode === 'nearby')
       // ORR and RRR named on all four sides of each ring (its north, east, south and west points), in Nearby and in ORR & RRR
       const orrPts = (region.orr.lines ?? []).flat() as [number, number][]
       ringSides(orrPts).forEach((p, k) => pin(`r:nb-orr:${k}`, p[0], p[1], 160, 0, true))
