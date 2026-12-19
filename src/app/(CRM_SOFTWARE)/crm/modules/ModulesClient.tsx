@@ -28,6 +28,7 @@ import WhatsAppReports from './components/WhatsAppReports'
 import AccessControl from './components/AccessControl'
 import LeadStatusManager from './components/LeadStatusManager'
 import Alerts from './components/Alerts'
+import ResendQuotaCard from './components/ResendQuotaCard'
 
 interface ModulesClientProps {
   initialOtpEnabled: boolean
@@ -428,6 +429,11 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       {/* Lead Pipeline & Statuses Module */}
       <div className="mb-6">
         <LeadStatusManager initialStatuses={initialLeadStatuses} />
+      </div>
+
+      {/* Resend emails left today / this month */}
+      <div className="mb-6">
+        <ResendQuotaCard />
       </div>
 
       {/* System Monitoring & Failure Alerts Module */}
