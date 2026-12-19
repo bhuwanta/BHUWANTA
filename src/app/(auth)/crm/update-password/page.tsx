@@ -15,9 +15,31 @@ export default function UpdatePasswordPage() {
   const [isPending, setIsPending] = useState(false)
 
   useEffect(() => {
-    // Initialize the browser client so it parses the #access_token=... URL fragment
-    // provided by Supabase's email link and sets the cookie.
+    // The recovery link (admin.generateLink in login/actions.ts) lands here with
+    // #access_token=...&refresh_token=... in the fragment. The @supabase/ssr
+    // browser client runs in PKCE mode and refuses fragment tokens ("Not a valid
+    // PKCE flow url"), so no session cookie was ever set and the server action
+    // saw no user. Set the session from the fragment ourselves.
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const accessToken = params.get('access_token')
+    const refreshToken = params.get('refresh_token')
+    const linkError = params.get('error_description')
+
+    if (linkError) {
+      setError('This reset link is invalid or has expired. Please request a new one.')
+      return
+    }
+    if (!accessToken || !refreshToken) return
+
     createClient()
+      .auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+      .then(({ error: sessionError }) => {
+        if (sessionError) {
+          setError('This reset link is invalid or has expired. Please request a new one.')
+        }
+        // Keep the tokens out of the address bar and browser history.
+        window.history.replaceState(null, '', window.location.pathname)
+      })
   }, [])
 
   async function handleSubmit(formData: FormData) {
