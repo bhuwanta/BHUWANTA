@@ -11,6 +11,7 @@ const CRM_MODULES = [
   { id: 'projects', label: 'Projects' },
   { id: 'reports', label: 'Reports' },
   { id: 'receipts', label: 'Receipts' },
+  { id: 'meta', label: 'Meta' },
   { id: 'modules', label: 'Modules' },
   { id: 'users', label: 'Users' },
   { id: 'settings', label: 'Settings' }

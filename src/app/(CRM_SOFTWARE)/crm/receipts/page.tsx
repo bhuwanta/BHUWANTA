@@ -1,4 +1,4 @@
-import { requireAccess } from '@/lib/auth/permissions'
+import { checkAccess, requireAccess } from '@/lib/auth/permissions'
 import { createServiceClient } from '@/lib/supabase/server'
 import type { ReceiptRow } from '@/lib/receipt/saved'
 import ReceiptsClient from './ReceiptsClient'
@@ -16,5 +16,6 @@ export default async function ReceiptsPage() {
     .order('created_at', { ascending: false })
     .limit(5000)
   if (error) console.error('Error loading receipts:', error)
-  return <ReceiptsClient rows={(data ?? []) as ReceiptRow[]} />
+  const canDelete = (await checkAccess('receipts')) === 'edit'
+  return <ReceiptsClient rows={(data ?? []) as ReceiptRow[]} canDelete={canDelete} />
 }

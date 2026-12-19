@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, ChevronDown, X } from 'lucide-react'
+import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, ChevronDown, Trash2, X } from 'lucide-react'
 import type { ReceiptRow } from '@/lib/receipt/saved'
 import { PAYMENT_MODES, PAYMENT_TOWARDS, formatAmount } from '@/lib/receipt/format'
-import { downloadReceiptPdf } from './actions'
+import { deleteReceipts, downloadReceiptPdf } from './actions'
 
 const inr = (n: number) => `₹ ${formatAmount(n)}`
 const fmtDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -19,7 +19,10 @@ const csvCell = (v: unknown) => {
   return `"${s.replace(/"/g, '""')}"`
 }
 
-export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
+export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows: ReceiptRow[]; canDelete: boolean }) {
+  const [rows, setRows] = useState(initialRows)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
   const [q, setQ] = useState('')
   const [mode, setMode] = useState('')
   const [towards, setTowards] = useState('')
@@ -46,6 +49,34 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
   const thisMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7)
   const monthTotal = rows.filter((r) => invDate(r).startsWith(thisMonth)).reduce((s, r) => s + Number(r.amount), 0)
   const filtersOn = q || mode || towards || from || to
+
+  // Only rows still visible count as selected, so a filter never hides what gets deleted.
+  const visibleSelected = filtered.filter((r) => selected.has(r.receipt_no))
+  const allVisibleSelected = filtered.length > 0 && visibleSelected.length === filtered.length
+  function toggle(no: string) {
+    setSelected((s) => { const n = new Set(s); if (n.has(no)) n.delete(no); else n.add(no); return n })
+  }
+  function toggleAll() {
+    setSelected(allVisibleSelected ? new Set() : new Set(filtered.map((r) => r.receipt_no)))
+  }
+  async function removeSelected() {
+    const nos = visibleSelected.map((r) => r.receipt_no)
+    if (!nos.length || deleting) return
+    if (!window.confirm(`Permanently delete ${nos.length} receipt${nos.length > 1 ? 's' : ''}? This cannot be undone.\n\n${nos.slice(0, 10).join('\n')}${nos.length > 10 ? `\n…and ${nos.length - 10} more` : ''}`)) return
+    setDeleting(true)
+    setError(null)
+    try {
+      const res = await deleteReceipts(nos)
+      if (!res.ok) { setError(res.error); return }
+      const gone = new Set(res.deleted)
+      setRows((rs) => rs.filter((r) => !gone.has(r.receipt_no)))
+      setSelected(new Set())
+    } catch {
+      setError('Could not delete. Please try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   async function download(no: string) {
     if (busy) return
@@ -147,6 +178,18 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
 
       {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
 
+      {canDelete && visibleSelected.length > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
+          <p className="text-sm font-semibold text-[#0f1d33]">{visibleSelected.length} selected</p>
+          <div className="flex gap-2">
+            <button onClick={() => setSelected(new Set())} className="rounded-lg px-3 py-2 text-sm font-semibold text-[#5a6a82] hover:bg-white">Clear</button>
+            <button onClick={removeSelected} disabled={deleting} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700 disabled:opacity-60">
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
+            </button>
+          </div>
+        </div>
+      )}
+
       {!filtered.length ? (
         <div className="rounded-xl border border-dashed border-[#d5dbe5] bg-white p-12 text-center text-sm text-[#5a6a82]">
           {rows.length ? 'No receipts match these filters.' : 'No receipts yet. Invoices generated at bhuwanta.com/receipt will appear here.'}
@@ -158,6 +201,11 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
             <table className="w-full min-w-[900px] whitespace-nowrap text-left text-sm">
               <thead className="bg-[#f7f8fa] text-xs uppercase tracking-wide text-[#5a6a82]">
                 <tr>
+                  {canDelete && (
+                    <th className="w-10 px-4 py-3">
+                      <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} aria-label="Select all" className="h-4 w-4 cursor-pointer accent-[#c4a55a]" />
+                    </th>
+                  )}
                   {['Sr. No', 'Invoice No / Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Actions'].map((h) => (
                     <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''} ${h === 'Actions' ? 'text-center' : ''}`}>{h}</th>
                   ))}
@@ -165,7 +213,12 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
               </thead>
               <tbody className="divide-y divide-[#eef1f5]">
                 {filtered.map((r, i) => (
-                  <tr key={r.id} className="align-middle hover:bg-[#fafbfc]">
+                  <tr key={r.id} className={`align-middle hover:bg-[#fafbfc] ${selected.has(r.receipt_no) ? 'bg-[#fbf7ec]' : ''}`}>
+                    {canDelete && (
+                      <td className="px-4 py-3">
+                        <input type="checkbox" checked={selected.has(r.receipt_no)} onChange={() => toggle(r.receipt_no)} aria-label={`Select ${r.receipt_no}`} className="h-4 w-4 cursor-pointer accent-[#c4a55a]" />
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-[#5a6a82]">{i + 1}</td>
                     <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</span><span className="text-[#5a6a82]"> · {fmtDate(invDate(r))}</span></td>
                     <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-[#0f1d33]" title={`${r.first_name} ${r.surname} · ${r.email}`}>{r.first_name} {r.surname}</td>
@@ -186,7 +239,7 @@ export default function ReceiptsClient({ rows }: { rows: ReceiptRow[] }) {
               <div key={r.id} className="rounded-xl border border-[#e8ecf2] bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-mono text-xs font-semibold text-[#b08d3e]"><span className="text-[#5a6a82]">#{i + 1}</span> {r.receipt_no}</p>
+                    <p className="flex items-center gap-2 font-mono text-xs font-semibold text-[#b08d3e]">{canDelete && <input type="checkbox" checked={selected.has(r.receipt_no)} onChange={() => toggle(r.receipt_no)} aria-label={`Select ${r.receipt_no}`} className="h-4 w-4 cursor-pointer accent-[#c4a55a]" />}<span className="text-[#5a6a82]">#{i + 1}</span> {r.receipt_no}</p>
                     <p className="mt-0.5 font-semibold text-[#0f1d33]">{r.first_name} {r.surname}</p>
                     <p className="text-xs text-[#5a6a82]">{fmtDate(invDate(r))} · {r.project_name} · Plot {r.plot_no}</p>
                   </div>
