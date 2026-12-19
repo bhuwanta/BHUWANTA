@@ -342,9 +342,8 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
-  // Meta lead-ad leads have no WhatsApp conversation: no history icon, unless the bot has actually talked to them
-  const hasWhatsappHistory = (lead: any) =>
-    !/^meta/i.test(String(lead.source_page || '').trim()) || Number(lead.bot_interactions_count || 0) > 0
+  // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
+  const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
