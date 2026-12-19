@@ -3,7 +3,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 
 export type AccessLevel = 'none' | 'view' | 'edit'
 
-const ALL_MODULES = ['dashboard', 'leads', 'users', 'modules', 'whatsapp', 'areas', 'brochures', 'layouts', 'projects', 'reports', 'settings']
+const ALL_MODULES = ['dashboard', 'leads', 'users', 'modules', 'whatsapp', 'meta', 'areas', 'brochures', 'layouts', 'projects', 'reports', 'receipts', 'settings']
 
 export interface CrmStaff {
   id: string

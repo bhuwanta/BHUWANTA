@@ -1,121 +1,111 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
-const META_ACCESS_TOKEN = process.env.META_ACCESS_TOKEN!
-// This is the secret token you'll put into the Meta Developer Dashboard when subscribing to webhooks.
-const META_WEBHOOK_VERIFY_TOKEN = process.env.META_WEBHOOK_VERIFY_TOKEN || 'bhuwanta_realtime_leads_2026'
-
-const supabase = createClient(supabaseUrl, supabaseServiceKey)
+import { createServiceClient } from '@/lib/supabase/server'
+import { fetchLeadData, fetchFormQuestions } from '@/lib/meta'
+import { ingestMetaLead } from '@/lib/meta-ingest'
+import { isValidMetaSignature } from '@/lib/meta-signature'
 
 export const dynamic = 'force-dynamic'
 
-// 1. GET Request: Meta uses this to verify the webhook when you first set it up
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url)
-  const mode = searchParams.get('hub.mode')
-  const token = searchParams.get('hub.verify_token')
-  const challenge = searchParams.get('hub.challenge')
+/**
+ * Meta webhook receiver (real-time Facebook & Instagram Lead Ads), ported from the Mee Sampadha CRM.
+ *
+ * Pages connected on the CRM's Meta page use their own Page access token. A lead from a page that
+ * is not connected there falls back to META_ACCESS_TOKEN, the token the older Meta setup used,
+ * so forms that worked before keep working.
+ */
 
-  if (mode === 'subscribe' && token === META_WEBHOOK_VERIFY_TOKEN) {
-    console.log('✅ Meta Webhook Verified!')
-    // Meta requires the challenge to be returned exactly as received, in plain text
-    return new NextResponse(challenge, { status: 200 })
-  } else {
-    console.error('❌ Webhook verification failed. Token mismatch.')
-    return new NextResponse('Forbidden', { status: 403 })
+export async function GET(request: Request) {
+  const url = new URL(request.url)
+  const mode = url.searchParams.get('hub.mode')
+  const token = url.searchParams.get('hub.verify_token')
+  const challenge = url.searchParams.get('hub.challenge')
+
+  // No hardcoded fallback: an unset verify token must never be guessable
+  const expectedToken = process.env.META_WEBHOOK_VERIFY_TOKEN
+  if (!expectedToken) {
+    console.error('[Meta Webhook] META_WEBHOOK_VERIFY_TOKEN is not configured. Rejecting handshake.')
+    return new Response('Webhook not configured', { status: 503 })
   }
+  if (mode === 'subscribe' && token === expectedToken) {
+    return new Response(challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } })
+  }
+  console.warn('[Meta Webhook] Verification handshake failed. Token mismatch.')
+  return new Response('Forbidden', { status: 403 })
 }
 
-// 2. POST Request: Meta sends the lead data here the exact millisecond a form is submitted
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
-    
-    // Check if this is a Page event (Leadgen events come from Facebook Pages)
-    if (body.object === 'page') {
-      for (const entry of body.entry) {
-        for (const change of entry.changes) {
-          // We only care about leadgen events
-          if (change.field === 'leadgen') {
-            const leadgenId = change.value.leadgen_id
-            const formId = change.value.form_id
-            
-            console.log(`🔔 New real-time lead detected! ID: ${leadgenId}`)
+    // 0. Authenticate the sender: only Meta knows META_APP_SECRET
+    const appSecret = process.env.META_APP_SECRET
+    if (!appSecret) {
+      console.error('[Meta Webhook] META_APP_SECRET is not configured. Rejecting event.')
+      return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 })
+    }
+    const rawBody = await request.text()
+    if (!isValidMetaSignature(rawBody, request.headers.get('x-hub-signature-256'), appSecret)) {
+      console.warn('[Meta Webhook] Invalid or missing X-Hub-Signature-256. Rejecting event.')
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+    }
 
-            // Look up the form name in our database (optional, for better CRM context)
-            const { data: form } = await supabase
-              .from('meta_forms')
-              .select('*')
-              .eq('form_id', formId)
-              .single()
+    const body = JSON.parse(rawBody)
+    if (body.object !== 'page') {
+      return NextResponse.json({ status: 'ignored', reason: 'Not a page event' }, { status: 200 })
+    }
 
-            const formName = form?.name || formId
+    const db = createServiceClient()
+    for (const entry of body.entry || []) {
+      const pageId = entry.id
+      for (const change of entry.changes || []) {
+        if (change.field !== 'leadgen') continue
+        const leadgenId = change.value?.leadgen_id
+        const formId = change.value?.form_id
+        if (!leadgenId) continue
 
-            // Meta only sends the lead ID in the webhook payload for security. 
-            // We have to securely fetch the actual lead details using our access token.
-            const url = `https://graph.facebook.com/v18.0/${leadgenId}?access_token=${META_ACCESS_TOKEN}&fields=created_time,id,field_data,campaign_name,ad_name`
-            const response = await fetch(url)
-            const leadData = await response.json()
+        // 1. The Meta client (connected page) this lead came through
+        const { data: integration } = await db
+          .from('project_integrations')
+          .select('project_id, page_name, access_token, meta_clients(name)')
+          .eq('page_id', pageId)
+          .maybeSingle()
 
-            if (leadData.error) {
-              console.error('❌ Error fetching lead details from Graph API:', leadData.error)
-              continue
-            }
+        const accessToken = integration?.access_token || process.env.META_ACCESS_TOKEN
+        if (!accessToken) {
+          console.warn(`[Meta Webhook] No token for Facebook Page ${pageId}: connect it on the CRM Meta page.`)
+          continue
+        }
+        const projectName = (integration?.meta_clients as { name?: string } | null)?.name || integration?.page_name || 'Meta Leads'
 
-            // Process the fields just like our cron job does
-            let fullName = ''
-            let email = 'no-email@meta.com'
-            let phone = ''
-            
-            if (leadData.field_data) {
-              leadData.field_data.forEach((field: any) => {
-                const name = field.name.toLowerCase()
-                const val = field.values[0]
-                
-                if (name.includes('name')) fullName = val
-                else if (name.includes('email')) email = val
-                else if (name.includes('phone')) phone = val
-              })
-            }
+        // 2. Real question labels for this form, then the lead's answers from Meta
+        const questions = await fetchFormQuestions(formId, accessToken)
+        const leadRes = await fetchLeadData(leadgenId, accessToken, questions)
+        if (!leadRes.success || !leadRes.lead) {
+          console.error(`[Meta Webhook] Failed to fetch lead ${leadgenId} from Meta: ${leadRes.error}`)
+          continue
+        }
 
-            const campaign = leadData.campaign_name ? ` | Campaign: ${leadData.campaign_name}` : ''
-            const ad = leadData.ad_name ? ` | Ad: ${leadData.ad_name}` : ''
-            const sourceText = `Meta: ${formName}${campaign}${ad}`
-
-            // Insert immediately into Supabase
-            const { error: insertError } = await supabase
-              .from('leads')
-              .upsert({
-                provider_id: leadData.id,
-                name: fullName || 'Unknown Meta Lead',
-                email: email,
-                phone: phone || null,
-                message: `Lead imported via Real-Time Webhook (Form: ${formName})`,
-                source_page: sourceText,
-                status: 'new',
-                created_at: leadData.created_time
-              }, {
-                onConflict: 'provider_id',
-                ignoreDuplicates: true
-              })
-
-            if (insertError) {
-              console.error(`❌ Error inserting webhook lead ${leadData.id}:`, insertError.message)
-            } else {
-              console.log(`✅ Successfully saved real-time lead: ${fullName}`)
-            }
-          }
+        // 3. Save (dedupe by lead id; repeat customers get the submission added to their history)
+        const result = await ingestMetaLead(db, {
+          lead: leadRes.lead,
+          formId: formId || leadRes.lead.formId,
+          projectId: integration?.project_id || null,
+          projectName,
+          origin: 'lead',
+          questions,
+          note: 'real-time webhook',
+        })
+        if (result.outcome === 'failed') {
+          console.error(`[Meta Webhook] Lead ${leadgenId}: database error: ${result.error}`)
+          continue
+        }
+        console.log(`[Meta Webhook] Lead ${leadgenId}: ${result.outcome}`)
+        if (formId && result.outcome !== 'skipped') {
+          await db.from('meta_forms').update({ last_lead_at: new Date().toISOString() }).eq('form_id', formId)
         }
       }
-      // You must return a 200 OK immediately so Meta knows we got it
-      return new NextResponse('EVENT_RECEIVED', { status: 200 })
     }
-    
-    return new NextResponse('Not a page event', { status: 404 })
-  } catch (error: unknown) {
-    console.error('❌ Webhook Execution Error:', error)
-    return new NextResponse('Internal Error', { status: 500 })
+    return NextResponse.json({ status: 'success' }, { status: 200 })
+  } catch (err) {
+    console.error('[Meta Webhook] Error processing event:', err)
+    return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }

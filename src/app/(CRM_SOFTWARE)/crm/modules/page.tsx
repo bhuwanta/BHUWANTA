@@ -2,6 +2,7 @@ import ModulesClient from './ModulesClient'
 import { getOtpDownloadEnabled } from '@/lib/otp-config'
 import { requireAccess } from '@/lib/auth/permissions'
 import { getReportRecipients, getWaRecipients, getLeadStatuses, getAlertRecipients } from './actions'
+import { getLeadSources } from './lead-sources-actions'
 import { getRoles, listAdminUsers } from '../users/actions'
 
 export const dynamic = 'force-dynamic'
@@ -19,11 +20,13 @@ export default async function ModulesPage() {
   const { data: initialWaRecipients } = await getWaRecipients()
   const { data: initialLeadStatuses } = await getLeadStatuses()
   const { data: initialAlertRecipients } = await getAlertRecipients()
+  const { data: initialLeadSources } = await getLeadSources()
   const roles = await getRoles()
   const users = await listAdminUsers()
 
   return (
     <ModulesClient 
+      initialLeadSources={initialLeadSources}
       initialOtpEnabled={initialOtpEnabled} 
       initialRecipients={initialRecipients || []} 
       initialWaRecipients={initialWaRecipients || []}
