@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Loader2, Key, Eye, EyeOff } from 'lucide-react'
+import SidebarOrderCard from './SidebarOrderCard'
 
 export default function SettingsClient() {
   const [newPassword, setNewPassword] = useState('')
@@ -136,6 +137,8 @@ export default function SettingsClient() {
           </form>
         </div>
       </div>
+
+      <SidebarOrderCard />
     </div>
   )
 }

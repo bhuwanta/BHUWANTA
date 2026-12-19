@@ -3,39 +3,16 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/crm/login/actions";
 import {
-  LayoutDashboard,
-  Users,
-  MapPin,
   Building2,
-  FileText,
-  Map,
-  LineChart,
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Shield,
-  MessageCircle,
-  SlidersHorizontal,
-  Settings,
-  ReceiptText,
-  Megaphone
 } from "lucide-react";
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
+import { getMySidebarOrder } from "@/app/(CRM_SOFTWARE)/crm/settings/sidebar-order-actions";
+import { applySidebarOrder, SIDEBAR_ORDER_EVENT, visibleNavigation } from "./nav-items";
 import { useEffect, useState } from "react";
-
-const navigation = [
-  { id: 'dashboard', name: 'Dashboard', href: '/crm', icon: LayoutDashboard },
-  { id: 'leads', name: 'Leads', href: '/crm/leads', icon: Users },
-  { id: 'whatsapp', name: 'WhatsApp Leads', href: '/crm/whatsapp', icon: MessageCircle },
-  { id: 'meta', name: 'Meta', href: '/crm/meta', icon: Megaphone },
-  { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
-  { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
-  { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },
-  { id: 'modules', name: 'Modules', href: '/crm/modules', icon: SlidersHorizontal },
-  { id: 'users', name: 'Users', href: '/crm/users', icon: Shield },
-  { id: 'settings', name: 'Settings', href: '/crm/settings', icon: Settings },
-];
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -50,35 +27,29 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   const pathname = usePathname();
 
   const [permissions, setPermissions] = useState<Record<string, string>>({})
+  const [savedOrder, setSavedOrder] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     async function loadPerms() {
       try {
-        const perms = await getEffectivePermissionsClient()
+        // Permissions + the user's saved order load together so the menu never flashes the default order.
+        const [perms, ord] = await Promise.all([getEffectivePermissionsClient(), getMySidebarOrder()])
         setPermissions(perms)
+        setSavedOrder(ord.order)
       } finally {
         setIsLoading(false)
       }
     }
     loadPerms()
+    // Settings → Sidebar Order saves, then tells us to re-read.
+    const reload = () => { getMySidebarOrder().then(r => setSavedOrder(r.order)) }
+    window.addEventListener(SIDEBAR_ORDER_EVENT, reload)
+    return () => window.removeEventListener(SIDEBAR_ORDER_EVENT, reload)
   }, [])
 
-  const filteredNavigation = navigation.filter(item => {
-    // If it's still loading, we return false here so they aren't part of the array
-    // (We will display skeleton loaders in the UI instead)
-    if (isLoading) return false;
-    
-    // Check specific permission
-    const access = permissions[item.id]
-    if (access === 'none' || !access) {
-      // Allow dashboard if they have access to *anything*? 
-      // Actually dashboard should be explicitly permitted or denied.
-      if (item.id === 'dashboard') return true; // Always allow dashboard for now
-      return false;
-    }
-    return true;
-  });
+  // Permissions decide what is visible (while loading nothing; skeletons show); the saved order only reorders.
+  const filteredNavigation = isLoading ? [] : applySidebarOrder(visibleNavigation(permissions), savedOrder);
 
   return (
     <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">

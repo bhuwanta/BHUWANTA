@@ -1,0 +1,41 @@
+import {
+  LayoutDashboard, Users, Building2, LineChart, SlidersHorizontal, Shield,
+  MessageCircle, Settings, ReceiptText, Megaphone, type LucideIcon,
+} from "lucide-react";
+
+export interface NavItem { id: string; name: string; href: string; icon: LucideIcon }
+
+/** Default CRM sidebar order. Shared by the Sidebar and Settings → Sidebar order. */
+export const navigation: NavItem[] = [
+  { id: 'dashboard', name: 'Dashboard', href: '/crm', icon: LayoutDashboard },
+  { id: 'leads', name: 'Leads', href: '/crm/leads', icon: Users },
+  { id: 'whatsapp', name: 'WhatsApp Leads', href: '/crm/whatsapp', icon: MessageCircle },
+  { id: 'meta', name: 'Meta', href: '/crm/meta', icon: Megaphone },
+  { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
+  { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
+  { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },
+  { id: 'modules', name: 'Modules', href: '/crm/modules', icon: SlidersHorizontal },
+  { id: 'users', name: 'Users', href: '/crm/users', icon: Shield },
+  { id: 'settings', name: 'Settings', href: '/crm/settings', icon: Settings },
+];
+
+/** Menus this person may see (permissions decide; the saved order never grants access). */
+export function visibleNavigation(permissions: Record<string, string>): NavItem[] {
+  return navigation.filter(item => {
+    const access = permissions[item.id]
+    if (access === 'none' || !access) return item.id === 'dashboard'
+    return true
+  })
+}
+
+/** Saved ids first (in saved order), then anything not mentioned in default order. */
+export function applySidebarOrder<T extends { id: string }>(items: T[], order: string[] | null | undefined): T[] {
+  if (!order || order.length === 0) return items
+  const byId = new Map(items.map(i => [i.id, i]))
+  const out: T[] = []
+  for (const id of order) { const it = byId.get(id); if (it) { out.push(it); byId.delete(id) } }
+  for (const it of items) if (byId.has(it.id)) out.push(it)
+  return out
+}
+
+export const SIDEBAR_ORDER_EVENT = 'crm-sidebar-order-changed'
