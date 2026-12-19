@@ -60,6 +60,9 @@ interface Props {
   backHref?: string
 }
 
+/** link key for the project itself in the Nearby list (no landmark uses this name) */
+const PROJECT_LINK = '__project__'
+
 const GLASS = 'bg-slate-950/80 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/30'
 /** Bottom offset on phones: drawers and buttons sit above the menu strip */
 const ABOVE_STRIP = 'bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+3.4rem)] desk:bottom-[max(0.75rem,env(safe-area-inset-bottom))]'
@@ -395,8 +398,10 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         const at = scene.latLonToData(lat, lon)
         items.push({ el, x: at.x, y: at.y, lift, priority, nudge: true })
       }
-      pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
-      if (sceneMode === 'nearby') region.labels?.forEach((b, i) => pin(`r:lbl:${i}`, b.lat, b.lon, 190, 0))
+      // Nearby: the project's own label shows only once it is picked at the top of the list
+      if (sceneMode === 'rings') pin('r:project', region.project.lat, region.project.lon, 200, 6000)
+      else if (linked === PROJECT_LINK) pin('r:project', region.project.lat, region.project.lon, 200, 0)
+      // Nearby keeps the map clear: no area labels (e.g. the SEZ banner), only the picked place
       // only the place picked in the Nearby list gets a pin (and its line); the map starts clear
       if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => l.n === linked && pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
       if (sceneMode === 'rings') {
@@ -623,7 +628,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
         {region && (
           <>
             <div ref={setRef('r:project')} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
-              <div className="whitespace-nowrap rounded-xl border border-amber-300/60 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl">
+              <div data-lm={PROJECT_LINK} data-lm-box className="whitespace-nowrap rounded-xl border border-amber-300/60 bg-slate-950/90 px-3 py-1.5 text-center shadow-xl">
                 <div className="text-[13px] font-black text-white">{project.projectName}</div>
                 <div className="text-[10px] font-bold uppercase tracking-widest text-amber-300">{project.location.split(',')[0]}</div>
               </div>
@@ -1154,6 +1159,23 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
             <>
               <div className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Connectivity (by road, approx.)</div>
               <ul className="mt-2 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setLinked(PROJECT_LINK)}
+                    aria-pressed={linked === PROJECT_LINK}
+                    data-hl={linked === PROJECT_LINK ? PROJECT_LINK : undefined}
+                    data-hue="#fbbf24"
+                    className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10 ${linked === PROJECT_LINK ? 'bg-white/15' : ''}`}
+                    aria-label={`${project.projectName}: show on the map`}
+                  >
+                    <span className="shrink-0 text-lg leading-none" aria-hidden>📍</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-amber-300">{project.projectName}</div>
+                      <div className="truncate text-[11px] text-slate-400">The project</div>
+                    </div>
+                  </button>
+                </li>
                 {highlights.map((l) => (
                   <li key={l.n}>
                     <button
@@ -1350,8 +1372,9 @@ function NearbyConnectors() {
         const cy = (r.top + r.bottom) / 2
         if (!list || cy < list.top + 8 || cy > list.bottom - 8) return
         const pr = pin.getBoundingClientRect()
+        const box = pin.hasAttribute('data-lm-box')
         const px = (pr.left + pr.right) / 2
-        const py = pr.top + 20 // the pin's round head
+        const py = box ? (pr.top + pr.bottom) / 2 : pr.top + 20 // a label's centre, or the pin's round head
         // leave the list from the side facing the pin
         let rx: number, ry: number
         if (px > list.right) [rx, ry] = [list.right + 2, cy]
@@ -1362,8 +1385,10 @@ function NearbyConnectors() {
         const mx = (rx + px) / 2
         // stop at the edge of the pin's head so the arrowhead shows beside it, not under it
         const sideways = Math.abs(rx - px) > Math.abs(ry - py)
-        const ex = sideways ? px + (rx < px ? -21 : 21) : px
-        const ey = sideways ? py : py + (ry < py ? -21 : 21)
+        const gapX = box ? pr.width / 2 + 6 : 21
+        const gapY = box ? pr.height / 2 + 6 : 21
+        const ex = sideways ? px + (rx < px ? -gapX : gapX) : px
+        const ey = sideways ? py : py + (ry < py ? -gapY : gapY)
         const d = sideways ? `M${rx},${ry} C${mx},${ry} ${mx},${ey} ${ex},${ey}` : `M${rx},${ry} C${rx},${(ry + ey) / 2} ${ex},${(ry + ey) / 2} ${ex},${ey}`
         parts.push({ d, hue })
       })
@@ -1376,21 +1401,20 @@ function NearbyConnectors() {
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
   }, [])
-  // Drawn as React elements with explicit colours: markup injected with innerHTML lost its
-  // colours in some browsers and rendered black. A white casing keeps the line readable on any map.
+  // Black line and arrowheads (as asked), with a thin white edge so they read on any part of the map.
   return (
     <svg className="pointer-events-none fixed inset-0 z-[35] h-full w-full" aria-hidden>
       <defs>
         {lines.map((l, i) => (
           <marker key={i} id={`nb-arrow-${i}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
-            <path d="M0,0 L10,5 L0,10 z" fill={l.hue} stroke="#ffffff" strokeWidth="1.2" />
+            <path d="M0,0 L10,5 L0,10 z" fill="#000000" stroke="#ffffff" strokeWidth="1.2" />
           </marker>
         ))}
       </defs>
       {lines.map((l, i) => (
         <g key={i}>
           <path d={l.d} fill="none" stroke="#ffffff" strokeWidth={6} strokeLinecap="round" opacity={0.95} />
-          <path d={l.d} fill="none" stroke={l.hue} strokeWidth={3.5} strokeLinecap="round" markerStart={`url(#nb-arrow-${i})`} markerEnd={`url(#nb-arrow-${i})`} />
+          <path d={l.d} fill="none" stroke="#000000" strokeWidth={3.5} strokeLinecap="round" markerStart={`url(#nb-arrow-${i})`} markerEnd={`url(#nb-arrow-${i})`} />
         </g>
       ))}
     </svg>
