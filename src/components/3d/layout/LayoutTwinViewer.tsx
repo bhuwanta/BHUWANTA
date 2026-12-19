@@ -438,13 +438,13 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       }
       // the project's label is always on the map (in Nearby it sits right on the spot, so the line can point at it)
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 0, sceneMode === 'nearby')
+      // ORR and RRR named on all four sides of each ring (its north, east, south and west points), in Nearby and in ORR & RRR
+      const orrPts = (region.orr.lines ?? []).flat() as [number, number][]
+      ringSides(orrPts).forEach((p, k) => pin(`r:nb-orr:${k}`, p[0], p[1], 160, 0, true))
+      const rrrPts = [...(region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []), ...(region.rrr.southIndicative ? [region.rrr.southIndicative] : [])].flat() as [number, number][]
+      ringSides(rrrPts).forEach((p, k) => pin(`r:nb-rrr:${k}`, p[0], p[1], 160, 0, true))
       if (sceneMode === 'nearby') {
-        // name the two ring roads where they pass closest to the project, and the nearby ORR exits
-        // ORR and RRR named on all four sides of each ring (its north, south, east and west points)
-        const orrPts = (region.orr.lines ?? []).flat() as [number, number][]
-        ringSides(orrPts).forEach((p, k) => pin(`r:nb-orr:${k}`, p[0], p[1], 160, 0, true))
-        const rrrPts = [...(region.rrr.lines?.map((r) => r.l) ?? region.rrr.north ?? []), ...(region.rrr.southIndicative ? [region.rrr.southIndicative] : [])].flat() as [number, number][]
-        ringSides(rrrPts).forEach((p, k) => pin(`r:nb-rrr:${k}`, p[0], p[1], 160, 0, true))
+        // the ORR exits closest to the project
         region.landmarks.forEach((l, i) => NEARBY_EXITS.test(l.n) && pin(`r:exit:${i}`, l.lat, l.lon, 170, 0, true))
       }
       // only the place picked in the Nearby list gets a pin (and its line); the map starts clear
