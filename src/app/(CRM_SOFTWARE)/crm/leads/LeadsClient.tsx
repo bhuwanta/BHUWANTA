@@ -6,6 +6,9 @@ import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle
 
 import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
+import FollowUpButton from '@/components/FollowUpButton'
+import FollowUpDialog from '@/components/FollowUpDialog'
+import { isFollowUpActivity } from '@/lib/lead-follow-up'
 import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
@@ -154,12 +157,14 @@ export default function LeadsClient({
   totalCount = 0, 
   userRole = 'Admin',
   initialStatuses = [],
-  initialSources = []
+  initialSources = [],
+  canEditFollowUps = false
 }: { 
   initialLeads: any[]
   totalCount?: number
   userRole?: string
   initialStatuses?: any[]
+  canEditFollowUps?: boolean
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
@@ -214,6 +219,8 @@ export default function LeadsClient({
   // WhatsApp History State
   const [isWhatsappHistoryOpen, setIsWhatsappHistoryOpen] = useState(false)
   const [whatsappLead, setWhatsappLead] = useState<any | null>(null)
+  // Follow ups are separate from status: the Follow up button opens this popup
+  const [followUpLead, setFollowUpLead] = useState<any | null>(null)
   const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -340,7 +347,8 @@ export default function LeadsClient({
     setIsWhatsappHistoryOpen(true)
     setIsLoadingActivities(true)
     const { data } = await getLeadActivities(lead.id)
-    setWhatsappActivities(data || [])
+    // Follow-up notes live in the Follow up → History tab, not in the message history
+    setWhatsappActivities((data || []).filter((a: any) => !isFollowUpActivity(a.activity_type)))
     setIsLoadingActivities(false)
   }
 
@@ -980,6 +988,7 @@ export default function LeadsClient({
                 <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
                   <div className="flex items-center">Status <SortIcon field="status" /></div>
                 </th>
+                <th className="w-[156px] px-3 py-2 font-medium whitespace-nowrap">Follow up</th>
                 {userRole === 'Super Admin' && (
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
                 )}
@@ -1070,6 +1079,9 @@ export default function LeadsClient({
                         )}
                       </select>
                     </td>
+                    <td className="px-3 py-2">
+                      <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                    </td>
                     {userRole === 'Super Admin' && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
@@ -1103,7 +1115,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={userRole !== 'Super Admin' ? 6 : 7} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={userRole !== 'Super Admin' ? 7 : 8} className="px-6 py-8 text-center text-[#5a6a82]">
                     No leads found.
                   </td>
                 </tr>
@@ -1184,6 +1196,8 @@ export default function LeadsClient({
                       </>
                     )}
                   </select>
+
+                  <FollowUpButton lead={lead} canEdit={canEditFollowUps} size="md" onClick={() => setFollowUpLead(lead)} />
 
                   {userRole === 'Super Admin' && (
                     <div className="flex items-center space-x-2">
@@ -1731,6 +1745,14 @@ export default function LeadsClient({
         </div>
       )}
 
+      {followUpLead && (
+        <FollowUpDialog
+          lead={followUpLead}
+          canEdit={canEditFollowUps}
+          onClose={() => setFollowUpLead(null)}
+          onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
+        />
+      )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}
       <ExportLeadsModal
         isOpen={isExportModalOpen}

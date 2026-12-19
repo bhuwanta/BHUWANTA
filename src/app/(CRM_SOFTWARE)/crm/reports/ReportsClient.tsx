@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts'
-import { Database, RefreshCw, AlertTriangle } from 'lucide-react'
+import { CalendarClock, Database, RefreshCw, AlertTriangle } from 'lucide-react'
 import { getLeadsReport, type LeadsReport, type ReportRange } from './actions'
 
 // ---------- Chart tokens (validated reference palette; single-series charts use slot 1) ----------
@@ -227,6 +227,41 @@ export default function ReportsClient({ initialReport, initialError }: { initial
               <div className="mt-2 text-xl sm:text-2xl md:text-3xl font-bold tabular-nums">{nf.format(view.total)}</div>
               <div className="mt-1 truncate text-[10px] sm:text-[11px] text-white/70">{rangeLabel}</div>
             </div>
+
+            {/* Follow Ups: live action snapshot (independent of the date range) */}
+            {(() => {
+              const fu = report!.followUp
+              const cell = 'min-w-0 rounded-lg px-2 py-1.5 text-center'
+              return (
+                <div className="col-span-2 min-w-0 rounded-xl border border-orange-200 bg-white p-3 sm:p-4 md:p-5 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold bg-orange-50 text-orange-700 border-orange-200">
+                      <CalendarClock className="h-3 w-3 shrink-0" />
+                      <span className="truncate">Follow Ups</span>
+                    </span>
+                    <span className="truncate text-[10px] sm:text-[11px] text-[#8a99ad]">Right now</span>
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-1.5">
+                    <span className="text-xl sm:text-2xl md:text-3xl font-bold tabular-nums text-[#0f1d33]">{nf.format(fu.total)}</span>
+                    <span className="text-[10px] sm:text-xs font-semibold text-[#5a6a82]">scheduled</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2">
+                    <div className={`${cell} bg-red-50`}>
+                      <div className="text-sm sm:text-base font-bold tabular-nums text-red-700">{nf.format(fu.overdue)}</div>
+                      <div className="truncate text-[10px] sm:text-[11px] font-semibold text-red-700">Overdue</div>
+                    </div>
+                    <div className={`${cell} bg-orange-50`}>
+                      <div className="text-sm sm:text-base font-bold tabular-nums text-orange-700">{nf.format(fu.due_today)}</div>
+                      <div className="truncate text-[10px] sm:text-[11px] font-semibold text-orange-700">Due today</div>
+                    </div>
+                    <div className={`${cell} bg-[#f3f5f8]`}>
+                      <div className="text-sm sm:text-base font-bold tabular-nums text-[#0f1d33]">{nf.format(fu.upcoming)}</div>
+                      <div className="truncate text-[10px] sm:text-[11px] font-semibold text-[#5a6a82]">Upcoming</div>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
 
             {view.statusCards.map(s => {
               return (

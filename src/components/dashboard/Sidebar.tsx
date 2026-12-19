@@ -3,7 +3,6 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/crm/login/actions";
 import {
-  Building2,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -63,20 +62,13 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   return (
     <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">
       {/* Brand header: centered logo (or the default mark), as in the Mee Sampadha CRM */}
-      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", isCollapsed ? "h-20 px-2" : branding.logoUrl ? "h-36 px-4" : "h-20 px-4")}>
-        <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
+      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", branding.logoUrl ? (isCollapsed ? "h-20 px-2" : "h-36 px-4") : "h-4")}>
+        {branding.logoUrl && <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
           {branding.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={branding.logoUrl} alt="Company logo" className={cn("rounded-full object-cover", isCollapsed ? "h-9 w-9" : "h-28 w-28")} />
-          ) : isCollapsed ? (
-            <Building2 className="h-7 w-7 text-[#c4a55a]" />
-          ) : (
-            <span className="flex items-center gap-2 font-bold text-xl tracking-tight text-[#0f1d33]">
-              <Building2 className="h-6 w-6 text-[#c4a55a]" />
-              <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>
-            </span>
-          )}
-        </Link>
+          ) : null}
+        </Link>}
       </div>
 
       <nav className={cn("flex-1 space-y-1 py-3", isCollapsed ? "px-2" : "px-3")}>

@@ -17,6 +17,8 @@ export interface LeadsReport {
   unmatchedSource: number
   byProject: { name: string; count: number }[]
   daily: { day: string; count: number }[]
+  /** Pending follow ups on any status: current snapshot (not limited by range) */
+  followUp: { total: number; overdue: number; due_today: number; upcoming: number }
   statuses: ReportStatus[]
   sources: ReportSource[]
   generatedAt: string
@@ -71,6 +73,12 @@ export async function getLeadsReport(range: ReportRange = 'all'): Promise<{ data
         unmatchedSource: Number(r.unmatched_source || 0),
         byProject: r.by_project || [],
         daily: r.daily || [],
+        followUp: {
+          total: Number(r.follow_up?.total || 0),
+          overdue: Number(r.follow_up?.overdue || 0),
+          due_today: Number(r.follow_up?.due_today || 0),
+          upcoming: Number(r.follow_up?.upcoming || 0),
+        },
         statuses: (statuses || []) as ReportStatus[],
         sources: sourceList,
         generatedAt: new Date().toISOString(),
