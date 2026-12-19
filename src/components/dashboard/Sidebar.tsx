@@ -16,8 +16,7 @@ import {
   Shield,
   MessageCircle,
   SlidersHorizontal,
-  Settings,
-  ReceiptText
+  Settings
 } from "lucide-react";
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
@@ -29,7 +28,6 @@ const navigation = [
   { id: 'whatsapp', name: 'WhatsApp Leads', href: '/crm/whatsapp', icon: MessageCircle },
   { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
   { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
-  { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },
   { id: 'modules', name: 'Modules', href: '/crm/modules', icon: SlidersHorizontal },
   { id: 'users', name: 'Users', href: '/crm/users', icon: Shield },
   { id: 'settings', name: 'Settings', href: '/crm/settings', icon: Settings },

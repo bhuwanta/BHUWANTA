@@ -10,7 +10,6 @@ const CRM_MODULES = [
   { id: 'whatsapp', label: 'WhatsApp Leads' },
   { id: 'projects', label: 'Projects' },
   { id: 'reports', label: 'Reports' },
-  { id: 'receipts', label: 'Receipts' },
   { id: 'modules', label: 'Modules' },
   { id: 'users', label: 'Users' },
   { id: 'settings', label: 'Settings' }
