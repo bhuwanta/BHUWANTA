@@ -78,7 +78,7 @@ export const LIMITS = {
   plotNo: 20,
   plotArea: 30,
   transactionRef: 40,
-  notes: 140,
+  notes: 150,
 } as const
 
 /** Logo upload cap; server actions accept 1 MB bodies in total. */

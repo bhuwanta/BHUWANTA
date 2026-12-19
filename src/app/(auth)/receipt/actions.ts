@@ -10,7 +10,7 @@ import { findLeadsByPhone } from '@/lib/lead-phone'
 import { buildReceiptPdf } from '@/lib/receipt/pdf'
 import { sendInvoiceEmail, type DeliveryStatus } from '@/lib/receipt/email'
 import {
-  AMOUNT_RE, EMAIL_RE, formatAmount, invoiceNumber, INVOICE_TAIL_RE, isLatin, LIMITS, LOGO_MAX_BYTES,
+  AMOUNT_RE, EMAIL_RE, formatAmount, invoiceNumber, INVOICE_TAIL_RE, isLatin, LIMITS,
   PAYMENT_MODES, PAYMENT_TOWARDS, randomInvoiceTail,
 } from '@/lib/receipt/format'
 
@@ -54,6 +54,22 @@ function imageType(buf: Buffer): 'image/png' | 'image/jpeg' | null {
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
   return null
+}
+
+/** The company logo set in the CRM (Settings → Branding), as a data URL; null when none is set or it can't be fetched. */
+async function loadCrmLogo(): Promise<string | null> {
+  try {
+    const { data } = await createServiceClient().from('crm_settings').select('value').eq('key', 'company_logo_url').maybeSingle()
+    const url = String(data?.value || '')
+    if (!/^https:\/\//.test(url)) return null
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return null
+    const buf = Buffer.from(await res.arrayBuffer())
+    const type = imageType(buf)
+    return type ? `data:${type};base64,${buf.toString('base64')}` : null
+  } catch {
+    return null
+  }
 }
 
 async function loadDefaultLogo(): Promise<string | null> {
@@ -215,18 +231,10 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
     return { ok: false, error: 'Please type the details in English letters and numbers.' }
   }
 
-  // Optional logo override: real PNG/JPEG (checked by content), 500 KB max.
-  let logo = await loadDefaultLogo()
-  let customLogo = false
-  const logoFile = formData.get('logo')
-  if (logoFile instanceof File && logoFile.size > 0) {
-    if (logoFile.size > LOGO_MAX_BYTES) return { ok: false, error: 'Logo must be under 500 KB.' }
-    const buf = Buffer.from(await logoFile.arrayBuffer())
-    const type = imageType(buf)
-    if (!type) return { ok: false, error: 'Logo must be a PNG or JPG image.' }
-    logo = `data:${type};base64,${buf.toString('base64')}`
-    customLogo = true
-  }
+  // Logo: the one set in the CRM (Settings → Branding), else the default Bhuwanta badge. No per-invoice uploads.
+  const crmLogo = await loadCrmLogo()
+  const logo = crmLogo ?? (await loadDefaultLogo())
+  const customLogo = !!crmLogo
 
   // Rate limits (skipped only when Redis is not configured, e.g. local dev).
   const h = await headers()
@@ -241,6 +249,11 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
 
   const customerName = `${firstName} ${surname}`
   const admin = createServiceClient()
+
+  // Lead status is required whenever the CRM has statuses; it must be one of them.
+  const { data: statusRows } = await admin.from('lead_statuses').select('key, name')
+  const chosenStatus = (statusRows ?? []).find((r: any) => r.key === leadStatus)
+  if ((statusRows ?? []).length > 0 && !chosenStatus) return { ok: false, error: 'Choose the lead status.' }
 
   // The form already showed a number; keep it unless it is taken (the unique
   // index decides), then fall back to a fresh one.
@@ -264,20 +277,18 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
   }
   if (!invoiceNo) return { ok: false, error: 'Could not allocate an invoice number. Please try again.' }
 
-  // Optional: set the status of this customer's CRM lead(s) (matched by mobile number). Best effort, never blocks the invoice.
-  if (leadStatus) {
+  // Set the status of this customer's CRM lead(s) (matched by mobile number). Best effort, never blocks the invoice.
+  if (chosenStatus) {
     try {
-      const { data: st } = await admin.from('lead_statuses').select('key, name').eq('key', leadStatus).maybeSingle()
-      if (st) {
-        const leads = await findLeadsByPhone(admin, `+${mobile}`, 'id, status')
-        const changing = leads.filter((l: any) => String(l.status || '').toLowerCase() !== st.key)
-        if (changing.length) {
-          const ids = changing.map((l: any) => l.id)
-          await admin.from('leads').update({ status: st.key, updated_at: new Date().toISOString() }).in('id', ids)
-          await admin.from('lead_activities').insert(changing.map((l: any) => ({
-            lead_id: l.id, activity_type: 'Status Changed', details: `${l.status || 'new'} → ${st.key} (invoice ${invoiceNo})`, description: `Status set to ${st.name} from invoice ${invoiceNo}`,
-          })))
-        }
+      const st = chosenStatus as { key: string; name: string }
+      const leads = await findLeadsByPhone(admin, `+${mobile}`, 'id, status')
+      const changing = leads.filter((l: any) => String(l.status || '').toLowerCase() !== st.key)
+      if (changing.length) {
+        const ids = changing.map((l: any) => l.id)
+        await admin.from('leads').update({ status: st.key, updated_at: new Date().toISOString() }).in('id', ids)
+        await admin.from('lead_activities').insert(changing.map((l: any) => ({
+          lead_id: l.id, activity_type: 'Status Changed', details: `${l.status || 'new'} → ${st.key} (invoice ${invoiceNo})`, description: `Status set to ${st.name} from invoice ${invoiceNo}`,
+        })))
       }
     } catch (e) { console.error('receipt: lead status update failed', e) }
   }
@@ -322,13 +333,15 @@ async function loadSavedInvoice(invoiceNo: string): Promise<SavedInvoice | null>
   const { data: r } = await admin.from('payment_receipts').select('*').eq('receipt_no', invoiceNo).maybeSingle()
   if (!r) return null
   const name = `${r.first_name} ${r.surname}`
+  const crmLogo = await loadCrmLogo()
   const pdf = buildReceiptPdf({
     receiptNo: r.receipt_no, customerName: name, mobile: r.mobile, address: r.address ?? '',
     projectName: r.project_name ?? '', plotNo: r.plot_no ?? '', plotArea: r.plot_size ?? '', location: r.location ?? '',
     amount: Number(r.amount), paymentTowards: r.payment_towards ?? '', paymentMode: r.payment_mode ?? '',
     transactionRef: r.transaction_ref ?? '', notes: r.notes ?? '',
     issuedAt: new Date(`${r.invoice_date ?? String(r.created_at).slice(0, 10)}T12:00:00+05:30`),
-    logoDataUrl: await loadDefaultLogo(),
+    logoDataUrl: crmLogo ?? (await loadDefaultLogo()),
+    customLogo: !!crmLogo,
   })
   return {
     name, mobileDigits: String(r.mobile).replace(/\D/g, ''), email: r.email, invoiceNo: r.receipt_no,

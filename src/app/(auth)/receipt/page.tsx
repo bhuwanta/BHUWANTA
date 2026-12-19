@@ -40,6 +40,14 @@ export default async function ReceiptPage() {
   } catch (e) {
     console.error('receipt: could not load lead statuses', e)
   }
+  // The company logo set in the CRM (Settings → Branding)
+  let logoUrl = ''
+  try {
+    const { data } = await createServiceClient().from('crm_settings').select('value').eq('key', 'company_logo_url').maybeSingle()
+    if (/^https:\/\//.test(String(data?.value || ''))) logoUrl = String(data!.value)
+  } catch (e) {
+    console.error('receipt: could not load the CRM logo', e)
+  }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  return <ReceiptClient statuses={statuses} projects={projects} today={today} initialTail={randomInvoiceTail()} />
+  return <ReceiptClient logoUrl={logoUrl} statuses={statuses} projects={projects} today={today} initialTail={randomInvoiceTail()} />
 }
