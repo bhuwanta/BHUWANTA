@@ -65,9 +65,12 @@ async function sendEmail(to: string, name: string, invoiceNo: string, amount: nu
   try {
     const { Resend } = await import('resend')
     const resend = new Resend(process.env.RESEND_API_KEY)
+    const copyTo = (process.env.RECEIPT_COPY_EMAIL || 'info@bhuwanta.com').toLowerCase()
     const { error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com',
       to,
+      // Office copy of every invoice (set RECEIPT_COPY_EMAIL to change it).
+      ...(copyTo && copyTo !== to ? { bcc: copyTo } : {}),
       subject: `Payment invoice ${invoiceNo} - Bhuwanta`,
       html: `
         <div style="font-family:sans-serif;max-width:520px;margin:0 auto;border:1px solid #e8ecf2;border-radius:12px;overflow:hidden">
@@ -85,7 +88,7 @@ async function sendEmail(to: string, name: string, invoiceNo: string, amount: nu
         </div>`,
       attachments: [{ filename: fileName, content: Buffer.from(pdf).toString('base64') }],
     })
-    return error ? { ok: false, message: error.message } : { ok: true, message: `Sent to ${to}` }
+    return error ? { ok: false, message: error.message } : { ok: true, message: `Sent to ${to} (copy to info@bhuwanta.com)` }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : 'Email failed.' }
   }
@@ -109,43 +112,57 @@ async function sendWhatsApp(to: string, name: string, invoiceNo: string, amount:
       return { ok: false, message: upJson?.error?.message || 'Could not upload the invoice to WhatsApp.' }
     }
 
-    // 2. Send it. An approved template (WHATSAPP_RECEIPT_TEMPLATE) is required
-    //    to start a conversation; without one, WhatsApp only delivers if the
-    //    customer messaged in the last 24 hours.
+    // 2. Send it. WhatsApp only lets a business message someone first through
+    //    an approved template (WHATSAPP_RECEIPT_TEMPLATE: a document header and
+    //    3 body variables - name, amount, invoice no.). If that is unset or is
+    //    rejected, send the PDF directly, which reaches anyone who messaged
+    //    Bhuwanta in the last 24 hours.
+    const send = (payload: object) =>
+      fetch(`${GRAPH}/${phoneId}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).then(async (r) => ({ ok: r.ok, json: await r.json().catch(() => ({})) }))
+
     const template = process.env.WHATSAPP_RECEIPT_TEMPLATE
-    const caption = `Dear ${name}, we have received Rs. ${formatAmount(amount)}. Invoice No.: ${invoiceNo}. Thank you - Bhuwanta`
-    const payload = template
-      ? {
-          messaging_product: 'whatsapp', to, type: 'template',
-          template: {
-            name: template,
-            language: { code: process.env.WHATSAPP_RECEIPT_TEMPLATE_LANG || 'en' },
-            components: [
-              { type: 'header', parameters: [{ type: 'document', document: { id: upJson.id, filename: fileName } }] },
-              { type: 'body', parameters: [
-                { type: 'text', text: name },
-                { type: 'text', text: `Rs. ${formatAmount(amount)}` },
-                { type: 'text', text: invoiceNo },
-              ] },
-            ],
-          },
-        }
-      : {
-          messaging_product: 'whatsapp', to, type: 'document',
-          document: { id: upJson.id, filename: fileName, caption },
-        }
-    const res = await fetch(`${GRAPH}/${phoneId}/messages`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-    const json = await res.json().catch(() => ({}))
-    if (res.ok) return { ok: true, message: `Sent to +${to}` }
-    const code = json?.error?.code
-    if (code === 131047 || code === 131026) {
-      return { ok: false, message: 'Not delivered: this number has not messaged Bhuwanta in the last 24 hours, so WhatsApp needs an approved template to reach them (or they are not on WhatsApp).' }
+    let templateError = ''
+    if (template) {
+      const r = await send({
+        messaging_product: 'whatsapp', to, type: 'template',
+        template: {
+          name: template,
+          language: { code: process.env.WHATSAPP_RECEIPT_TEMPLATE_LANG || 'en' },
+          components: [
+            { type: 'header', parameters: [{ type: 'document', document: { id: upJson.id, filename: fileName } }] },
+            { type: 'body', parameters: [
+              { type: 'text', text: name },
+              { type: 'text', text: `Rs. ${formatAmount(amount)}` },
+              { type: 'text', text: invoiceNo },
+            ] },
+          ],
+        },
+      })
+      if (r.ok) return { ok: true, message: `Sent to +${to}` }
+      templateError = r.json?.error?.error_data?.details || r.json?.error?.message || 'template rejected'
+      console.error('WhatsApp receipt template failed:', r.json?.error)
     }
-    return { ok: false, message: json?.error?.message || 'WhatsApp rejected the message.' }
+
+    const caption = `Dear ${name}, we have received Rs. ${formatAmount(amount)}. Invoice No.: ${invoiceNo}. Thank you - Bhuwanta Developers`
+    const r = await send({
+      messaging_product: 'whatsapp', to, type: 'document',
+      document: { id: upJson.id, filename: fileName, caption },
+    })
+    if (r.ok) return { ok: true, message: `Sent to +${to}` }
+    const code = r.json?.error?.code
+    if (code === 131047 || code === 131026) {
+      return {
+        ok: false,
+        message: template
+          ? `Not delivered. Template "${template}" failed (${templateError}) and this number has not messaged Bhuwanta in the last 24 hours.`
+          : 'Not delivered: this number has not messaged Bhuwanta in the last 24 hours, and no approved WhatsApp template is set up yet.',
+      }
+    }
+    return { ok: false, message: r.json?.error?.message || 'WhatsApp rejected the message.' }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : 'WhatsApp failed.' }
   }
