@@ -392,7 +392,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
       }
       pin('r:project', region.project.lat, region.project.lon, 200, sceneMode === 'rings' ? 6000 : 2600)
       if (sceneMode === 'nearby') region.labels?.forEach((b, i) => pin(`r:lbl:${i}`, b.lat, b.lon, 190, 0))
-      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 1300))
+      if (sceneMode === 'nearby') region.landmarks.forEach((l, i) => pin(`r:lm:${i}`, l.lat, l.lon, 120 - i, 0))
       if (sceneMode === 'rings') {
         region.cities.forEach((c, i) => pin(`r:city:${i}`, c.lat, c.lon, c.k === 'city' ? 110 : 60))
         const [oLat, oLon] = region.orr.nearest ?? [17.2183, 78.3823] // older files: Vian Valley's nearest ORR point
@@ -626,32 +626,23 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <div key={l.n} ref={setRef(`r:lm:${i}`)} style={{ visibility: 'hidden' }} className="absolute left-0 top-0 will-change-transform">
                 {(() => {
                   const hue = landmarkHue(l.n, l.k)
-                  const when = l.km != null ? `${l.bmin ?? l.min} MIN` : null
                   return (
+                    // Just a pin on the map; the name and time sit in the Nearby locations list, joined by a line.
                     <button
                       type="button"
+                      data-lm={l.n}
                       onClick={() => setOpenHighlight({ n: l.n, sub: l.sub, k: l.k, min: l.min, bmin: l.bmin, points: l.points, pinned: true })}
-                      className="pointer-events-auto relative flex min-h-[44px] max-w-[210px] touch-manipulation cursor-pointer items-center gap-2 rounded-[18px] border-2 px-2 py-1.5 text-left transition hover:brightness-105 desk:max-w-[250px] desk:gap-2.5 desk:px-2.5 desk:py-2"
-                      style={{ borderColor: hue, background: `linear-gradient(180deg,#ffffff,${hue}22)`, boxShadow: `0 0 0 3px ${hue}44, 0 0 22px ${hue}aa, 0 0 48px ${hue}66` }}
+                      className="pointer-events-auto flex touch-manipulation cursor-pointer flex-col items-center p-1.5 transition hover:scale-110"
                       aria-label={`${l.n}: show details`}
                     >
                       <span
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[17px] leading-none shadow-inner desk:h-10 desk:w-10 desk:text-xl"
-                        style={{ background: `linear-gradient(145deg,${hue}55,${hue}bb)` }}
+                        className="grid h-9 w-9 place-items-center rounded-full border-2 border-white text-lg leading-none shadow-lg"
+                        style={{ background: hue, boxShadow: `0 0 0 3px ${hue}55, 0 4px 14px rgba(0,0,0,.35)` }}
                         aria-hidden
                       >
                         {landmarkIcon(l.n, l.k)}
                       </span>
-                      <span className="h-8 w-px shrink-0 desk:h-9" style={{ background: `${hue}66` }} />
-                      <span className="min-w-0">
-                        <span className="block whitespace-normal text-[10.5px] font-black uppercase leading-[1.15] tracking-wide text-slate-900 desk:text-[12.5px]">{l.n}</span>
-                        {when && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold text-slate-800 desk:text-[11px]" style={{ background: `${hue}30` }}>
-                            <span aria-hidden>⏱</span> {when}
-                          </span>
-                        )}
-                      </span>
-                      <span className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2" style={{ borderColor: hue, background: '#f6f6f6' }} aria-hidden />
+                      <span className="-mt-1 h-3 w-3 rotate-45 border-b-2 border-r-2 border-white" style={{ background: hue }} aria-hidden />
                     </button>
                   )
                 })()}
@@ -1162,6 +1153,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
                     <button
                       type="button"
                       onClick={() => setOpenHighlight(l)}
+                      data-hl={l.pinned ? l.n : undefined}
+                      data-hue={landmarkHue(l.n, l.k)}
                       className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/10"
                       aria-label={`${l.n}: show details`}
                     >
@@ -1181,6 +1174,8 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           )}
         </aside>
       )}
+
+      {panel === 'nearby' && <NearbyConnectors />}
 
       {/* ORR & RRR */}
       {panel === 'rings' && region && (
@@ -1320,6 +1315,66 @@ function MenuPill({ n, icon, label, color, active, onClick, href }: MenuItemProp
     <button type="button" onClick={onClick} className={cls} aria-pressed={active}>
       {inner}
     </button>
+  )
+}
+
+/**
+ * Lines with arrows at both ends, joining each map pin to its row in the Nearby locations list.
+ * Redrawn every frame while the list is open, since the camera and the list both move.
+ */
+function NearbyConnectors() {
+  const svgRef = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    let frame = 0
+    const draw = () => {
+      frame = requestAnimationFrame(draw)
+      const svg = svgRef.current
+      if (!svg) return
+      const parts: string[] = []
+      document.querySelectorAll<HTMLElement>('[data-hl]').forEach((row) => {
+        const name = row.dataset.hl
+        const pin = Array.from(document.querySelectorAll<HTMLElement>('[data-lm]')).find((el) => el.dataset.lm === name)
+        const holder = pin?.parentElement
+        if (!pin || !holder || holder.style.visibility === 'hidden') return
+        // only rows scrolled into view inside the list get a line
+        const list = row.closest('aside')?.getBoundingClientRect()
+        const r = row.getBoundingClientRect()
+        const cy = (r.top + r.bottom) / 2
+        if (!list || cy < list.top + 8 || cy > list.bottom - 8) return
+        const pr = pin.getBoundingClientRect()
+        const px = (pr.left + pr.right) / 2
+        const py = pr.top + 20 // the pin's round head
+        // leave the list from the side facing the pin
+        let rx: number, ry: number
+        if (px > list.right) [rx, ry] = [list.right + 2, cy]
+        else if (px < list.left) [rx, ry] = [list.left - 2, cy]
+        else if (py < list.top) [rx, ry] = [(r.left + r.right) / 2, list.top - 2]
+        else return
+        const hue = row.dataset.hue ?? '#94a3b8'
+        const mx = (rx + px) / 2
+        // stop at the edge of the pin's head so the arrowhead shows beside it, not under it
+        const sideways = Math.abs(rx - px) > Math.abs(ry - py)
+        const ex = sideways ? px + (rx < px ? -21 : 21) : px
+        const ey = sideways ? py : py + (ry < py ? -21 : 21)
+        const d = sideways ? `M${rx},${ry} C${mx},${ry} ${mx},${ey} ${ex},${ey}` : `M${rx},${ry} C${rx},${(ry + ey) / 2} ${ex},${(ry + ey) / 2} ${ex},${ey}`
+        // one arrowhead per line, in its colour (context-stroke is not supported everywhere)
+        const id = `nb-arrow-${parts.length}`
+        parts.push(
+          `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${hue}"/></marker>` +
+            `<path d="${d}" fill="none" stroke="${hue}" stroke-width="2" stroke-opacity="0.9" marker-start="url(#${id})" marker-end="url(#${id})"/>`,
+        )
+      })
+      const g = svg.querySelector('g')
+      const html = parts.join('')
+      if (g && g.innerHTML !== html) g.innerHTML = html
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <svg ref={svgRef} className="pointer-events-none fixed inset-0 z-[35] h-full w-full" aria-hidden>
+      <g />
+    </svg>
   )
 }
 
