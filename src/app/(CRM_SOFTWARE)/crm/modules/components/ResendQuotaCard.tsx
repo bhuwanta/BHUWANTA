@@ -1,26 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Mail, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { getResendQuota, type ResendQuota } from '../resend-quota'
 
-function Meter({ label, used, limit, resets }: { label: string; used: number; limit: number; resets: string }) {
-  const left = Math.max(0, limit - used)
-  const pct = Math.min(100, Math.round((used / limit) * 100))
-  const tone = pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-emerald-500'
-  return (
-    <div className="flex-1 min-w-[220px]">
-      <div className="flex items-baseline justify-between">
-        <span className="text-sm font-medium text-[#5a6a82]">{label}</span>
-        <span className="text-xs text-[#5a6a82]">{used} / {limit} used</span>
-      </div>
-      <div className="mt-1 text-2xl font-bold text-[#0f1d33]">{left.toLocaleString()} <span className="text-sm font-medium text-[#5a6a82]">left</span></div>
-      <div className="mt-2 h-2 rounded-full bg-[#e8ecf2] overflow-hidden"><div className={`h-full ${tone}`} style={{ width: `${pct}%` }} /></div>
-      <p className="mt-1 text-[11px] text-[#5a6a82]">Resets {new Date(resets).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
-    </div>
-  )
-}
-
+/** Compact "emails left" strip shown inside the Automated Report Emails module. */
 export default function ResendQuotaCard() {
   const [q, setQ] = useState<ResendQuota | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -34,23 +18,21 @@ export default function ResendQuotaCard() {
   }, [])
   useEffect(() => { load() }, [load])
 
+  const tone = (used: number, limit: number) => used / limit >= 0.9 ? 'text-red-600' : used / limit >= 0.7 ? 'text-amber-600' : 'text-emerald-700'
+  const left = (used: number, limit: number) => Math.max(0, limit - used).toLocaleString('en-IN')
+
   return (
-    <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm p-5">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <Mail className="h-5 w-5 text-[#c4a55a]" />
-          <h2 className="text-lg font-medium text-[#0f1d33]">Resend Email Quota</h2>
-        </div>
-        <button onClick={load} disabled={loading} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#5a6a82] hover:bg-[#f3f5f8] disabled:opacity-50" aria-label="Refresh">
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
-      </div>
-      {err ? <p className="text-sm text-red-600">{err}</p> : !q ? <p className="text-sm text-[#5a6a82]">Loading…</p> : (
-        <div className="flex flex-wrap gap-6">
-          <Meter label="Today" used={q.dailyUsed} limit={q.dailyLimit} resets={q.dailyResetsAt} />
-          <Meter label="This month" used={q.monthlyUsed} limit={q.monthlyLimit} resets={q.monthlyResetsAt} />
-        </div>
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2 text-xs text-[#5a6a82]">
+      <span className="font-semibold text-[#1e3a5f]">Emails left</span>
+      {err ? <span className="text-red-600">{err}</span> : !q ? <span>Loading…</span> : (
+        <>
+          <span>Today <strong className={tone(q.dailyUsed, q.dailyLimit)}>{left(q.dailyUsed, q.dailyLimit)}</strong> / {q.dailyLimit.toLocaleString('en-IN')}</span>
+          <span>This month <strong className={tone(q.monthlyUsed, q.monthlyLimit)}>{left(q.monthlyUsed, q.monthlyLimit)}</strong> / {q.monthlyLimit.toLocaleString('en-IN')}</span>
+        </>
       )}
+      <button onClick={load} disabled={loading} aria-label="Refresh email quota" className="ml-auto rounded p-1 hover:bg-[#e8ecf2] disabled:opacity-50">
+        <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+      </button>
     </div>
   )
 }
