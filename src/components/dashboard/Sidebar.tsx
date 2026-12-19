@@ -132,13 +132,17 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
       </nav>
       <div className={cn("border-t border-[#e8ecf2] p-4 flex flex-col gap-3", isCollapsed ? "items-center" : "")}>
         {!isCollapsed && userEmail && (
-          <div className="flex flex-col px-1">
+          <div className="flex flex-col gap-1.5 px-1">
             <span className="text-sm font-semibold text-[#0f1d33] truncate">
               {userName || 'User'}
             </span>
-            <span className="text-xs text-[#5a6a82] truncate">
-              {userEmail}
-            </span>
+            {/* Labels share one column width so the colons and values line up */}
+            <dl className="grid grid-cols-[3rem_1fr] gap-x-1 gap-y-1 text-xs">
+              <dt className="font-medium text-[#8a99ad]">Email :</dt>
+              <dd className="min-w-0 truncate text-[#5a6a82]" title={userEmail}>{userEmail}</dd>
+              <dt className="font-medium text-[#8a99ad]">Role :</dt>
+              <dd className="min-w-0 truncate font-semibold text-[#0f1d33]">{userRole}</dd>
+            </dl>
           </div>
         )}
         
