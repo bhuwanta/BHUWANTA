@@ -13,18 +13,22 @@ export interface SendSummary { sent: number; failed: number; skipped: number; er
 
 const COLS = 'id, name, phone, email, project, status, source_page, created_at'
 
-async function applyFilters(query: any, f: BulkFilters) {
+/** Source filter → PostgREST "or" parts (terms come from Modules → Lead Sources; Unassigned = none / 'contact'). */
+async function sourceParts(source?: string): Promise<string[]> {
+  if (!source || source === 'all') return []
+  const { data: row } = await createServiceClient().from('lead_sources').select('key, match_terms').eq('key', source).maybeSingle()
+  const parts: string[] = []
+  ;((row as any)?.match_terms || [source]).forEach((t: string) => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) parts.push(`source_page.ilike.%${c}%`) })
+  if (source === 'unassigned') parts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
+  return parts
+}
+
+// Synchronous on purpose: a Supabase query builder is thenable, so returning it from an async function would run it.
+function applyFilters(query: any, f: BulkFilters, srcParts: string[]) {
   const search = (f.search || '').replace(/[,()*%]/g, ' ').trim()
   if (search) query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%,email.ilike.%${search}%,project.ilike.%${search}%`)
   if (f.status && f.status !== 'all') query = query.eq('status', f.status.toLowerCase())
-  if (f.source && f.source !== 'all') {
-    // Same rules as the Leads page: terms come from Modules → Lead Sources; Unassigned = none / 'contact'
-    const { data: row } = await createServiceClient().from('lead_sources').select('key, match_terms').eq('key', f.source).maybeSingle()
-    const parts: string[] = []
-    ;((row as any)?.match_terms || [f.source]).forEach((t: string) => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) parts.push(`source_page.ilike.%${c}%`) })
-    if (f.source === 'unassigned') parts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
-    if (parts.length) query = query.or(parts.join(','))
-  }
+  if (srcParts.length) query = query.or(srcParts.join(','))
   return query
 }
 
@@ -45,7 +49,7 @@ export async function getBulkLeads(filters: BulkFilters, page = 1, size = 25): P
   await requireAccess('bulk_sender')
   const p = Math.max(1, page), n = Math.min(Math.max(1, size), 100)
   let q = createServiceClient().from('leads').select(COLS, { count: 'exact' })
-  q = await applyFilters(q, filters)
+  q = applyFilters(q, filters, await sourceParts(filters.source))
   const { data, count, error } = await q.order('created_at', { ascending: false }).range((p - 1) * n, p * n - 1)
   if (error) return { data: [], count: 0 }
   return { data: (data || []) as BulkLead[], count: count || 0 }
@@ -55,7 +59,7 @@ export async function getBulkLeads(filters: BulkFilters, page = 1, size = 25): P
 export async function getBulkLeadsForSelection(filters: BulkFilters): Promise<{ data: BulkLead[]; total: number }> {
   await requireAccess('bulk_sender')
   let q = createServiceClient().from('leads').select(COLS, { count: 'exact' })
-  q = await applyFilters(q, filters)
+  q = applyFilters(q, filters, await sourceParts(filters.source))
   const { data, count } = await q.order('created_at', { ascending: false }).limit(OUTREACH_MAX_LEADS)
   return { data: (data || []) as BulkLead[], total: count || 0 }
 }
