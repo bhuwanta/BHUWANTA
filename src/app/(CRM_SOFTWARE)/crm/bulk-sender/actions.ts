@@ -5,6 +5,8 @@ import { requireAccess, requireCrmAction, getCrmStaff } from '@/lib/auth/permiss
 import { OUTREACH_MAX_LEADS, personalize, isValidEmail, textToEmailHtml, type OutreachLead } from '@/lib/outreach'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { splitByWindow, windowStart } from '@/lib/whatsapp-window'
+import { renderBody } from '@/lib/template-format'
+import { sendTemplateMessage } from '@/lib/whatsapp-templates'
 import { emailConfigured, sendEmails, whatsappConfigured, sendWhatsAppText, sendWhatsAppTemplate } from '@/lib/bulk-send'
 
 export interface BulkFilters { search?: string; source?: string; status?: string }
@@ -175,4 +177,47 @@ export async function sendWhatsAppViaBot(ids: string[], message: string): Promis
   }
   await logMany(logs)
   return { sent, failed, skipped: noPhone.length, outside: 0, errors: Array.from(errors).slice(0, 3) }
+}
+
+export interface SendableTemplate {
+  id: string; name: string; display_name: string | null; language: string; category: string; body: string
+  header_type: string; header_media_url: string | null; email_subject: string | null
+}
+
+/** Templates the Bulk Sender can use. WhatsApp: approved ones only. Email: any template with the Email channel on. */
+export async function getSendableTemplates(channel: 'whatsapp' | 'email'): Promise<SendableTemplate[]> {
+  await requireAccess('bulk_sender')
+  const { data } = await createServiceClient().from('message_templates')
+    .select('id, name, display_name, language, category, body, header_type, header_media_url, email_subject, status, channels, has_numbered_variables')
+    .contains('channels', [channel]).order('created_at', { ascending: false })
+  return ((data || []) as any[])
+    .filter((t) => channel === 'email' ? !!t.email_subject : t.status === 'APPROVED' && !t.has_numbered_variables && (!['IMAGE', 'VIDEO', 'DOCUMENT'].includes(t.header_type) || !!t.header_media_url))
+    .map(({ status, channels, has_numbered_variables, ...t }) => t as SendableTemplate)
+}
+
+/** Sends one approved WhatsApp template to every selected lead. Template messages are paid, so there is no free-window split. */
+export async function sendWhatsAppTemplateToLeads(ids: string[], templateId: string): Promise<SendSummary | { error: string }> {
+  try { await requireCrmAction('bulk_sender', 'edit') } catch { return { error: 'You do not have permission to send messages.' } }
+  if (!whatsappConfigured()) return { error: 'The WhatsApp bot is not set up yet.' }
+  const { data: tpl } = await createServiceClient().from('message_templates').select('*').eq('id', templateId).maybeSingle()
+  const t = tpl as any
+  if (!t || !(t.channels || []).includes('whatsapp')) return { error: 'Template not found.' }
+  if (t.status !== 'APPROVED') return { error: 'This template is not approved by WhatsApp yet.' }
+  if (t.has_numbered_variables) return { error: 'This template cannot be used here.' }
+  const leads = await loadLeads(ids)
+  if (!leads.length) return { error: 'No leads selected.' }
+  const errors = new Set<string>()
+  const logs: { lead_id: string; activity_type: string; details: string }[] = []
+  let sent = 0, failed = 0, skipped = 0
+  const targets = leads.filter((l) => { const ok = !!phoneMatchKey(l.phone); if (!ok) skipped++; return ok })
+  for (let i = 0; i < targets.length; i += 5) {
+    await Promise.all(targets.slice(i, i + 5).map(async (l) => {
+      const text = renderBody(t.body, l)
+      const r = await sendTemplateMessage(phoneMatchKey(l.phone).slice(1), t, l)
+      if (r.ok) sent++; else { failed++; if (r.error) errors.add(r.error) }
+      logs.push({ lead_id: l.id, activity_type: r.ok ? 'Outgoing WhatsApp Message' : 'WhatsApp Failed', details: r.ok ? `[${t.name}] ${text}` : `[${t.name}] ${text} (${r.error || 'failed'})` })
+    }))
+  }
+  await logMany(logs)
+  return { sent, failed, skipped, errors: Array.from(errors).slice(0, 3) }
 }

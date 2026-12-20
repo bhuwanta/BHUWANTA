@@ -30,6 +30,8 @@ import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import type { LeadSource } from './lead-sources-actions'
 import Alerts from './components/Alerts'
+import MessageTemplates from './components/MessageTemplates'
+import type { MessageTemplate } from './templates-actions'
 
 interface ModulesClientProps {
   initialOtpEnabled: boolean
@@ -40,9 +42,11 @@ interface ModulesClientProps {
   users: any[]
   initialLeadStatuses?: LeadStatus[]
   initialLeadSources?: LeadSource[]
+  initialTemplates?: MessageTemplate[]
+  templatesConfigured?: boolean
 }
 
-export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [] }: ModulesClientProps) {
+export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialTemplates = [], templatesConfigured = false }: ModulesClientProps) {
   const [otpEnabled, setOtpEnabled] = useState(initialOtpEnabled)
   const [isPending, startTransition] = useTransition()
   
@@ -436,6 +440,11 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       {/* Lead sources: drive the Leads page source filter + dropdown */}
       <div className="mb-6">
         <LeadSourceManager initialSources={initialLeadSources} />
+      </div>
+
+      {/* Message templates: created here, reviewed by WhatsApp, used in the Bulk Sender */}
+      <div className="mb-6">
+        <MessageTemplates initialTemplates={initialTemplates} configured={templatesConfigured} />
       </div>
 
       {/* System Monitoring & Failure Alerts Module */}

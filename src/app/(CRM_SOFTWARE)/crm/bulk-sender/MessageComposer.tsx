@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { PERSONALIZE_HINT, SMS_DISABLED_MESSAGE, isValidEmail, personalize, whatsappChatUrl, type OutreachLead } from '@/lib/outreach'
 import { getResendQuota, type ResendQuota } from '../modules/resend-quota'
-import { getMessagingSetup, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendWhatsAppViaBot, type SendSummary } from './actions'
+import { getMessagingSetup, getSendableTemplates, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendWhatsAppTemplateToLeads, sendWhatsAppViaBot, type SendableTemplate, type SendSummary } from './actions'
 
 export type MessageChannel = 'email' | 'sms' | 'whatsapp'
 
@@ -36,11 +36,17 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
   const [waWindow, setWaWindow] = useState<{ inWindow: number; outside: number; noPhone: number } | null>(null)
   const [error, setError] = useState('')
   const [quota, setQuota] = useState<ResendQuota | null>(null)
+  const [waTemplates, setWaTemplates] = useState<SendableTemplate[]>([])
+  const [emailTemplates, setEmailTemplates] = useState<SendableTemplate[]>([])
+  const [waTemplateId, setWaTemplateId] = useState('')
+  const waTemplate = waTemplates.find((t) => t.id === waTemplateId) || null
 
   const loadQuota = () => { getResendQuota().then((r) => setQuota(r.success && r.data ? r.data : null)).catch(() => {}) }
   useEffect(() => {
     getMessagingSetup().then(setSetup).catch(() => setSetup({ email: false, waBot: false, waCost: 1 }))
     loadQuota()
+    getSendableTemplates('whatsapp').then(setWaTemplates).catch(() => {})
+    getSendableTemplates('email').then(setEmailTemplates).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -144,6 +150,14 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
           ) : channel === 'email' ? (
             <>
               {!setup.email && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Email isn&apos;t set up yet: add <code>RESEND_API_KEY</code> to the server settings.</p>}
+              {emailTemplates.length > 0 && (
+                <label className="block text-xs font-semibold text-[#5a6a82]">Use a template (optional)
+                  <select value="" onChange={(e) => { const t = emailTemplates.find((x) => x.id === e.target.value); if (t) { setSubject(t.email_subject || ''); setEmailBody(t.body) } }} className={`${input} mt-1`}>
+                    <option value="">Choose a template...</option>
+                    {emailTemplates.map((t) => <option key={t.id} value={t.id}>{t.display_name || t.name}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="block text-xs font-semibold text-[#5a6a82]">Subject
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} placeholder="e.g. Site visit this Sunday, {name}?" className={`${input} mt-1`} />
               </label>
@@ -178,11 +192,40 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
                 <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">The WhatsApp bot isn&apos;t set up yet (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID).</p>
               ) : (
                 <>
+                  {waMode === 'bot' && waTemplates.length > 0 && (
+                    <label className="block text-xs font-semibold text-[#5a6a82]">Template
+                      <select value={waTemplateId} onChange={(e) => setWaTemplateId(e.target.value)} className={`${input} mt-1`}>
+                        <option value="">Write my own message</option>
+                        {waTemplates.map((t) => <option key={t.id} value={t.id}>{t.display_name || t.name} ({t.category === 'UTILITY' ? 'utility' : 'marketing'})</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {waMode === 'bot' && waTemplate ? (
+                    <div className="rounded-lg bg-[#e5ddd5] p-3">
+                      <div className="rounded-lg rounded-tl-none bg-white p-2.5 text-[13px] text-[#111b21] shadow-sm">
+                        {waTemplate.header_type !== 'NONE' && <p className="mb-1 text-[11px] font-semibold text-[#8696a0]">Header: {waTemplate.header_type.toLowerCase()}</p>}
+                        <p className="whitespace-pre-line break-words">{personalize(waTemplate.body, leads[0] || {})}</p>
+                      </div>
+                    </div>
+                  ) : (
                   <label className="block text-xs font-semibold text-[#5a6a82]">Message
                     <textarea value={customText} onChange={(e) => setCustomText(e.target.value)} rows={5} maxLength={2000} placeholder={'Hi {name}, we have a new update on {project}...'} className={`${input} mt-1 py-2`} />
                   </label>
+                  )}
 
-                  {waMode === 'bot' ? (
+                  {waMode === 'bot' && waTemplate ? (
+                    <>
+                      <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+                        <b>💰 Paid template message to {plural(withPhone.length, 'lead')}.</b> About ₹{(setup.waCost * withPhone.length).toLocaleString('en-IN', { maximumFractionDigits: 2 })} in total. Sent to everyone with a mobile number, even those who messaged in the last 24 hours, so the header, buttons and wording stay the same for all.
+                      </p>
+                      <p className="text-[11px] text-[#8a99ad]">Each message is saved in the lead&apos;s WhatsApp activity.</p>
+                      {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
+                      <button type="button" disabled={busy || withPhone.length === 0}
+                        onClick={() => run(() => sendWhatsAppTemplateToLeads(ids, waTemplate.id), 'WhatsApp message')} className={`${sendBtn} bg-[#1ea952] hover:bg-[#178a43]`}>
+                        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send template{withPhone.length > 1 ? ` to ${withPhone.length} leads` : ''}
+                      </button>
+                    </>
+                  ) : waMode === 'bot' ? (
                     <>
                       <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
                         {!waWindow ? (

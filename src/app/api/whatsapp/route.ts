@@ -1,5 +1,6 @@
 import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/evidence'
 import { NextResponse } from 'next/server'
+import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession } from '@/lib/whatsapp/state'
 import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp } from '@/lib/whatsapp/crm'
 import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
@@ -133,6 +134,15 @@ export async function POST(request: Request) {
     const body = JSON.parse(rawBody)
     
     if (body.object === 'whatsapp_business_account') {
+      // Template review results (approved / rejected / paused…) update the Message Templates list.
+      let sawTemplateEvent = false
+      for (const e of body.entry || []) {
+        for (const c of e?.changes || []) {
+          if (await applyTemplateWebhookChange(String(c?.field || ''), c?.value).catch(() => false)) sawTemplateEvent = true
+        }
+      }
+      if (sawTemplateEvent) return new NextResponse('EVENT_RECEIVED', { status: 200 })
+
       const entry = body.entry?.[0]
       const changes = entry?.changes?.[0]
       const value = changes?.value
