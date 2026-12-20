@@ -41,6 +41,9 @@ export interface ProjectRecord {
   updated_at?: string
   active_forms_count?: number
   inactive_forms_count?: number
+  /** Forms whose status on Facebook is ACTIVE / anything else (paused, draft, archived...) */
+  fb_active_forms_count?: number
+  fb_inactive_forms_count?: number
   total_forms_count?: number
   meta_integration?: ProjectMetaIntegration
   invite_pending?: boolean
@@ -71,7 +74,7 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
       { data: pendingTokens }
     ] = await Promise.all([
       supabase.from('meta_clients').select('*').order('created_at', { ascending: false }),
-      supabase.from('meta_forms').select('id, project_id, is_active'),
+      supabase.from('meta_forms').select('id, project_id, is_active, status'),
       supabase.from('project_integrations').select('id, project_id, provider, page_id, page_name, is_connected, webhook_subscribed, last_synced_at'),
       supabase.from('client_connect_tokens').select('project_id').is('used_at', null).gt('expires_at', new Date().toISOString())
     ])
@@ -81,12 +84,15 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
       return { data: [], error: null }
     }
 
-    const formsMap = new Map<string, { active: number, inactive: number }>()
+    const formsMap = new Map<string, { active: number, inactive: number, fbActive: number, fbInactive: number }>()
 
     if (!formsError && forms) {
-      forms.forEach((f: { project_id: string | null; is_active: boolean | null }) => {
+      forms.forEach((f: { project_id: string | null; is_active: boolean | null; status: string | null }) => {
         if (!f.project_id) return
-        const entry = formsMap.get(f.project_id) || { active: 0, inactive: 0 }
+        const entry = formsMap.get(f.project_id) || { active: 0, inactive: 0, fbActive: 0, fbInactive: 0 }
+        // Facebook's own status (saved at the last sync), separate from the CRM switch
+        if (String(f.status || '').toUpperCase() === 'ACTIVE') entry.fbActive += 1
+        else entry.fbInactive += 1
         if (f.is_active !== false) {
           entry.active += 1
         } else {
@@ -106,13 +112,15 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
     const pendingSet = new Set((pendingTokens || []).map((t: any) => t.project_id))
 
     const enriched = (projects || []).map((p: any) => {
-      const counts = formsMap.get(p.id) || { active: 0, inactive: 0 }
+      const counts = formsMap.get(p.id) || { active: 0, inactive: 0, fbActive: 0, fbInactive: 0 }
       const meta = integrationsMap.get(p.id)
       return {
         ...p,
         phone_numbers: Array.isArray(p.phone_numbers) ? p.phone_numbers : [],
         active_forms_count: counts.active,
         inactive_forms_count: counts.inactive,
+        fb_active_forms_count: counts.fbActive,
+        fb_inactive_forms_count: counts.fbInactive,
         total_forms_count: counts.active + counts.inactive,
         meta_integration: meta || undefined,
         invite_pending: pendingSet.has(p.id) && !meta?.is_connected

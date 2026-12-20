@@ -1,19 +1,29 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Loader2, Key, Eye, EyeOff } from 'lucide-react'
+import { Loader2, Key, Eye, EyeOff, PanelLeft, X } from 'lucide-react'
+import SidebarOrderCard from './SidebarOrderCard'
+import BrandingSettings from './BrandingSettings'
+import CompanyNameSettings from './CompanyNameSettings'
 
-export default function SettingsClient() {
+export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isSubmittingRef = useRef(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
 
   const supabase = createClient()
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSidebarOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sidebarOpen])
 
   async function handleUpdatePassword(e: React.FormEvent) {
     e.preventDefault()
@@ -52,14 +62,22 @@ export default function SettingsClient() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-7xl">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Settings</h1>
         <p className="mt-2 text-sm text-[#5a6a82]">
-          Manage your account settings and preferences.
+          Manage your brand appearance, company logo, color palette, and account security.
         </p>
       </div>
       
+      {/* Side-by-side: Branding on the left, company name / password / sidebar order on the right */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7">
+          <BrandingSettings canManageLogo={isSuperAdmin} />
+        </div>
+        <div className="lg:col-span-5 space-y-6">
+          {isSuperAdmin && <CompanyNameSettings />}
+
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
         <div className="border-b border-[#e8ecf2] px-6 py-5">
           <div className="flex items-center gap-2">
@@ -136,6 +154,27 @@ export default function SettingsClient() {
           </form>
         </div>
       </div>
+
+          {/* Tile like the BDCP Settings page: its controls open in a popup */}
+          <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 flex flex-col">
+            <div className="bg-[#f7f8fa] p-2.5 rounded-lg border border-[#e8ecf2] mb-4 self-start"><PanelLeft className="w-5 h-5 text-[#1e3a5f]" /></div>
+            <h2 className="text-base font-bold text-[#0f1d33] mb-1">Sidebar Order</h2>
+            <p className="text-sm text-[#5a6a82] mb-5">Put your most-used pages first. Saved to your account, so it applies every time you sign in.</p>
+            <button type="button" onClick={() => setSidebarOpen(true)}
+              className="w-full py-2 bg-white border border-[#e8ecf2] text-[#0f1d33] font-semibold rounded-lg text-sm hover:bg-[#f3f5f8] transition-colors shadow-sm">Customize</button>
+          </div>
+        </div>
+      </div>
+
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm" onClick={() => setSidebarOpen(false)}>
+          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl animate-in fade-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Sidebar order">
+            <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Close"
+              className="absolute top-3 right-3 z-10 text-[#5a6a82] hover:bg-[#f3f5f8] p-1.5 rounded-lg transition-colors"><X className="w-5 h-5" /></button>
+            <SidebarOrderCard />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

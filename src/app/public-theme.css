@@ -89,9 +89,9 @@
 }
 .brand-artwork {
   position: relative;
-  height: 60px;
+  height: 68px;
   width: auto;
-  aspect-ratio: 1550 / 844;
+  aspect-ratio: 1 / 1;
   display: inline-flex;
   align-items: center;
   max-width: 100%;

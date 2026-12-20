@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Download, FileSpreadsheet, Loader2, Plus, Search, IndianRupee, ReceiptText, CalendarDays, ChevronDown, Trash2, X } from 'lucide-react'
 import type { ReceiptRow } from '@/lib/receipt/saved'
 import { PAYMENT_MODES, PAYMENT_TOWARDS, formatAmount } from '@/lib/receipt/format'
+import CrmSelect from '@/components/ui/CrmSelect'
 import { deleteReceipts, downloadReceiptPdf } from './actions'
 
 const inr = (n: number) => `₹ ${formatAmount(n)}`
@@ -153,20 +154,12 @@ export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows:
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, invoice no., mobile, email, project, plot…" className={`${field} w-full pl-9`} aria-label="Search receipts" />
         </label>
-        <div className="relative">
-        <select value={towards} onChange={(e) => setTowards(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment towards">
-          <option value="">All payment types</option>
-          {PAYMENT_TOWARDS.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
-        <div className="relative">
-        <select value={mode} onChange={(e) => setMode(e.target.value)} className={`${field} w-full cursor-pointer appearance-none pr-10`} aria-label="Payment mode">
-          <option value="">All modes</option>
-          {PAYMENT_MODES.map((m) => <option key={m}>{m}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
-        </div>
+        <CrmSelect value={towards} onChange={setTowards} ariaLabel="Payment towards"
+          options={[{ value: '', label: 'All payment types' }, ...PAYMENT_TOWARDS.map((t) => ({ value: t, label: t }))]}
+          buttonClassName={`${field} flex w-full cursor-pointer items-center justify-between gap-2 text-left`} />
+        <CrmSelect value={mode} onChange={setMode} ariaLabel="Payment mode"
+          options={[{ value: '', label: 'All modes' }, ...PAYMENT_MODES.map((m) => ({ value: m, label: m }))]}
+          buttonClassName={`${field} flex w-full cursor-pointer items-center justify-between gap-2 text-left`} />
         <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={field} aria-label="From date" title="From date" />
         <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={field} aria-label="To date" title="To date" />
         {filtersOn ? (
@@ -206,7 +199,7 @@ export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows:
                       <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} aria-label="Select all" className="h-4 w-4 cursor-pointer accent-[#c4a55a]" />
                     </th>
                   )}
-                  {['Sr. No', 'Invoice No / Date', 'Customer', 'Mobile', 'Project', 'Plot', 'Amount', 'Actions'].map((h) => (
+                  {['Sr. No', 'Invoice No / Date', 'Customer / Mobile', 'Project', 'Plot', 'Amount', 'Actions'].map((h) => (
                     <th key={h} className={`px-4 py-3 font-semibold ${h === 'Amount' ? 'text-right' : ''} ${h === 'Actions' ? 'text-center' : ''}`}>{h}</th>
                   ))}
                 </tr>
@@ -220,9 +213,11 @@ export default function ReceiptsClient({ rows: initialRows, canDelete }: { rows:
                       </td>
                     )}
                     <td className="px-4 py-3 text-[#5a6a82]">{i + 1}</td>
-                    <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</span><span className="text-[#5a6a82]"> · {fmtDate(invDate(r))}</span></td>
-                    <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-[#0f1d33]" title={`${r.first_name} ${r.surname} · ${r.email}`}>{r.first_name} {r.surname}</td>
-                    <td className="px-4 py-3"><a href={`tel:${r.mobile}`} className="text-[#0f1d33] hover:text-[#b08d3e]">{r.mobile}</a></td>
+                    <td className="px-4 py-3"><div className="font-mono text-xs font-semibold text-[#b08d3e]">{r.receipt_no}</div><div className="mt-0.5 text-xs text-[#5a6a82]">{fmtDate(invDate(r))}</div></td>
+                    <td className="max-w-[220px] px-4 py-3" title={`${r.first_name} ${r.surname} · ${r.email}`}>
+                      <div className="truncate font-semibold text-[#0f1d33]">{r.first_name} {r.surname}</div>
+                      <a href={`tel:${r.mobile}`} className="mt-0.5 block text-xs text-[#5a6a82] hover:text-[#b08d3e]">{r.mobile}</a>
+                    </td>
                     <td className="max-w-[170px] truncate px-4 py-3 text-[#0f1d33]" title={`${r.project_name} · ${r.location}`}>{r.project_name}</td>
                     <td className="max-w-[150px] truncate px-4 py-3 text-[#5a6a82]" title={`Plot ${r.plot_no} · ${r.plot_size}`}>{r.plot_no} · {r.plot_size}</td>
                     <td className="px-4 py-3 text-right font-bold text-[#0f1d33]">{inr(Number(r.amount))}</td>

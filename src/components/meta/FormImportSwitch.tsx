@@ -25,7 +25,7 @@ export function FormImportSwitch({ on, onToggle, disabled, onTitle, offTitle }: 
       <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-slate-300'}`}>
         <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
       </span>
-      <span className={`w-14 text-left text-xs font-semibold ${on ? 'text-emerald-700' : 'text-slate-500'}`}>{on ? 'Active' : 'Inactive'}</span>
+      <span className={`w-24 text-left text-xs font-semibold ${on ? 'text-emerald-700' : 'text-slate-500'}`}>CRM: {on ? 'Active' : 'Inactive'}</span>
     </button>
   )
 }

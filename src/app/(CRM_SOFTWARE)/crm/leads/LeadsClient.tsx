@@ -1,12 +1,18 @@
 'use client'
 
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, RefreshCw, AlertTriangle, Loader2 } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
-import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getMetaForms, addMetaForm, deleteMetaForm, updateMetaFormName, getLeads } from './actions'
+import FollowUpButton from '@/components/FollowUpButton'
+import FollowUpDialog from '@/components/FollowUpDialog'
+import { isFollowUpActivity } from '@/lib/lead-follow-up'
+import CrmSelect from '@/components/ui/CrmSelect'
+import { getLeadFormOptions } from './lead-form-options'
+import { normalizeIndianPhoneInput } from '@/lib/phone-input'
+import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
@@ -153,12 +159,16 @@ export default function LeadsClient({
   initialLeads, 
   totalCount = 0, 
   userRole = 'Admin',
-  initialStatuses = []
+  initialStatuses = [],
+  initialSources = [],
+  canEditFollowUps = false
 }: { 
   initialLeads: any[]
   totalCount?: number
   userRole?: string
   initialStatuses?: any[]
+  canEditFollowUps?: boolean
+  initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
   const [leads, setLeads] = useState(initialLeads)
@@ -169,6 +179,14 @@ export default function LeadsClient({
   const pageSize = 50
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingLead, setEditingLead] = useState<any | null>(null)
+  const [formOptions, setFormOptions] = useState<{ locations: string[]; projects: { name: string; location: string }[] }>({ locations: [], projects: [] })
+  const [formLocation, setFormLocation] = useState('')
+  const [formProject, setFormProject] = useState('')
+  const [formPhone, setFormPhone] = useState('')
+  const [formStatus, setFormStatus] = useState('new')
+  const [formSource, setFormSource] = useState('Unassigned')
+  const [formNotes, setFormNotes] = useState('')
+  useEffect(() => { getLeadFormOptions().then(setFormOptions).catch(() => {}) }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -212,6 +230,8 @@ export default function LeadsClient({
   // WhatsApp History State
   const [isWhatsappHistoryOpen, setIsWhatsappHistoryOpen] = useState(false)
   const [whatsappLead, setWhatsappLead] = useState<any | null>(null)
+  // Follow ups are separate from status: the Follow up button opens this popup
+  const [followUpLead, setFollowUpLead] = useState<any | null>(null)
   const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -234,46 +254,17 @@ export default function LeadsClient({
   // Bulk Selection State
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
   
-  // Meta Settings State
-  const [isMetaSettingsOpen, setIsMetaSettingsOpen] = useState(false)
-  const [metaForms, setMetaForms] = useState<any[]>([])
-  const [newFormId, setNewFormId] = useState('')
-  const [newFormName, setNewFormName] = useState('')
-  const [editingMetaFormId, setEditingMetaFormId] = useState<string | null>(null)
-  const [editingMetaFormName, setEditingMetaFormName] = useState('')
-  const [isMetaLoading, setIsMetaLoading] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [syncCountdown, setSyncCountdown] = useState(15 * 60) // 15 minutes
   
   // Mutex refs to synchronously prevent double clicks
   const isSubmittingLeadRef = useRef(false)
   const isDeletingLeadRef = useRef(false)
   const isBulkDeletingRef = useRef(false)
   const isExportingCsvRef = useRef(false)
-  const isSyncingRef = useRef(false)
-  const isMetaLoadingRef = useRef(false)
   
   // Sort State
   type SortField = 'created_at' | 'name' | 'phone' | 'source_page' | 'status'
   const [sortField, setSortField] = useState<SortField>('created_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-
-  // Countdown Effect
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSyncCountdown(prev => {
-        if (prev <= 1) return 15 * 60;
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatCountdown = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   useEffect(() => {
     const supabase = createClient()
@@ -327,12 +318,15 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormStatus('new'); setFormSource('Unassigned')
     setError('')
     setIsModalOpen(true)
   }
 
   const openEditModal = (lead: any) => {
     setEditingLead(lead)
+    setFormLocation(lead.location || ''); setFormProject(lead.project || ''); setFormStatus(lead.status || 'new'); setFormSource(lead.source_page || 'Unassigned')
+    setFormPhone(normalizeIndianPhoneInput(String(lead.phone || '')).slice(-10)); setFormNotes(lead.message || '')
     setError('')
     setIsModalOpen(true)
   }
@@ -342,106 +336,17 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
+  // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
+  const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
+
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
     setIsWhatsappHistoryOpen(true)
     setIsLoadingActivities(true)
     const { data } = await getLeadActivities(lead.id)
-    setWhatsappActivities(data || [])
+    // Follow-up notes live in the Follow up → History tab, not in the message history
+    setWhatsappActivities((data || []).filter((a: any) => !isFollowUpActivity(a.activity_type)))
     setIsLoadingActivities(false)
-  }
-
-  const openMetaSettings = async () => {
-    setIsMetaSettingsOpen(true)
-    setIsMetaLoading(true)
-    const { data } = await getMetaForms()
-    setMetaForms(data || [])
-    setIsMetaLoading(false)
-  }
-
-  const handleAddMetaForm = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (isMetaLoadingRef.current) return
-    if (!newFormId.trim()) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await addMetaForm(newFormId, newFormName)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setNewFormId('')
-        setNewFormName('')
-        const { data } = await getMetaForms()
-        setMetaForms(data || [])
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
-  const handleDeleteMetaForm = async (id: string) => {
-    if (isMetaLoadingRef.current) return
-    if (!confirm('Remove this Form ID?')) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await deleteMetaForm(id)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setMetaForms(metaForms.filter(f => f.id !== id))
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
-  const handleUpdateMetaFormName = async (id: string) => {
-    if (isMetaLoadingRef.current) return
-    if (!editingMetaFormId) return
-    isMetaLoadingRef.current = true
-    setIsMetaLoading(true)
-    try {
-      const res = await updateMetaFormName(id, editingMetaFormName)
-      if (res.error) {
-        alert(res.error)
-      } else {
-        setMetaForms(metaForms.map(f => f.id === id ? { ...f, name: editingMetaFormName } : f))
-        setEditingMetaFormId(null)
-      }
-    } finally {
-      isMetaLoadingRef.current = false
-      setIsMetaLoading(false)
-    }
-  }
-
-  const handleManualSync = async () => {
-    if (isSyncingRef.current) return
-    isSyncingRef.current = true
-    setIsSyncing(true)
-    setSyncCountdown(15 * 60)
-    try {
-      const res = await fetch('/api/cron/meta-sync')
-      const data = await res.json()
-      if (data.error) {
-        alert('Sync error: ' + data.error)
-      } else {
-        let msg = `Sync complete! Processed ${data.processed || 0} leads from Meta (duplicates skipped).`
-        if (data.errors && data.errors.length > 0) {
-          msg += '\n\nHowever, some forms had errors:\n' + data.errors.join('\n')
-        }
-        alert(msg)
-        router.refresh()
-      }
-    } catch (err) {
-      alert('Failed to sync leads.')
-    } finally {
-      isSyncingRef.current = false
-      setIsSyncing(false)
-    }
   }
 
   const closeWhatsappHistory = () => {
@@ -458,16 +363,15 @@ export default function LeadsClient({
         if (isBulkDeleteModalOpen) setIsBulkDeleteModalOpen(false)
         if (isModalOpen) closeModal()
         if (isWhatsappHistoryOpen) closeWhatsappHistory()
-        if (isMetaSettingsOpen) setIsMetaSettingsOpen(false)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen])
 
   // Prevent background scrolling when modal overlays are active
   useEffect(() => {
-    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isWhatsappHistoryOpen || isMetaSettingsOpen)
+    const anyModalOpen = Boolean(leadToDelete || isBulkDeleteModalOpen || isModalOpen || isWhatsappHistoryOpen)
     if (anyModalOpen) {
       const orig = document.body.style.overflow
       document.body.style.overflow = 'hidden'
@@ -475,7 +379,7 @@ export default function LeadsClient({
         document.body.style.overflow = orig
       }
     }
-  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen, isMetaSettingsOpen])
+  }, [leadToDelete, isBulkDeleteModalOpen, isModalOpen, isWhatsappHistoryOpen])
 
   const toggleSelectAll = () => {
     if (selectedLeadIds.length === filteredLeads.length && filteredLeads.length > 0) {
@@ -749,26 +653,77 @@ export default function LeadsClient({
             <Plus className="mr-2 h-4 w-4" />
             Add Lead
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center w-full sm:w-auto justify-center gap-1.5 rounded-lg bg-[#002935] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer"
+            title="Export leads as PDF, Excel, or CSV with custom columns"
+          >
+            <Download className="h-4 w-4 text-[#c4a55a]" />
+            Export
+          </button>
         </div>
       </div>
 
       <div className="flex flex-col gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm">
-        {/* Row 1: Search Bar & Actions */}
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full">
-          <div className="relative flex-1 w-full">
-            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
-              <Search className="h-4 w-4 text-[#5a6a82]" />
+        {/* Source & Date Filters */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Source Filter Group */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 w-full lg:w-auto">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
+              Filter by Source:
+            </span>
+
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+              {/* All Sources: the default (nothing selected), fixed outside the scroll like All Statuses */}
+              <button
+                onClick={() => setSelectedSources([])}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                  selectedSources.length === 0
+                    ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
+                    : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                }`}
+              >
+                All Sources
+              </button>
+              <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
+            <div 
+                className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
+                style={{
+                  scrollbarWidth: 'thin',
+                  scrollbarColor: '#94a3b8 #f1f5f9'
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
+                  {initialSources.map(src => {
+                    const on = selectedSources.includes(src.key)
+                    // Icons only for the three built-in channels; everything else is a plain text pill.
+                    const tone = src.key === 'meta' ? 'bg-blue-50 border-blue-200 text-blue-700 ring-blue-300'
+                      : src.key === 'website' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 ring-emerald-300'
+                      : src.key === 'whatsapp' ? 'bg-green-50 border-green-200 text-green-700 ring-green-300'
+                      : 'bg-[#1e3a5f]/10 border-[#1e3a5f]/30 text-[#1e3a5f] ring-[#1e3a5f]/30'
+                    return (
+                      <button
+                        key={src.key}
+                        onClick={() => toggleSourceFilter(src.key)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
+                          on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
+                        }`}
+                      >
+                        {src.key === 'meta' && <FacebookIcon className="w-3.5 h-3.5" />}
+                        {src.key === 'website' && <Globe className="w-3.5 h-3.5" />}
+                        {src.key === 'whatsapp' && <MessageCircle className="w-3.5 h-3.5" />}
+                        {src.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
-            <input
-              type="text"
-              placeholder="Search leads by name, email, phone, or project..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
-            />
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
+          <div className="flex shrink-0 items-center lg:justify-end">
             {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || searchQuery) && (
               <button
                 onClick={() => {
@@ -778,149 +733,12 @@ export default function LeadsClient({
                   setEndDate('')
                   setSearchQuery('')
                 }}
-                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors border border-red-200"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-colors border border-red-200"
                 title="Reset all active filters"
               >
                 <FilterX className="w-3.5 h-3.5" /> Clear All Filters
               </button>
             )}
-
-            {userRole === 'Super Admin' && (
-              <>
-                <button
-                  onClick={handleManualSync}
-                  disabled={isSyncing}
-                  className="inline-flex items-center gap-1.5 justify-center rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 disabled:pointer-events-none transition-colors"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                  {isSyncing ? 'Syncing...' : `Sync Meta (${formatCountdown(syncCountdown)})`}
-                </button>
-                <button
-                  onClick={openMetaSettings}
-                  className="inline-flex items-center gap-1.5 justify-center rounded-lg bg-[#f3f5f8] border border-[#e8ecf2] px-3 py-2 sm:px-3.5 sm:py-1.5 text-xs font-semibold text-[#1e3a5f] hover:bg-[#e8ecf2] transition-colors"
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                  Meta Setup
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsExportModalOpen(true)}
-              className={`${userRole === 'Super Admin' ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:w-auto'} inline-flex items-center gap-1.5 justify-center rounded-lg bg-[#002935] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#003847] transition-all cursor-pointer`}
-              title="Export leads as PDF, Excel, or CSV with custom columns"
-            >
-              <Download className="h-3.5 w-3.5 text-[#c4a55a]" />
-              Export
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Source & Date Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2.5 border-t border-[#f0f3f7]">
-          {/* Source Filter Group */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 w-full lg:w-auto">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
-              Filter by Source:
-            </span>
-
-            <div 
-              className="overflow-x-auto pb-1.5 pt-0.5 w-full sm:w-auto min-w-0"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#94a3b8 #f1f5f9'
-              }}
-            >
-              <div className="flex items-center gap-1.5 min-w-max py-0.5">
-                <button
-                  onClick={() => toggleSourceFilter('meta')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('meta')
-                      ? 'bg-blue-50 border-blue-200 text-blue-700 font-semibold ring-1 ring-blue-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <FacebookIcon className="w-3.5 h-3.5" /> Meta
-                </button>
-
-                <button
-                  onClick={() => toggleSourceFilter('website')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('website')
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-semibold ring-1 ring-emerald-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" /> Website
-                </button>
-
-                <button
-                  onClick={() => toggleSourceFilter('whatsapp')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
-                    selectedSources.includes('whatsapp')
-                      ? 'bg-green-50 border-green-200 text-green-700 font-semibold ring-1 ring-green-300'
-                      : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Date Filter Group */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t border-[#f0f3f7] lg:border-t-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
-              Date:
-            </span>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex bg-[#f3f5f8] rounded-lg p-0.5 border border-[#e8ecf2] shrink-0">
-                <button
-                  onClick={() => {
-                    setDateFilterType('single')
-                    setEndDate('')
-                  }}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                    dateFilterType === 'single'
-                      ? 'bg-[#0f1d33] text-white shadow-xs'
-                      : 'text-[#5a6a82] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  Single Date
-                </button>
-                <button
-                  onClick={() => setDateFilterType('range')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                    dateFilterType === 'range'
-                      ? 'bg-[#0f1d33] text-white shadow-xs'
-                      : 'text-[#5a6a82] hover:text-[#0f1d33]'
-                  }`}
-                >
-                  Date Range
-                </button>
-              </div>
-
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
-              />
-
-              {dateFilterType === 'range' && (
-                <>
-                  <span className="text-[#5a6a82] text-xs shrink-0">to</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
-                  />
-                </>
-              )}
-            </div>
           </div>
         </div>
 
@@ -976,23 +794,68 @@ export default function LeadsClient({
             </div>
           </div>
         </div>
+
+        {/* Date filter: its own row, below Status */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
+              Date:
+            </span>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex bg-[#f3f5f8] rounded-lg p-0.5 border border-[#e8ecf2] shrink-0">
+                <button
+                  onClick={() => {
+                    setDateFilterType('single')
+                    setEndDate('')
+                  }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                    dateFilterType === 'single'
+                      ? 'bg-[#0f1d33] text-white shadow-xs'
+                      : 'text-[#5a6a82] hover:text-[#0f1d33]'
+                  }`}
+                >
+                  Single Date
+                </button>
+                <button
+                  onClick={() => setDateFilterType('range')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                    dateFilterType === 'range'
+                      ? 'bg-[#0f1d33] text-white shadow-xs'
+                      : 'text-[#5a6a82] hover:text-[#0f1d33]'
+                  }`}
+                >
+                  Date Range
+                </button>
+              </div>
+
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
+              />
+
+              {dateFilterType === 'range' && (
+                <>
+                  <span className="text-[#5a6a82] text-xs shrink-0">to</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Component Just Above the Table: Number of leads for active filter */}
+      {/* Active filters (the lead count itself now sits in the table header) */}
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[#5a6a82]">Showing</span>
-          <span className="inline-flex items-center justify-center font-bold text-[#0f1d33] bg-[#f0f4f9] px-2.5 py-0.5 rounded-md border border-[#d8e2ed] text-xs">
-            {isPageLoading ? (
-              <span className="inline-block w-4 h-3 bg-gray-200 animate-pulse rounded" />
-            ) : (
-              totalLeadsCount
-            )}
-          </span>
-          <span className="text-[#5a6a82]">
-            {totalLeadsCount === 1 ? 'lead' : 'leads'}
-          </span>
-
           {selectedStatus !== 'all' && (() => {
             const currentStatusObj = statuses.find((s: any) => s.key.toLowerCase() === selectedStatus.toLowerCase())
             return (
@@ -1009,7 +872,7 @@ export default function LeadsClient({
 
           {selectedSources.length > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
-              Source: {selectedSources.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')}
+              Source: {selectedSources.map(k => initialSources.find(x => x.key === k)?.name || k).join(', ')}
             </span>
           )}
 
@@ -1041,8 +904,58 @@ export default function LeadsClient({
           </button>
         )}
       </div>
+      )}
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
+        {/* Search sits with the table it filters */}
+        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3 flex items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+              <Search className="h-4 w-4 text-[#5a6a82]" />
+            </div>
+            <input
+              type="text"
+              placeholder="Search leads by name, email, phone, or project..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
+            />
+          </div>
+          {/* Lead count for the current filters */}
+          <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-xs sm:flex">
+            <span className="text-[#5a6a82]">Showing</span>
+            <span className="inline-flex items-center justify-center rounded-md border border-[#d8e2ed] bg-[#f0f4f9] px-2.5 py-0.5 text-xs font-bold text-[#0f1d33]">
+              {isPageLoading ? <span className="inline-block h-3 w-4 animate-pulse rounded bg-gray-200" /> : totalLeadsCount}
+            </span>
+            <span className="text-[#5a6a82]">{totalLeadsCount === 1 ? 'lead' : 'leads'}</span>
+          </div>
+          {/* Page controls, also here at the top (the full footer pager stays below) */}
+          {totalLeadsCount > 0 && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage === 1 || isPageLoading}
+                aria-label="Previous page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[4.5rem] text-center text-xs font-medium text-[#5a6a82] tabular-nums">
+                {currentPage} / {Math.max(1, Math.ceil(totalLeadsCount / pageSize))}
+              </span>
+              <button
+                type="button"
+                onClick={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage * pageSize >= totalLeadsCount || isPageLoading}
+                aria-label="Next page"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-auto">
           <table className="w-full text-xs text-left relative">
@@ -1070,7 +983,7 @@ export default function LeadsClient({
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
                 </th>
                 <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
-                  <div className="flex items-center">Status <SortIcon field="status" /></div>
+                  <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
                 {userRole === 'Super Admin' && (
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
@@ -1161,11 +1074,14 @@ export default function LeadsClient({
                           </>
                         )}
                       </select>
+                      <div className="mt-1.5">
+                        <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                      </div>
                     </td>
                     {userRole === 'Super Admin' && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
-                          {lead.phone && (
+                          {lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
                               className="text-green-600 hover:text-green-700 bg-green-50 p-1.5 rounded-full"
@@ -1277,9 +1193,11 @@ export default function LeadsClient({
                     )}
                   </select>
 
+                  <FollowUpButton lead={lead} canEdit={canEditFollowUps} size="md" onClick={() => setFollowUpLead(lead)} />
+
                   {userRole === 'Super Admin' && (
                     <div className="flex items-center space-x-2">
-                      {lead.phone && (
+                      {lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
                           className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
@@ -1568,111 +1486,51 @@ export default function LeadsClient({
                   />
                 </div>
                 <div>
-                  <label htmlFor="phone" className="block text-sm font-medium text-[#0f1d33] mb-1">Phone</label>
+                  <label htmlFor="phone" className="mb-1 flex items-center justify-between text-sm font-medium text-[#0f1d33]">Phone <span className="text-xs font-normal text-[#8a99ad]">{formPhone.length}/10</span></label>
                   <input
                     type="tel"
                     name="phone"
                     id="phone"
-                    defaultValue={editingLead?.phone}
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="[0-9]{10}"
+                    title="Enter a 10-digit mobile number"
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
                 <div>
                   <label htmlFor="status" className="block text-sm font-medium text-[#0f1d33] mb-1">Status</label>
-                  <select
-                    name="status"
-                    id="status"
-                    defaultValue={editingLead?.status || 'new'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  >
-                    {statuses.length > 0 ? (
-                      statuses.map(s => (
-                        <option key={s.id || s.key} value={s.key}>
-                          {s.name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="new">New</option>
-                        <option value="contacted">Contacted</option>
-                        <option value="uncontacted">Uncontacted</option>
-                        <option value="qualified">Qualified</option>
-                        <option value="rejected">Rejected</option>
-                        <option value="closed">Closed</option>
-                      </>
-                    )}
-                  </select>
+                  <CrmSelect name="status" ariaLabel="Status" value={formStatus} onChange={setFormStatus} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={(statuses.length > 0 ? statuses.map((s: any) => ({ value: s.key, label: s.name })) : [{ value: 'new', label: 'New' }, { value: 'contacted', label: 'Contacted' }, { value: 'qualified', label: 'Qualified' }, { value: 'rejected', label: 'Rejected' }, { value: 'closed', label: 'Closed' }])} />
                 </div>
                 <div>
                   <label htmlFor="source_page" className="block text-sm font-medium text-[#0f1d33] mb-1">Source</label>
-                  <input
-                    type="text"
-                    name="source_page"
-                    id="source_page"
-                    defaultValue={editingLead?.source_page || 'contact'}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <CrmSelect name="source_page" ariaLabel="Source" value={formSource} onChange={setFormSource} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={[...(editingLead?.source_page && !initialSources.some(x => x.name.toLowerCase() === String(editingLead.source_page).toLowerCase()) ? [{ value: String(editingLead.source_page), label: String(editingLead.source_page) }] : []), ...initialSources.map(x => ({ value: x.name, label: x.name }))]} />
                 </div>
                 <div>
                   <label htmlFor="location" className="block text-sm font-medium text-[#0f1d33] mb-1">Location</label>
-                  <input
-                    type="text"
-                    name="location"
-                    id="location"
-                    defaultValue={editingLead?.location}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <CrmSelect name="location" ariaLabel="Location" placeholder="Select location" value={formLocation} onChange={(v) => { setFormLocation(v); setFormProject('') }} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={[{ value: '', label: 'Select location' }, ...(formLocation && !formOptions.locations.includes(formLocation) ? [{ value: formLocation, label: formLocation }] : []), ...formOptions.locations.map(l => ({ value: l, label: l }))]} />
                 </div>
                 <div>
                   <label htmlFor="project" className="block text-sm font-medium text-[#0f1d33] mb-1">Project</label>
-                  <input
-                    type="text"
-                    name="project"
-                    id="project"
-                    defaultValue={editingLead?.project}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
+                  <CrmSelect name="project" ariaLabel="Project" placeholder="Select project" value={formProject} onChange={setFormProject} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={[{ value: '', label: 'Select project' }, ...(formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) ? [{ value: formProject, label: formProject }] : []), ...formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => ({ value: p.name, label: p.name }))]} />
                 </div>
-                <div>
-                  <label htmlFor="enquiry_type" className="block text-sm font-medium text-[#0f1d33] mb-1">Enquiry Type</label>
-                  <input
-                    type="text"
-                    name="enquiry_type"
-                    id="enquiry_type"
-                    defaultValue={editingLead?.enquiry_type}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="property_interest" className="block text-sm font-medium text-[#0f1d33] mb-1">Property Interest</label>
-                  <input
-                    type="text"
-                    name="property_interest"
-                    id="property_interest"
-                    defaultValue={editingLead?.property_interest}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="downloaded_item" className="block text-sm font-medium text-[#0f1d33] mb-1">Downloaded Item</label>
-                  <input
-                    type="text"
-                    name="downloaded_item"
-                    id="downloaded_item"
-                    defaultValue={editingLead?.downloaded_item}
-                    className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                  />
-                </div>
-              </div>
+                              </div>
               
               <div>
-                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Message *</label>
+                <label htmlFor="message" className="block text-sm font-medium text-[#0f1d33] mb-1">Notes</label>
                 <textarea
                   name="message"
                   id="message"
-                  required
                   rows={3}
-                  defaultValue={editingLead?.message}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Add any notes about this lead"
                   className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                 />
               </div>
@@ -1819,129 +1677,13 @@ export default function LeadsClient({
         </div>
       )}
 
-      {/* Meta Settings Modal */}
-      {isMetaSettingsOpen && (
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget) setIsMetaSettingsOpen(false) }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
-        >
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#e8ecf2]">
-              <div className="flex items-center gap-3">
-                <div className="bg-blue-100 p-2 rounded-full text-blue-600">
-                  <FacebookIcon className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-[#0f1d33]">Meta Lead Ads Sync</h2>
-                  <p className="text-sm text-[#5a6a82]">Manage Form IDs to fetch leads automatically</p>
-                </div>
-              </div>
-              <button onClick={() => setIsMetaSettingsOpen(false)} className="text-[#5a6a82] hover:text-[#0f1d33]">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto pr-2 space-y-6">
-              <form onSubmit={handleAddMetaForm} className="bg-[#f7f8fa] p-4 rounded-lg border border-[#e8ecf2]">
-                <h3 className="text-sm font-semibold text-[#0f1d33] mb-3">Add New Form ID</h3>
-                <div className="space-y-3">
-                  <div>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Form ID (e.g. 10129381239)"
-                      value={newFormId}
-                      onChange={(e) => setNewFormId(e.target.value)}
-                      className="w-full rounded-lg border border-[#e8ecf2] bg-white px-3 py-2 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Form Name (Optional)"
-                      value={newFormName}
-                      onChange={(e) => setNewFormName(e.target.value)}
-                      className="flex-1 rounded-lg border border-[#e8ecf2] bg-white px-3 py-2 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isMetaLoading}
-                      className="inline-flex items-center justify-center rounded-lg bg-[#1e3a5f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0f1d33] disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      {isMetaLoading ? 'Adding...' : 'Add'}
-                    </button>
-                  </div>
-                </div>
-              </form>
-
-              <div>
-                <h3 className="text-sm font-semibold text-[#0f1d33] mb-3">Active Form IDs</h3>
-                {isMetaLoading && metaForms.length === 0 ? (
-                  <div className="text-sm text-[#5a6a82]">Loading forms...</div>
-                ) : metaForms.length === 0 ? (
-                  <div className="text-sm text-[#5a6a82] bg-[#f3f5f8] p-3 rounded-lg text-center">No active forms added yet.</div>
-                ) : (
-                  <div className="space-y-4">
-                    <ul className="space-y-2">
-                      {metaForms.map((form) => (
-                        <li key={form.id} className="flex items-center justify-between bg-white border border-[#e8ecf2] p-3 rounded-lg shadow-sm">
-                          {editingMetaFormId === form.id ? (
-                            <div className="flex-1 flex gap-2 mr-3">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={editingMetaFormName}
-                                onChange={(e) => setEditingMetaFormName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleUpdateMetaFormName(form.id)
-                                  if (e.key === 'Escape') setEditingMetaFormId(null)
-                                }}
-                                className="w-full rounded border border-[#e8ecf2] px-2 py-1 text-sm outline-none focus:border-[#1e3a5f]"
-                              />
-                              <button onClick={() => handleUpdateMetaFormName(form.id)} className="p-1.5 text-green-600 hover:bg-green-50 rounded" title="Save"><Check className="w-4 h-4" /></button>
-                              <button onClick={() => setEditingMetaFormId(null)} className="p-1.5 text-[#5a6a82] hover:bg-[#f3f5f8] rounded" title="Cancel"><X className="w-4 h-4" /></button>
-                            </div>
-                          ) : (
-                            <div className="flex-1 flex items-center justify-between mr-3">
-                              <div>
-                                <div className="text-sm font-medium text-[#0f1d33]">{form.form_id}</div>
-                                {form.name && <div className="text-xs text-[#5a6a82] mt-0.5">{form.name}</div>}
-                              </div>
-                              <button
-                                onClick={() => {
-                                  setEditingMetaFormId(form.id)
-                                  setEditingMetaFormName(form.name || '')
-                                }}
-                                className="text-[#5a6a82] hover:text-[#0f1d33] p-1.5 hover:bg-[#f3f5f8] rounded-md transition-colors"
-                                title="Edit Name"
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          )}
-                          
-                          {editingMetaFormId !== form.id && (
-                            <button
-                              onClick={() => handleDeleteMetaForm(form.id)}
-                              className="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded-md transition-colors"
-                              title="Remove Form"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="mt-6 border-t border-[#e8ecf2] pt-4 text-xs text-[#5a6a82]">
-              The system will automatically sync leads from these forms every 15 minutes.
-            </div>
-          </div>
-        </div>
+      {followUpLead && (
+        <FollowUpDialog
+          lead={followUpLead}
+          canEdit={canEditFollowUps}
+          onClose={() => setFollowUpLead(null)}
+          onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
+        />
       )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}
       <ExportLeadsModal

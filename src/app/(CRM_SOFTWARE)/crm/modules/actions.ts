@@ -949,9 +949,9 @@ export async function createLeadStatus(payload: {
       .insert({
         name: trimmedName,
         key,
-        color_bg: payload.color_bg || 'bg-blue-50',
-        color_text: payload.color_text || 'text-blue-700',
-        color_border: payload.color_border || 'border-blue-200',
+        color_bg: payload.color_bg || 'bg-slate-100',
+        color_text: payload.color_text || 'text-slate-700',
+        color_border: payload.color_border || 'border-slate-200',
         description: payload.description || null,
         sort_order: typeof payload.sort_order === 'number' ? payload.sort_order : 50,
         is_system: false,

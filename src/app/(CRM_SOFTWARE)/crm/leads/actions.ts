@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import { revalidatePath } from 'next/cache'
 
@@ -44,18 +44,17 @@ export async function getLeads(
 
   // Apply Sources
   if (filters?.sources && filters.sources.length > 0) {
-    // If 'meta' is selected, it should match meta, facebook, instagram
-    let sourceFilters: string[] = [];
-    filters.sources.forEach(src => {
-      if (src === 'meta') {
-        sourceFilters.push('meta', 'facebook', 'instagram');
-      } else {
-        sourceFilters.push(src);
-      }
-    });
-    // Build an OR condition for source_page using ilike
-    const sourceOrQuery = sourceFilters.map(src => `source_page.ilike.%${src}%`).join(',');
-    query = query.or(sourceOrQuery);
+    // Selected keys → match terms from the managed Lead Sources list (Modules → Lead Sources).
+    // Meta also matches facebook/instagram; Unassigned = no source, 'contact' or 'Unassigned'.
+    const { data: srcRows } = await createServiceClient().from('lead_sources').select('key, match_terms').in('key', filters.sources)
+    const terms: string[] = []
+    const orParts: string[] = []
+    const known = new Set<string>()
+    ;(srcRows || []).forEach((r: any) => { known.add(r.key); (r.match_terms || []).forEach((t: string) => terms.push(t)) })
+    filters.sources.forEach(k => { if (!known.has(k)) terms.push(k) })  // fallback: legacy keys
+    terms.forEach(t => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) orParts.push(`source_page.ilike.%${c}%`) })
+    if (filters.sources.includes('unassigned')) orParts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
+    if (orParts.length) query = query.or(orParts.join(','))
   }
 
   // Apply Dates (Anchored explicitly to Indian Standard Time Asia/Kolkata +05:30)
@@ -163,13 +162,13 @@ export async function updateLead(id: string, formData: FormData) {
       email,
       phone: phone || null,
       message: message || '',
-      property_interest: property_interest || null,
+      ...(formData.has('property_interest') ? { property_interest: property_interest || null } : {}),
       source_page: source_page || 'contact',
       status: status || 'new',
       location: location || null,
       project: project || null,
-      enquiry_type: enquiry_type || null,
-      downloaded_item: downloaded_item || null,
+      ...(formData.has('enquiry_type') ? { enquiry_type: enquiry_type || null } : {}),
+      ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)
