@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, ExternalLink, Loader2, Mail, Send, Smartphone, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ExternalLink, Loader2, Mail, Send, Smartphone, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { PERSONALIZE_HINT, SMS_DISABLED_MESSAGE, isValidEmail, personalize, whatsappChatUrl, type OutreachLead } from '@/lib/outreach'
@@ -152,10 +152,11 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
               {!setup.email && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Email isn&apos;t set up yet: add <code>RESEND_API_KEY</code> to the server settings.</p>}
               {emailTemplates.length > 0 && (
                 <label className="block text-xs font-semibold text-[#5a6a82]">Use a template (optional)
-                  <select value="" onChange={(e) => { const t = emailTemplates.find((x) => x.id === e.target.value); if (t) { setSubject(t.email_subject || ''); setEmailBody(t.body) } }} className={`${input} mt-1`}>
+                  <span className="relative mt-1 block"><select value="" onChange={(e) => { const t = emailTemplates.find((x) => x.id === e.target.value); if (t) { setSubject(t.email_subject || ''); setEmailBody(t.body) } }} className={`${input} appearance-none bg-white pr-9 cursor-pointer`}>
                     <option value="">Choose a template...</option>
                     {emailTemplates.map((t) => <option key={t.id} value={t.id}>{t.display_name || t.name}</option>)}
                   </select>
+                  <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></span>
                 </label>
               )}
               <label className="block text-xs font-semibold text-[#5a6a82]">Subject
@@ -194,10 +195,11 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
                 <>
                   {waMode === 'bot' && waTemplates.length > 0 && (
                     <label className="block text-xs font-semibold text-[#5a6a82]">Template
-                      <select value={waTemplateId} onChange={(e) => setWaTemplateId(e.target.value)} className={`${input} mt-1`}>
+                      <span className="relative mt-1 block"><select value={waTemplateId} onChange={(e) => setWaTemplateId(e.target.value)} className={`${input} appearance-none bg-white pr-9 cursor-pointer`}>
                         <option value="">Write my own message</option>
                         {waTemplates.map((t) => <option key={t.id} value={t.id}>{t.display_name || t.name} ({t.category === 'UTILITY' ? 'utility' : 'marketing'})</option>)}
                       </select>
+                      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></span>
                     </label>
                   )}
                   {waMode === 'bot' && waTemplate ? (
