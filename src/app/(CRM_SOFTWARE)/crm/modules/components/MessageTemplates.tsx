@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Loader2, Mail, MessageSquareText, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { ChevronDown, FileText, Loader2, Mail, MessageSquareText, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   MEDIA_MAX_BYTES, MEDIA_RULES, STATUS_META, TEMPLATE_LANGUAGES, TEMPLATE_VARIABLES, extractTokens, formatElapsed, slugifyTemplateName,
@@ -10,6 +10,18 @@ import {
 import { deleteMessageTemplate, refreshTemplateStatuses, saveMessageTemplate, type MessageTemplate, type TemplateInput } from '../templates-actions'
 
 const inputCls = 'w-full rounded-md border border-[#e8ecf2] px-3 py-2 text-sm focus:border-[#c4a55a] focus:outline-none focus:ring-1 focus:ring-[#c4a55a]'
+const selectCls = `${inputCls} appearance-none bg-white pr-9 cursor-pointer disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#8a99ad]`
+
+/** Native select with the CRM's own chevron (the browser arrow is hidden so it sits correctly on every OS). */
+function Select({ className = '', children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className={`relative ${className}`}>
+      <select {...props} className={selectCls}>{children}</select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+    </div>
+  )
+}
+
 const SAMPLE: Record<string, string> = Object.fromEntries(TEMPLATE_VARIABLES.map((v) => [v.token, v.sample]))
 const previewText = (t: string) => t.replace(/\{(name|full_name|project)\}/gi, (_, k: string) => SAMPLE[k.toLowerCase()] || '')
 
@@ -53,6 +65,9 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
     busyRef.current = false
     setRefreshing(false)
   }, [])
+
+  // Pull the latest list from WhatsApp when the page opens, so templates already on the account show up.
+  useEffect(() => { if (configured) refresh(true) }, [configured, refresh])
 
   // Pending timers tick every 30s; while anything is pending, ask WhatsApp for fresh statuses every minute.
   useEffect(() => {
@@ -104,7 +119,7 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
       <div className="px-6 py-5 space-y-3">
         {!configured && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">WhatsApp is not connected. Add WHATSAPP_ACCESS_TOKEN and WHATSAPP_BUSINESS_ACCOUNT_ID to the server settings.</p>}
         {templates.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[#d0d7e2] bg-[#f8fafc] p-6 text-center text-sm text-[#5a6a82]">No templates yet. Press “Refresh status” to load the ones already on your WhatsApp account, or create a new one.</p>
+          <p className="rounded-lg border border-dashed border-[#d0d7e2] bg-[#f8fafc] p-6 text-center text-sm text-[#5a6a82]">{refreshing || configured ? 'Loading templates from WhatsApp…' : 'No templates yet. Create a new one.'}</p>
         ) : (
           <ul className="divide-y divide-[#e8ecf2] rounded-lg border border-[#e8ecf2]">
             {templates.map((t) => (
@@ -230,18 +245,18 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs font-semibold text-[#5a6a82]">Category
-                <select value={f.category} onChange={(e) => set('category', e.target.value as any)} disabled={isEdit} className={`${inputCls} mt-1`}>
-                  <option value="MARKETING">Marketing (offers, new launches)</option>
-                  <option value="UTILITY">Utility (reminders, confirmations)</option>
-                </select>
+                <Select value={f.category} onChange={(e) => set('category', e.target.value as any)} disabled={isEdit} className="mt-1">
+                  <option value="MARKETING">Marketing</option>
+                  <option value="UTILITY">Utility</option>
+                </Select>
               </label>
               <label className="block text-xs font-semibold text-[#5a6a82]">Language
-                <select value={f.language} onChange={(e) => set('language', e.target.value)} disabled={isEdit} className={`${inputCls} mt-1`}>
+                <Select value={f.language} onChange={(e) => set('language', e.target.value)} disabled={isEdit} className="mt-1">
                   {TEMPLATE_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-                </select>
+                </Select>
               </label>
             </div>
-            <p className="-mt-2 text-[11px] text-[#8a99ad]">Marketing messages cost more and reach fewer people who never replied. Choosing the wrong category can get the template rejected. WhatsApp may also change it.</p>
+            <p className="-mt-2 text-[11px] text-[#8a99ad]">Marketing = offers and new launches. Utility = reminders and confirmations. Marketing messages cost more and reach fewer people who never replied. Choosing the wrong category can get the template rejected. WhatsApp may also change it.</p>
 
             <fieldset className="text-xs font-semibold text-[#5a6a82]">
               <legend className="mb-1">Use this template for</legend>
@@ -254,9 +269,9 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
             {wa && (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#5a6a82]">Header (optional)
-                  <select value={f.header_type} onChange={(e) => { set('header_type', e.target.value as any); set('header_media_url', null) }} className={`${inputCls} mt-1`}>
+                  <Select value={f.header_type} onChange={(e) => { set('header_type', e.target.value as any); set('header_media_url', null) }} className="mt-1">
                     <option value="NONE">No header</option><option value="TEXT">Text</option><option value="IMAGE">Image</option><option value="VIDEO">Video</option><option value="DOCUMENT">PDF document</option>
-                  </select>
+                  </Select>
                 </label>
                 {f.header_type === 'TEXT' && <input value={f.header_text || ''} onChange={(e) => set('header_text', e.target.value)} maxLength={60} placeholder="Header text (max 60 characters, no variables)" className={inputCls} />}
                 {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(f.header_type) && (
@@ -291,9 +306,9 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
                   </div>
                   {f.buttons.map((b, i) => (
                     <div key={i} className="grid grid-cols-[130px_1fr_auto] items-start gap-2">
-                      <select value={b.type} onChange={(e) => setButton(i, { type: e.target.value as any })} className={inputCls}>
+                      <Select value={b.type} onChange={(e) => setButton(i, { type: e.target.value as any })}>
                         <option value="QUICK_REPLY">Quick reply</option><option value="URL">Open link</option><option value="PHONE_NUMBER">Call</option>
-                      </select>
+                      </Select>
                       <div className="space-y-1.5">
                         <input value={b.text} onChange={(e) => setButton(i, { text: e.target.value })} maxLength={25} placeholder="Button label" className={inputCls} />
                         {b.type === 'URL' && <input value={b.url || ''} onChange={(e) => setButton(i, { url: e.target.value })} placeholder="https://bhuwanta.com/..." className={inputCls} />}
