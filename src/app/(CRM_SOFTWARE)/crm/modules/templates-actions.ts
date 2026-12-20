@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireCrmAction } from '@/lib/auth/permissions'
 import { createServiceClient } from '@/lib/supabase/server'
-import { buildMetaComponents, slugifyTemplateName, validateTemplate, type TemplateButton, type TemplateSpec } from '@/lib/template-format'
+import { SYSTEM_TEMPLATES, buildMetaComponents, slugifyTemplateName, validateTemplate, type TemplateButton, type TemplateSpec } from '@/lib/template-format'
 import { createMetaTemplate, deleteMetaTemplate, editMetaTemplate, syncTemplatesFromMeta, templatesConfigured, uploadMetaSample } from '@/lib/whatsapp-templates'
 
 export interface MessageTemplate {
@@ -113,7 +113,8 @@ export async function saveMessageTemplate(input: TemplateInput): Promise<{ succe
       const { data } = await db.from(TABLE).select('*').eq('id', input.id).maybeSingle()
       existing = (data as MessageTemplate) || null
       if (!existing) return { success: false, error: 'Template not found.' }
-      if (existing.is_imported) return { success: false, error: 'Templates made outside the CRM cannot be edited here. Delete it and create a new one.' }
+      const systemNames = new Set([...Object.keys(SYSTEM_TEMPLATES), process.env.WHATSAPP_BULK_TEMPLATE, process.env.WHATSAPP_RECEIPT_TEMPLATE].filter(Boolean))
+      if (systemNames.has(existing.name)) return { success: false, error: `"${existing.name}" is used by the CRM itself and cannot be edited here.` }
     }
 
     const name = existing ? existing.name : slugifyTemplateName(display)
@@ -139,7 +140,7 @@ export async function saveMessageTemplate(input: TemplateInput): Promise<{ succe
       display_name: display, category: spec.category, language: spec.language, body: spec.body,
       header_type: spec.header_type, header_text: spec.header_text, header_media_url: spec.header_media_url,
       footer: spec.footer, buttons: spec.buttons, channels, email_subject: emailSubject,
-      has_numbered_variables: false, updated_at: new Date().toISOString(),
+      has_numbered_variables: false, is_imported: false, updated_at: new Date().toISOString(),
     }
 
     if (useWhatsApp) {
