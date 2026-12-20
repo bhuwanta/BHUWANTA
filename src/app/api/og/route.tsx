@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
             src={`${new URL(request.url).origin}/logo.png`}
             alt="Bhuwanta"
             style={{
-              height: '120px',
+              height: '200px',
               width: 'auto',
               objectFit: 'contain',
             }}

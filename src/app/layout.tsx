@@ -4,7 +4,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
-  themeColor: '#002935',
+  themeColor: '#00291e',
 }
 import { Inter } from 'next/font/google'
 // Stylesheets are loaded per section: public.css for public pages, globals.css elsewhere.
@@ -36,12 +36,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/favicon.ico?v=20261114', sizes: '16x16 32x32 48x48', type: 'image/x-icon' },
-      { url: '/favicon.png?v=20261114', sizes: '192x192', type: 'image/png' },
-      { url: '/icon.png?v=20261114', sizes: '192x192', type: 'image/png' },
+      { url: '/favicon.ico?v=20261220', sizes: '16x16 32x32 48x48', type: 'image/x-icon' },
+      { url: '/favicon.png?v=20261220', sizes: '192x192', type: 'image/png' },
+      { url: '/icon.png?v=20261220', sizes: '192x192', type: 'image/png' },
     ],
-    apple: [{ url: '/apple-touch-icon.png?v=20261114', sizes: '180x180', type: 'image/png' }],
-    shortcut: '/favicon.ico?v=20261114',
+    apple: [{ url: '/apple-touch-icon.png?v=20261220', sizes: '180x180', type: 'image/png' }],
+    shortcut: '/favicon.ico?v=20261220',
   },
 }
 

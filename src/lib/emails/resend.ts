@@ -54,7 +54,7 @@ function renderEmailShell(opts: { preheader: string; bodyHtml: string }): string
             <!-- Header: logo on white, matches the logo's own light-background design -->
             <tr>
               <td align="center" style="padding: 36px 40px 28px; background-color:#ffffff;">
-                <img src="${logoUrl}" alt="Bhuwanta Developers" width="220" style="display:block; width:220px; max-width:80%; height:auto; border:0;" />
+                <img src="${logoUrl}" alt="Bhuwanta Developers" width="130" style="display:block; width:130px; max-width:60%; height:auto; border:0;" />
               </td>
             </tr>
 
