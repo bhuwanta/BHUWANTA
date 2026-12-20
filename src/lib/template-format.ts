@@ -188,3 +188,23 @@ export function formatElapsed(ms: number): string {
   if (h < 24) return `${h}h ${m % 60}m`
   return `${Math.floor(h / 24)}d ${h % 24}h`
 }
+
+/**
+ * Templates the CRM's own code sends with its own variables. Editing them here would break those
+ * features, so they stay read-only in Modules → Message Templates.
+ */
+export const SYSTEM_TEMPLATES: Record<string, string> = {
+  crm_bulk_message: 'Bulk Sender “write my own message” (bot mode)',
+  crm_leads_report: 'WhatsApp leads report',
+  payment_invoice: 'Payment receipts',
+}
+
+/** Distinct {{n}} numbers in a Meta body, in ascending order. */
+export function numberedVariables(text: string): number[] {
+  return Array.from(new Set(Array.from(String(text || '').matchAll(/\{\{(\d+)\}\}/g)).map((m) => Number(m[1])))).sort((a, b) => a - b)
+}
+
+/** {{1}} → {name} etc. using the staff member's choice for each number. Unmapped numbers are left as they are. */
+export function applyVariableMapping(text: string, map: Record<number, string>): string {
+  return String(text || '').replace(/\{\{(\d+)\}\}/g, (all, n: string) => (map[Number(n)] ? `{${map[Number(n)]}}` : all))
+}

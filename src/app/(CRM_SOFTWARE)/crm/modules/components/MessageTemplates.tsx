@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, FileText, Loader2, Mail, MessageSquareText, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { ChevronDown, FileText, Lock, Loader2, Mail, MessageSquareText, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  MEDIA_MAX_BYTES, MEDIA_RULES, STATUS_META, TEMPLATE_LANGUAGES, TEMPLATE_VARIABLES, extractTokens, formatElapsed, slugifyTemplateName,
+  MEDIA_MAX_BYTES, MEDIA_RULES, STATUS_META, SYSTEM_TEMPLATES, applyVariableMapping, numberedVariables, TEMPLATE_LANGUAGES, TEMPLATE_VARIABLES, extractTokens, formatElapsed, slugifyTemplateName,
   type TemplateButton,
 } from '@/lib/template-format'
 import { deleteMessageTemplate, refreshTemplateStatuses, saveMessageTemplate, type MessageTemplate, type TemplateInput } from '../templates-actions'
@@ -135,7 +135,9 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
                   </span>
                   <StatusBadge t={t} now={now} />
                   <div className="flex">
-                    {!t.is_imported && <button type="button" onClick={() => openEdit(t)} aria-label={`Edit ${t.name}`} className="rounded p-1.5 text-[#1e3a5f] hover:bg-[#f3f5f8]"><Pencil className="h-4 w-4" /></button>}
+                    {SYSTEM_TEMPLATES[t.name]
+                      ? <span title={`Used by: ${SYSTEM_TEMPLATES[t.name]}`} className="inline-flex items-center gap-1 px-1.5 text-[11px] text-[#5a6a82]"><Lock className="h-3 w-3" /> Used by CRM</span>
+                      : <button type="button" onClick={() => openEdit(t)} aria-label={`Edit ${t.name}`} className="rounded p-1.5 text-[#1e3a5f] hover:bg-[#f3f5f8]"><Pencil className="h-4 w-4" /></button>}
                     <button type="button" onClick={() => remove(t)} aria-label={`Delete ${t.name}`} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </div>
@@ -144,7 +146,8 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
                 {t.status === 'PAUSED' && <p className="mt-1.5 rounded bg-orange-50 px-2 py-1 text-xs text-orange-800">WhatsApp paused this template because people reported or ignored it. It cannot be sent right now.</p>}
                 {t.status === 'APPROVED' && t.reviewed_at && t.submitted_at && <p className="mt-1.5 text-[11px] text-[#8a99ad]">Approved in {formatElapsed(new Date(t.reviewed_at).getTime() - new Date(t.submitted_at).getTime())}</p>}
                 {t.status === 'PENDING' && <p className="mt-1.5 text-[11px] text-[#8a99ad]">Usually approved in minutes, up to 24 hours. This page checks WhatsApp every minute.</p>}
-                {t.is_imported && t.has_numbered_variables && <p className="mt-1.5 text-[11px] text-[#8a99ad]">This template has numbered variables, so it cannot be picked in the Bulk Sender.</p>}
+                {SYSTEM_TEMPLATES[t.name] && <p className="mt-1.5 text-[11px] text-[#8a99ad]">Used by {SYSTEM_TEMPLATES[t.name]}, so it can't be edited or picked here.</p>}
+                {!SYSTEM_TEMPLATES[t.name] && t.is_imported && t.has_numbered_variables && <p className="mt-1.5 text-[11px] text-[#8a99ad]">Made outside the CRM. Edit it and choose what each {'{{number}}'} means to use it in the Bulk Sender.</p>}
               </li>
             ))}
           </ul>
@@ -178,6 +181,11 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
   const slug = isEdit ? existing!.name : slugifyTemplateName(f.display_name)
   const wa = f.channels.includes('whatsapp')
   const varCount = useMemo(() => extractTokens(f.body).length, [f.body])
+  // Templates made outside the CRM use {{1}}, {{2}}: staff choose what each one means.
+  const numbered = useMemo(() => numberedVariables(f.body), [f.body])
+  const [varMap, setVarMap] = useState<Record<number, string>>({})
+  const unmapped = numbered.filter((n) => !varMap[n])
+  const bodyForSave = applyVariableMapping(f.body, varMap)
 
   useEffect(() => {
     const orig = document.body.style.overflow
@@ -215,7 +223,8 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
     e.preventDefault()
     if (saving || uploading) return
     setSaving(true); setError('')
-    const r = await saveMessageTemplate({ ...f, id: existing?.id })
+    if (unmapped.length) { setSaving(false); setError(`Choose what ${unmapped.map((n) => `{{${n}}}`).join(', ')} means before saving.`); return }
+    const r = await saveMessageTemplate({ ...f, body: bodyForSave, id: existing?.id })
     setSaving(false)
     if (r.success && r.template) onSaved(r.template)
     else setError(r.error || 'Could not save.')
@@ -284,6 +293,22 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
               </div>
             )}
 
+            {numbered.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-semibold text-amber-900">This template was made outside the CRM. Choose what each numbered detail means:</p>
+                {numbered.map((n) => (
+                  <div key={n} className="grid grid-cols-[70px_1fr] items-center gap-2">
+                    <code className="text-sm text-[#0f1d33]">{`{{${n}}}`}</code>
+                    <Select value={varMap[n] || ''} onChange={(e) => setVarMap((p) => ({ ...p, [n]: e.target.value }))} aria-label={`Meaning of {{${n}}}`}>
+                      <option value="">Choose...</option>
+                      {TEMPLATE_VARIABLES.map((v) => <option key={v.token} value={v.token}>{v.label}</option>)}
+                    </Select>
+                  </div>
+                ))}
+                <p className="text-[11px] text-amber-900">After saving, they become {'{name}'} / {'{project}'} and are filled per lead.</p>
+              </div>
+            )}
+
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#5a6a82]">Message</span>
@@ -333,7 +358,7 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
             <div className="rounded-xl bg-[#e5ddd5] p-3">
               <div className="rounded-lg rounded-tl-none bg-white p-2.5 shadow-sm">
                 {headerNode}
-                <p className="whitespace-pre-line break-words text-[13px] text-[#111b21]">{previewText(f.body) || 'Your message appears here.'}</p>
+                <p className="whitespace-pre-line break-words text-[13px] text-[#111b21]">{previewText(bodyForSave) || 'Your message appears here.'}</p>
                 {f.footer && <p className="mt-1.5 text-[11px] text-[#8696a0]">{f.footer}</p>}
               </div>
               {f.buttons.filter((b) => b.text).map((b, i) => <div key={i} className="mt-1 rounded-lg bg-white py-1.5 text-center text-[13px] font-medium text-[#027eb5] shadow-sm">{b.text}</div>)}
