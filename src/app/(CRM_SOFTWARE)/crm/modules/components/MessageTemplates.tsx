@@ -121,7 +121,7 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
         {templates.length === 0 ? (
           <p className="rounded-lg border border-dashed border-[#d0d7e2] bg-[#f8fafc] p-6 text-center text-sm text-[#5a6a82]">{refreshing || configured ? 'Loading templates from WhatsApp…' : 'No templates yet. Create a new one.'}</p>
         ) : (
-          <ul className="divide-y divide-[#e8ecf2] rounded-lg border border-[#e8ecf2]">
+          <ul className="max-h-[480px] divide-y divide-[#e8ecf2] overflow-y-auto overscroll-contain rounded-lg border border-[#e8ecf2]">
             {templates.map((t) => (
               <li key={t.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
