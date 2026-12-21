@@ -8,6 +8,7 @@ import { splitByWindow, windowStart } from '@/lib/whatsapp-window'
 import { renderBody } from '@/lib/template-format'
 import { sendTemplateMessage } from '@/lib/whatsapp-templates'
 import { emailConfigured, sendEmails, whatsappConfigured, sendWhatsAppText, sendWhatsAppTemplate } from '@/lib/bulk-send'
+import { connFromRow, fromHeader, remainingToday, sendViaSmtp, safeSubject, uniqueByAddress, type SmtpAccountRow } from '@/lib/email/smtp'
 
 export interface BulkFilters { search?: string; source?: string; status?: string }
 export interface BulkLead extends OutreachLead { status: string | null; source_page: string | null; created_at: string; last_enquiry_at?: string | null; enquiry_count?: number | null }
@@ -95,29 +96,79 @@ async function logMany(rows: { lead_id: string; activity_type: string; details: 
 
 export async function getMessagingSetup() {
   await requireAccess('bulk_sender')
-  return { email: emailConfigured(), waBot: whatsappConfigured(), waCost: Number(process.env.WHATSAPP_TEMPLATE_COST || 1) }
+  const { count } = await createServiceClient().from('smtp_accounts').select('id', { count: 'exact', head: true }).eq('is_active', true)
+  return { email: emailConfigured() || (count || 0) > 0, waBot: whatsappConfigured(), waCost: Number(process.env.WHATSAPP_TEMPLATE_COST || 1) }
 }
 
-export async function sendEmailToLeads(ids: string[], subject: string, body: string): Promise<SendSummary | { error: string }> {
+/** "Send from" choices: Resend (when set up) plus every active SMTP account set up by the Super Admin in Modules. */
+export interface EmailSender { id: string; kind: 'resend' | 'smtp'; label: string; from: string; remaining: number | null }
+
+export async function getEmailSenders(): Promise<EmailSender[]> {
+  await requireAccess('bulk_sender')
+  const list: EmailSender[] = []
+  if (emailConfigured()) list.push({ id: 'resend', kind: 'resend', label: 'Resend', from: process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com', remaining: null })
+  const { data } = await createServiceClient().from('smtp_accounts')
+    .select('id, label, from_email, daily_limit, sent_today, sent_day').eq('is_active', true).order('created_at', { ascending: true })
+  ;((data || []) as any[]).forEach((a) => list.push({ id: a.id, kind: 'smtp', label: a.label, from: a.from_email, remaining: remainingToday(a) }))
+  return list
+}
+
+/** sender: 'resend' or an SMTP account id. */
+export async function sendEmailToLeads(ids: string[], subject: string, body: string, sender = 'resend'): Promise<SendSummary | { error: string }> {
   try { await requireCrmAction('bulk_sender', 'edit') } catch { return { error: 'You do not have permission to send messages.' } }
   const subj = String(subject || '').trim().slice(0, 200), text = String(body || '').trim().slice(0, 10000)
   if (!subj || !text) return { error: 'Enter a subject and a message.' }
-  if (!emailConfigured()) return { error: 'Email is not set up yet.' }
+  let smtp: SmtpAccountRow | null = null
+  if (sender === 'resend') {
+    if (!emailConfigured()) return { error: 'Email is not set up yet.' }
+  } else {
+    if (!/^[0-9a-f-]{36}$/i.test(String(sender))) return { error: 'Pick who to send from.' }
+    const { data } = await createServiceClient().from('smtp_accounts').select('*').eq('id', sender).eq('is_active', true).maybeSingle()
+    if (!data) return { error: 'That SMTP account is not available. Pick another sender.' }
+    smtp = data as SmtpAccountRow
+  }
   const leads = await loadLeads(ids)
   if (!leads.length) return { error: 'No leads selected.' }
-  const withEmail = leads.filter((l) => isValidEmail(l.email))
+  const valid = leads.filter((l) => isValidEmail(l.email))
+  // Two leads with the same email get one email, not two.
+  const withEmail = uniqueByAddress(valid.map((l) => String(l.email))).map((i) => valid[i])
   const skipped = leads.length - withEmail.length
   if (!withEmail.length) return { error: 'None of the selected leads has a valid email.' }
-  const results = await sendEmails(withEmail.map((l) => {
+  const mails = withEmail.map((l) => {
     const t = personalize(text, l)
-    return { to: String(l.email).trim(), subject: personalize(subj, l), html: textToEmailHtml(t), text: t }
-  }))
+    return { to: String(l.email).trim(), subject: safeSubject(personalize(subj, l)), html: textToEmailHtml(t), text: t }
+  })
+  let results: { ok: boolean; error?: string; id?: string }[]
+  if (smtp) {
+    let conn
+    try { conn = connFromRow(smtp) } catch { return { error: 'The SMTP password cannot be read. Ask the Super Admin to re-enter it in Modules.' } }
+    const db = createServiceClient()
+    // Take the whole batch out of today's limit first, in one database step, so two people
+    // sending at the same moment can't both squeeze past the limit. Unsent ones are given back after.
+    const { data: reserved, error: resErr } = await db.rpc('smtp_reserve', { p_id: smtp.id, p_n: mails.length })
+    if (resErr || reserved == null) {
+      const left = remainingToday(smtp)
+      return { error: `${smtp.from_email} can send ${left} more email${left === 1 ? '' : 's'} today. Choose fewer leads or another sender.` }
+    }
+    try {
+      results = await sendViaSmtp(conn, fromHeader(smtp.from_name, smtp.from_email), mails)
+    } catch {
+      results = mails.map(() => ({ ok: false, error: 'Could not reach the mail server.' }))
+    }
+    const ok = results.filter((r) => r.ok).length
+    if (ok < mails.length) await db.rpc('smtp_add_sent', { p_id: smtp.id, p_n: -(mails.length - ok) })
+    const firstErr = results.find((r) => !r.ok)?.error
+    await db.from('smtp_accounts').update({ last_error: ok ? null : firstErr || null }).eq('id', smtp.id)
+  } else {
+    results = await sendEmails(mails)
+  }
   const errors = new Set<string>()
   let sent = 0, failed = 0
   const logs = withEmail.map((l, i) => {
     const r = results[i]
     if (r?.ok) sent++; else { failed++; if (r?.error) errors.add(r.error) }
-    return { lead_id: l.id, activity_type: r?.ok ? 'Email Sent' : 'Email Failed', details: `${personalize(subj, l)}${r?.ok ? '' : ` (${r?.error || 'failed'})`}` }
+    const via = smtp ? ` [via ${smtp.from_email}]` : ''
+    return { lead_id: l.id, activity_type: r?.ok ? 'Email Sent' : 'Email Failed', details: `${personalize(subj, l)}${via}${r?.ok ? '' : ` (${r?.error || 'failed'})`}` }
   })
   await logMany(logs)
   return { sent, failed, skipped, errors: Array.from(errors).slice(0, 3) }
