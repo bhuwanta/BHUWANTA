@@ -123,9 +123,13 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
                 ? <p className="mt-0.5 flex items-center gap-1 text-xs text-red-600"><AlertTriangle className="h-3 w-3" /> {a.last_error}</p>
                 : a.verified_at && <p className="mt-0.5 flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Working</p>}
             </div>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#5a6a82]">
-              <input type="checkbox" checked={a.is_active} disabled={busyId === a.id} onChange={() => toggle(a)} className="h-4 w-4 accent-[#0f1d33]" /> Active
-            </label>
+            <div className="flex items-center gap-2">
+              <span className={`text-xs font-semibold ${a.is_active ? 'text-emerald-700' : 'text-[#8a99ad]'}`}>{a.is_active ? 'Active' : 'Off'}</span>
+              <button type="button" role="switch" aria-checked={a.is_active} aria-label={`${a.is_active ? 'Turn off' : 'Turn on'} ${a.from_email}`} disabled={busyId === a.id} onClick={() => toggle(a)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1e3a5f] disabled:cursor-not-allowed disabled:opacity-50 ${a.is_active ? 'bg-emerald-600' : 'bg-[#d1d5db]'}`}>
+                <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${a.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
+              </button>
+            </div>
             <button onClick={() => test(a)} disabled={busyId === a.id} title={`Send a test to ${testTo}`} className="rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-50" aria-label="Send test email">
               {busyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
