@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AtSign, CheckCircle2, Edit2, Info, Loader2, Plus, Send, Trash2, X, AlertTriangle } from 'lucide-react'
+import { AtSign, CheckCircle2, ChevronDown, Edit2, Info, Loader2, Plus, Send, Trash2, X, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { getSmtpAccounts, saveSmtpAccount, setSmtpActive, deleteSmtpAccount, testSmtpAccount, type SmtpAccount, type SmtpInput } from '../smtp-actions'
 
@@ -166,41 +166,55 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
 
       {form && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !saving && setForm(null)}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl lg:max-w-4xl lg:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-[#0f1d33]">{form.id ? 'Edit SMTP account' : 'Add SMTP account'}</h3>
               <button onClick={() => !saving && setForm(null)} className="rounded p-1 hover:bg-[#f3f5f8]" aria-label="Close"><X className="h-4 w-4" /></button>
             </div>
-            <div className="space-y-3">
-              <label className={lbl}>Email provider
-                <select onChange={(e) => applyPreset(e.target.value)} value={PRESETS.find((p) => p.host === form.host)?.key || 'custom'} className={`${input} mt-1 bg-white`}>
-                  {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-                </select>
-              </label>
-              <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
+              {/* Left: who the email comes from */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8a99ad]">Sender</p>
+                <label className={lbl}>Email provider
+                  <span className="relative mt-1 block">
+                    <select onChange={(e) => applyPreset(e.target.value)} value={PRESETS.find((p) => p.host === form.host)?.key || 'custom'} className={`${input} cursor-pointer appearance-none bg-white pr-9`}>
+                      {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                    </select>
+                    <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
+                  </span>
+                </label>
                 <label className={lbl}>Sender name<input value={form.from_name} onChange={(e) => set('from_name', e.target.value)} className={`${input} mt-1`} /></label>
                 <label className={lbl}>From email<input type="email" value={form.from_email} onChange={(e) => { const v = e.target.value; setForm((f) => f && { ...f, from_email: v, username: !f.username || f.username === f.from_email ? v : f.username }) }} placeholder="info@bhuwanta.com" className={`${input} mt-1`} /></label>
-              </div>
-              <label className={lbl}>Name in the CRM (optional)<input value={form.label} onChange={(e) => set('label', e.target.value)} placeholder="e.g. Info desk" className={`${input} mt-1`} /></label>
-              <div className="grid grid-cols-3 gap-3">
-                <label className={`${lbl} col-span-2`}>SMTP host<input value={form.host} onChange={(e) => set('host', e.target.value)} className={`${input} mt-1`} /></label>
-                <label className={lbl}>Port<input type="number" value={form.port} onChange={(e) => { const port = Number(e.target.value); setForm((f) => f && { ...f, port, secure: port === 465 ? true : port === 587 ? false : f.secure }) }} className={`${input} mt-1`} /></label>
-              </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#5a6a82]"><input type="checkbox" checked={form.secure} onChange={(e) => set('secure', e.target.checked)} className="h-4 w-4 accent-[#0f1d33]" /> SSL (port 465). Off = STARTTLS (port 587).</label>
-              <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
-              <label className={lbl}>{isGoogle ? 'App Password (16 letters)' : 'Password'}
-                <input type="password" autoComplete="new-password" value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : isGoogle ? 'abcd efgh ijkl mnop' : ''} className={`${input} mt-1`} />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
+                <label className={lbl}>Name in the CRM (optional)<input value={form.label} onChange={(e) => set('label', e.target.value)} placeholder="e.g. Info desk" className={`${input} mt-1`} /></label>
                 <label className={lbl}>Daily limit<input type="number" value={form.daily_limit} onChange={(e) => set('daily_limit', Number(e.target.value))} className={`${input} mt-1`} /></label>
+                {isGoogle && <p className="text-[11px] text-[#8a99ad]">About 2,000 a day for Workspace (@bhuwanta.com), about 500 for @gmail.com. Keep it a little below Google&apos;s limit.</p>}
+              </div>
+              {/* Right: how to log in to the mail server */}
+              <div className="space-y-3 lg:border-l lg:border-[#e8ecf2] lg:pl-6">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8a99ad]">Server login</p>
+                <div className="grid grid-cols-3 gap-3">
+                  <label className={`${lbl} col-span-2`}>SMTP host<input value={form.host} onChange={(e) => set('host', e.target.value)} className={`${input} mt-1`} /></label>
+                  <label className={lbl}>Port<input type="number" value={form.port} onChange={(e) => { const port = Number(e.target.value); setForm((f) => f && { ...f, port, secure: port === 465 ? true : port === 587 ? false : f.secure }) }} className={`${input} mt-1`} /></label>
+                </div>
+                <label className="flex min-h-[40px] items-center gap-2 text-xs font-semibold text-[#5a6a82]"><input type="checkbox" checked={form.secure} onChange={(e) => set('secure', e.target.checked)} className="h-4 w-4 accent-[#0f1d33]" /> SSL (port 465). Off = STARTTLS (port 587).</label>
+                <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
+                <label className={lbl}>{isGoogle ? 'App Password (16 letters)' : 'Password'}
+                  <input type="password" autoComplete="new-password" value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : isGoogle ? 'abcd efgh ijkl mnop' : ''} className={`${input} mt-1`} />
+                </label>
                 <label className={lbl}>Send test email to<input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${input} mt-1`} /></label>
               </div>
-              {isGoogle && <p className="text-[11px] text-[#8a99ad]">Daily limit: about 2,000 for Workspace (@bhuwanta.com), about 500 for @gmail.com. Keep it a little below Google&apos;s limit.</p>}
-              {formErr && <p className="text-xs font-semibold text-red-600" role="alert">{formErr}</p>}
-              <button onClick={save} disabled={saving} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60">
-                {saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Testing login…</> : 'Test & save'}
-              </button>
-              <p className="text-center text-[11px] text-[#8a99ad]">We log in and send a test email first. The account is saved only if that works. The password is stored encrypted.</p>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 border-t border-[#e8ecf2] pt-4 lg:flex-row lg:items-center lg:justify-between">
+              <p className="text-[11px] text-[#8a99ad] lg:max-w-md">We log in and send a test email first. The account is saved only if that works. The password is stored encrypted.</p>
+              <div className="flex flex-col gap-2 lg:items-end">
+                {formErr && <p className="text-xs font-semibold text-red-600" role="alert">{formErr}</p>}
+                <div className="flex gap-2">
+                  <button onClick={() => !saving && setForm(null)} className="hidden min-h-[44px] rounded-lg border border-[#e8ecf2] px-4 text-sm font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8] lg:inline-flex lg:items-center">Cancel</button>
+                  <button onClick={save} disabled={saving} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-5 text-sm font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60 lg:w-auto">
+                    {saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Testing login…</> : 'Test & save'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
