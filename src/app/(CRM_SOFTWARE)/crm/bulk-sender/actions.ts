@@ -10,7 +10,9 @@ import { sendTemplateMessage } from '@/lib/whatsapp-templates'
 import { emailConfigured, sendEmails, whatsappConfigured, sendWhatsAppText, sendWhatsAppTemplate } from '@/lib/bulk-send'
 import { connFromRow, fromHeader, remainingToday, sendViaSmtp, safeSubject, uniqueByAddress, type SmtpAccountRow } from '@/lib/email/smtp'
 
-export interface BulkFilters { search?: string; source?: string; status?: string }
+/** reach: leads must have ALL ticked contact types (email / mobile for SMS / mobile for WhatsApp). */
+export type ReachKind = 'email' | 'sms' | 'whatsapp'
+export interface BulkFilters { search?: string; source?: string; status?: string; reach?: ReachKind[] }
 export interface BulkLead extends OutreachLead { status: string | null; source_page: string | null; created_at: string; last_enquiry_at?: string | null; enquiry_count?: number | null }
 export interface BulkStatus { key: string; name: string; color_bg?: string | null; color_text?: string | null; color_border?: string | null }
 export interface SendSummary { sent: number; failed: number; skipped: number; errors: string[] }
@@ -33,6 +35,10 @@ function applyFilters(query: any, f: BulkFilters, srcParts: string[]) {
   if (search) query = query.or(`name.ilike.%${search}%,phone.ilike.%${search}%,email.ilike.%${search}%,project.ilike.%${search}%`)
   if (f.status && f.status !== 'all') query = query.eq('status', f.status)
   if (srcParts.length) query = query.or(srcParts.join(','))
+  const reach = new Set((f.reach || []).filter((r) => r === 'email' || r === 'sms' || r === 'whatsapp'))
+  // Same rules as isValidEmail / phoneMatchKey: a real address (not the bot's @whatsapp.lead placeholder), 10+ digit mobile.
+  if (reach.has('email')) query = query.filter('email', 'match', '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$').not('email', 'ilike', '%@whatsapp.lead').not('email', 'ilike', 'no-email@meta.com')
+  if (reach.has('sms') || reach.has('whatsapp')) query = query.filter('phone', 'match', '([0-9][^0-9]*){10}')
   return query
 }
 
