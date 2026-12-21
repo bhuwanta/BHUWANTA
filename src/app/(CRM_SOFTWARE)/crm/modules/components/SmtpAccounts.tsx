@@ -25,7 +25,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
   const [saving, setSaving] = useState(false)
   const [formErr, setFormErr] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [confirmDel, setConfirmDel] = useState<SmtpAccount | null>(null)
   const [showHelp, setShowHelp] = useState(false)
 
   const load = async () => {
@@ -71,7 +71,6 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
     if ('error' in r) toast.error(r.error); else load()
   }
   const remove = async (a: SmtpAccount) => {
-    if (confirmDel !== a.id) { setConfirmDel(a.id); return }
     setBusyId(a.id); setConfirmDel(null)
     const r = await deleteSmtpAccount(a.id).catch(() => ({ error: 'Could not delete.' }))
     setBusyId(null)
@@ -134,8 +133,8 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
               {busyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
             <button onClick={() => openEdit(a)} className="rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8]" aria-label="Edit"><Edit2 className="h-4 w-4" /></button>
-            <button onClick={() => remove(a)} onBlur={() => setConfirmDel(null)} className={`rounded-lg p-2 ${confirmDel === a.id ? 'bg-red-600 text-white' : 'text-red-600 hover:bg-red-50'}`} aria-label="Delete">
-              {confirmDel === a.id ? <span className="px-1 text-xs font-semibold">Confirm</span> : <Trash2 className="h-4 w-4" />}
+            <button onClick={() => setConfirmDel(a)} disabled={busyId === a.id} className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={`Delete ${a.from_email}`}>
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
         ))}
@@ -145,6 +144,24 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
         <label className={`${lbl} mt-3 max-w-sm`}>Send test emails to
           <input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${input} mt-1`} />
         </label>
+      )}
+
+      {confirmDel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setConfirmDel(null)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="smtp-del-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <span className="rounded-full bg-red-50 p-2"><Trash2 className="h-5 w-5 text-red-600" /></span>
+              <div>
+                <h3 id="smtp-del-title" className="text-base font-bold text-[#0f1d33]">Delete this SMTP account?</h3>
+                <p className="mt-1 text-sm text-[#5a6a82]"><b className="text-[#0f1d33]">{confirmDel.from_email}</b> will be removed from the CRM and no one can send from it in the Bulk Sender. The mailbox itself is not touched. To use it again you will need to add it with its App Password.</p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button autoFocus onClick={() => setConfirmDel(null)} className="min-h-[40px] rounded-lg border border-[#e8ecf2] px-4 text-sm font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8]">Cancel</button>
+              <button onClick={() => remove(confirmDel)} className="min-h-[40px] rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700">Delete</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {form && (
