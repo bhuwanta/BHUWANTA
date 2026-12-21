@@ -13,13 +13,24 @@ export interface SmtpConn { host: string; port: number; secure: boolean; usernam
 export interface MailOut { to: string; subject: string; html: string; text: string }
 export type SendResult = { ok: boolean; error?: string; id?: string }
 
-/** Presets shown in the setup form. Gmail and Google Workspace use the same server. */
-export const SMTP_PRESETS = {
-  google: { label: 'Gmail / Google Workspace', host: 'smtp.gmail.com', port: 465, secure: true },
-  outlook: { label: 'Outlook / Microsoft 365', host: 'smtp.office365.com', port: 587, secure: false },
-  zoho: { label: 'Zoho Mail (India)', host: 'smtp.zoho.in', port: 465, secure: true },
-  hostinger: { label: 'Hostinger', host: 'smtp.hostinger.com', port: 465, secure: true },
-} as const
+/**
+ * The only server accounts may use. Fixed on the server, never taken from the browser:
+ * otherwise a changed host would send the saved password to someone else's server,
+ * or make our server connect to internal addresses.
+ */
+export const GMAIL_SMTP = { host: 'smtp.gmail.com', port: 465, secure: true } as const
+
+/** Subjects go into an email header: no line breaks, sensible length. */
+export function safeSubject(s: string): string {
+  return String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 200)
+}
+
+/** One email per address: two leads with the same email get it once. Returns kept indexes. */
+export function uniqueByAddress(addresses: string[]): number[] {
+  const seen = new Set<string>(); const keep: number[] = []
+  addresses.forEach((a, i) => { const k = String(a || '').trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); keep.push(i) } })
+  return keep
+}
 
 /** IST calendar day, matching the database's day reset. */
 export function istToday(now = new Date()): string {
@@ -56,7 +67,7 @@ function transport(c: SmtpConn, pool: boolean) {
 }
 
 export function connFromRow(row: SmtpAccountRow): SmtpConn {
-  return { host: row.host, port: row.port, secure: row.secure, username: row.username, password: openSecret(row.password_enc) }
+  return { ...GMAIL_SMTP, username: row.username, password: openSecret(row.password_enc) }
 }
 
 export function fromHeader(name: string, email: string): string {
@@ -92,7 +103,7 @@ export async function sendViaSmtp(c: SmtpConn, from: string, emails: MailOut[]):
   try {
     return await Promise.all(emails.map(async (e) => {
       try {
-        const info = await t.sendMail({ from, to: e.to, subject: e.subject, html: e.html, text: e.text })
+        const info = await t.sendMail({ from, to: e.to, subject: safeSubject(e.subject), html: e.html, text: e.text })
         return { ok: true, id: info.messageId }
       } catch (err) { return { ok: false, error: friendlySmtpError(err) } }
     }))

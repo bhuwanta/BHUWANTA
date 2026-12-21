@@ -179,7 +179,6 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
                   <span className="font-semibold text-[#0f1d33]">smtp.gmail.com</span> · port 465 · SSL
                   <span className="mt-0.5 block text-[11px] text-[#8a99ad]">Gmail / Google Workspace server, set automatically.</span>
                 </div>
-                <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
                 <label className={lbl}>App Password (16 letters)
                   <span className="relative mt-1 block">
                     <input type={showPass ? 'text' : 'password'} autoComplete="new-password" spellCheck={false} value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? '•••• saved (type only to change)' : 'abcd efgh ijkl mnop'} className={`${input} pr-10 font-mono tracking-wide`} />
