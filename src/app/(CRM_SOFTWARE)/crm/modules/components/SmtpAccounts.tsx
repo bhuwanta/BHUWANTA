@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AtSign, CheckCircle2, ChevronDown, Edit2, Info, Loader2, Plus, Send, Trash2, X, AlertTriangle } from 'lucide-react'
+import { AtSign, CheckCircle2, ChevronDown, Eye, EyeOff, Edit2, Info, Loader2, Plus, Send, Trash2, X, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { getSmtpAccounts, saveSmtpAccount, setSmtpActive, deleteSmtpAccount, testSmtpAccount, type SmtpAccount, type SmtpInput } from '../smtp-actions'
 
@@ -28,6 +28,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
   const [confirmDel, setConfirmDel] = useState<SmtpAccount | null>(null)
   const [showHelp, setShowHelp] = useState(false)
   const [provider, setProvider] = useState('google')
+  const [showPass, setShowPass] = useState(true)
   const preset = PRESETS.find((p) => p.key === provider) || PRESETS[0]
   const locked = provider !== 'custom'
 
@@ -215,7 +216,12 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
                 )}
                 <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
                 <label className={lbl}>{isGoogle ? 'App Password (16 letters)' : 'Password'}
-                  <input type="password" autoComplete="new-password" value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : isGoogle ? 'abcd efgh ijkl mnop' : ''} className={`${input} mt-1`} />
+                  <span className="relative mt-1 block">
+                    <input type={showPass ? 'text' : 'password'} autoComplete="new-password" spellCheck={false} value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : isGoogle ? 'abcd efgh ijkl mnop' : ''} className={`${input} pr-10 font-mono tracking-wide`} />
+                    <button type="button" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Hide password' : 'Show password'} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-[#5a6a82] hover:bg-[#e8ecf2]">
+                      {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </span>
                 </label>
                 <label className={lbl}>Send test email to<input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${input} mt-1`} /></label>
               </div>
