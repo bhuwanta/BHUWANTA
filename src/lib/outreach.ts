@@ -35,7 +35,8 @@ export function whatsappChatUrl(phone: string | null | undefined, text: string):
 }
 
 /** The WhatsApp bot gives phone-only leads a made-up address (917...@whatsapp.lead). It can't receive mail. */
-export const isPlaceholderEmail = (email: string | null | undefined) => /@whatsapp\.lead$/i.test(String(email || '').trim())
+/** Stand-ins saved when a lead has no email: the WhatsApp bot's @whatsapp.lead and the Meta sync's no-email@meta.com. */
+export const isPlaceholderEmail = (email: string | null | undefined) => /@whatsapp\.lead$|^no-email@meta\.com$/i.test(String(email || '').trim())
 /** A real, deliverable address, or '' (blank, malformed or a bot placeholder). */
 export const realEmail = (email: string | null | undefined) => {
   const e = String(email || '').trim()
