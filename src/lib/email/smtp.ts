@@ -69,10 +69,16 @@ export async function verifySmtp(c: SmtpConn, from: string, testTo: string): Pro
   const t = transport(c, false)
   try {
     await t.verify()
+    const sender = c.username
+    const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })
+    const esc = (v: string) => v.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string))
     const info = await t.sendMail({
-      from, to: testTo, subject: 'SMTP test from Bhuwanta CRM',
-      text: 'This account is connected to Bhuwanta CRM and can send emails from the Bulk Sender.',
-      html: '<p>This account is connected to <b>Bhuwanta CRM</b> and can send emails from the Bulk Sender.</p>',
+      from, to: testTo, subject: `Test email: ${sender} is connected to Bhuwanta CRM`,
+      text: `This is a test email sent FROM ${sender} TO ${testTo}.\n\n${sender} is now connected to Bhuwanta CRM. Bulk Sender users can pick it under "Send from".\n\nYou received this because ${testTo} was entered as the test address. Nothing changes for this inbox (${testTo}).\n\nSent ${when} IST.`,
+      html: `<p>This is a test email sent <b>from ${esc(sender)}</b> to <b>${esc(testTo)}</b>.</p>`
+        + `<p><b>${esc(sender)}</b> is now connected to Bhuwanta CRM. Bulk Sender users can pick it under &quot;Send from&quot;.</p>`
+        + `<p style="color:#5a6a82">You received this because ${esc(testTo)} was entered as the test address. Nothing changes for this inbox (${esc(testTo)}).</p>`
+        + `<p style="color:#8a99ad;font-size:12px">Sent ${esc(when)} IST.</p>`,
     })
     return { ok: true, id: info.messageId }
   } catch (e) {
