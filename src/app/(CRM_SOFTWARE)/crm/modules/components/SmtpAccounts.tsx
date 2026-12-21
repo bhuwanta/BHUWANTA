@@ -182,11 +182,12 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
                 <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
                 <label className={lbl}>App Password (16 letters)
                   <span className="relative mt-1 block">
-                    <input type={showPass ? 'text' : 'password'} autoComplete="new-password" spellCheck={false} value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : 'abcd efgh ijkl mnop'} className={`${input} pr-10 font-mono tracking-wide`} />
+                    <input type={showPass ? 'text' : 'password'} autoComplete="new-password" spellCheck={false} value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? '•••• saved (type only to change)' : 'abcd efgh ijkl mnop'} className={`${input} pr-10 font-mono tracking-wide`} />
                     <button type="button" onClick={() => setShowPass((v) => !v)} aria-label={showPass ? 'Hide password' : 'Show password'} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-[#5a6a82] hover:bg-[#e8ecf2]">
                       {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </span>
+                  {form.id && !form.password && <span className="mt-1 block text-[11px] font-normal text-emerald-700">Password already saved. Type a new one only if you made a new App Password.</span>}
                 </label>
                 <label className={lbl}>Send test email to<input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${input} mt-1`} /></label>
               </div>
