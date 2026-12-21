@@ -27,6 +27,9 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<SmtpAccount | null>(null)
   const [showHelp, setShowHelp] = useState(false)
+  const [provider, setProvider] = useState('google')
+  const preset = PRESETS.find((p) => p.key === provider) || PRESETS[0]
+  const locked = provider !== 'custom'
 
   const load = async () => {
     const r = await getSmtpAccounts()
@@ -36,13 +39,17 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
   useEffect(() => { load() }, [])
 
   const set = <K extends keyof SmtpInput>(k: K, v: SmtpInput[K]) => setForm((f) => f && { ...f, [k]: v })
-  const openNew = () => { setForm({ ...empty }); setFormErr('') }
+  const openNew = () => { setForm({ ...empty }); setProvider('google'); setFormErr('') }
   const openEdit = (a: SmtpAccount) => {
     setForm({ id: a.id, label: a.label, from_name: a.from_name, from_email: a.from_email, host: a.host, port: a.port, secure: a.secure, username: a.username, password: '', daily_limit: a.daily_limit, is_active: a.is_active })
+    const match = PRESETS.find((p) => p.key !== 'custom' && p.host === a.host && p.port === a.port && p.secure === a.secure)
+    setProvider(match?.key || 'custom')
     setFormErr('')
   }
   const applyPreset = (key: string) => {
     const p = PRESETS.find((x) => x.key === key); if (!p || !form) return
+    setProvider(key)
+    if (key === 'custom') { setForm({ ...form, host: '', port: 465, secure: true }); return }
     setForm({ ...form, host: p.host, port: p.port, secure: p.secure, daily_limit: form.id ? form.daily_limit : p.limit })
   }
 
@@ -177,7 +184,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#8a99ad]">Sender</p>
                 <label className={lbl}>Email provider
                   <span className="relative mt-1 block">
-                    <select onChange={(e) => applyPreset(e.target.value)} value={PRESETS.find((p) => p.host === form.host)?.key || 'custom'} className={`${input} cursor-pointer appearance-none bg-white pr-9`}>
+                    <select onChange={(e) => applyPreset(e.target.value)} value={provider} className={`${input} cursor-pointer appearance-none bg-white pr-9`}>
                       {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                     </select>
                     <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" />
@@ -192,11 +199,20 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
               {/* Right: how to log in to the mail server */}
               <div className="space-y-3 lg:border-l lg:border-[#e8ecf2] lg:pl-6">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#8a99ad]">Server login</p>
-                <div className="grid grid-cols-3 gap-3">
-                  <label className={`${lbl} col-span-2`}>SMTP host<input value={form.host} onChange={(e) => set('host', e.target.value)} className={`${input} mt-1`} /></label>
-                  <label className={lbl}>Port<input type="number" value={form.port} onChange={(e) => { const port = Number(e.target.value); setForm((f) => f && { ...f, port, secure: port === 465 ? true : port === 587 ? false : f.secure }) }} className={`${input} mt-1`} /></label>
-                </div>
-                <label className="flex min-h-[40px] items-center gap-2 text-xs font-semibold text-[#5a6a82]"><input type="checkbox" checked={form.secure} onChange={(e) => set('secure', e.target.checked)} className="h-4 w-4 accent-[#0f1d33]" /> SSL (port 465). Off = STARTTLS (port 587).</label>
+                {locked ? (
+                  <div className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-xs text-[#5a6a82]">
+                    <span className="font-semibold text-[#0f1d33]">{preset.host}</span> · port {preset.port} · {preset.secure ? 'SSL' : 'STARTTLS'}
+                    <span className="mt-0.5 block text-[11px] text-[#8a99ad]">Set automatically for {preset.label}. Choose &quot;Other&quot; to enter a different server.</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-3 gap-3">
+                      <label className={`${lbl} col-span-2`}>SMTP host<input value={form.host} onChange={(e) => set('host', e.target.value)} placeholder="smtp.yourdomain.com" className={`${input} mt-1`} /></label>
+                      <label className={lbl}>Port<input type="number" value={form.port} onChange={(e) => { const port = Number(e.target.value); setForm((f) => f && { ...f, port, secure: port === 465 ? true : port === 587 ? false : f.secure }) }} className={`${input} mt-1`} /></label>
+                    </div>
+                    <label className="flex min-h-[40px] items-center gap-2 text-xs font-semibold text-[#5a6a82]"><input type="checkbox" checked={form.secure} onChange={(e) => set('secure', e.target.checked)} className="h-4 w-4 accent-[#0f1d33]" /> SSL (port 465). Off = STARTTLS (port 587).</label>
+                  </>
+                )}
                 <label className={lbl}>Login username<input value={form.username} onChange={(e) => set('username', e.target.value)} className={`${input} mt-1`} /></label>
                 <label className={lbl}>{isGoogle ? 'App Password (16 letters)' : 'Password'}
                   <input type="password" autoComplete="new-password" value={form.password || ''} onChange={(e) => set('password', e.target.value)} placeholder={form.id ? 'Leave blank to keep the saved one' : isGoogle ? 'abcd efgh ijkl mnop' : ''} className={`${input} mt-1`} />
