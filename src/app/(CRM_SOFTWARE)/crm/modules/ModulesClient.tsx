@@ -31,6 +31,7 @@ import LeadSourceManager from './components/LeadSourceManager'
 import type { LeadSource } from './lead-sources-actions'
 import Alerts from './components/Alerts'
 import MessageTemplates from './components/MessageTemplates'
+import SmtpAccounts from './components/SmtpAccounts'
 import type { MessageTemplate } from './templates-actions'
 
 interface ModulesClientProps {
@@ -44,9 +45,11 @@ interface ModulesClientProps {
   initialLeadSources?: LeadSource[]
   initialTemplates?: MessageTemplate[]
   templatesConfigured?: boolean
+  isSuperAdmin?: boolean
+  adminEmail?: string
 }
 
-export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialTemplates = [], templatesConfigured = false }: ModulesClientProps) {
+export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
   const [otpEnabled, setOtpEnabled] = useState(initialOtpEnabled)
   const [isPending, startTransition] = useTransition()
   
@@ -446,6 +449,13 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       <div className="mb-6">
         <MessageTemplates initialTemplates={initialTemplates} configured={templatesConfigured} />
       </div>
+
+      {/* SMTP sending accounts: Super Admin sets them up, Bulk Sender users pick one under "Send from" */}
+      {isSuperAdmin && (
+        <div className="mb-6">
+          <SmtpAccounts adminEmail={adminEmail} />
+        </div>
+      )}
 
       {/* System Monitoring & Failure Alerts Module */}
       <div className="mb-6">

@@ -1,6 +1,6 @@
 import ModulesClient from './ModulesClient'
 import { getOtpDownloadEnabled } from '@/lib/otp-config'
-import { requireAccess } from '@/lib/auth/permissions'
+import { requireAccess, getCrmStaff } from '@/lib/auth/permissions'
 import { getReportRecipients, getWaRecipients, getLeadStatuses, getAlertRecipients } from './actions'
 import { getLeadSources } from './lead-sources-actions'
 import { getMessageTemplates } from './templates-actions'
@@ -25,6 +25,7 @@ export default async function ModulesPage() {
   const templates = await getMessageTemplates()
   const roles = await getRoles()
   const users = await listAdminUsers()
+  const staff = await getCrmStaff()
 
   return (
     <ModulesClient 
@@ -38,6 +39,8 @@ export default async function ModulesPage() {
       roles={roles.data || []}
       users={users.users || []}
       initialLeadStatuses={initialLeadStatuses || []}
+      isSuperAdmin={!!staff?.isSuperAdmin}
+      adminEmail={staff?.email || ''}
     />
   )
 }

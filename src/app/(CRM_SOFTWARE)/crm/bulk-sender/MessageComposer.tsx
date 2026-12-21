@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { PERSONALIZE_HINT, SMS_DISABLED_MESSAGE, isValidEmail, personalize, whatsappChatUrl, type OutreachLead } from '@/lib/outreach'
 import { getResendQuota, type ResendQuota } from '../modules/resend-quota'
-import { getMessagingSetup, getSendableTemplates, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendWhatsAppTemplateToLeads, sendWhatsAppViaBot, type SendableTemplate, type SendSummary } from './actions'
+import { getEmailSenders, getMessagingSetup, getSendableTemplates, type EmailSender, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendWhatsAppTemplateToLeads, sendWhatsAppViaBot, type SendableTemplate, type SendSummary } from './actions'
 
 export type MessageChannel = 'email' | 'sms' | 'whatsapp'
 
@@ -39,12 +39,17 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
   const [waTemplates, setWaTemplates] = useState<SendableTemplate[]>([])
   const [emailTemplates, setEmailTemplates] = useState<SendableTemplate[]>([])
   const [waTemplateId, setWaTemplateId] = useState('')
+  const [senders, setSenders] = useState<EmailSender[]>([])
+  const [senderId, setSenderId] = useState('')
+  const sender = senders.find((x) => x.id === senderId) || null
   const waTemplate = waTemplates.find((t) => t.id === waTemplateId) || null
 
+  const loadSenders = () => { getEmailSenders().then((list) => { setSenders(list); setSenderId((cur) => list.some((x) => x.id === cur) ? cur : list[0]?.id || '') }).catch(() => {}) }
   const loadQuota = () => { getResendQuota().then((r) => setQuota(r.success && r.data ? r.data : null)).catch(() => {}) }
   useEffect(() => {
     getMessagingSetup().then(setSetup).catch(() => setSetup({ email: false, waBot: false, waCost: 1 }))
     loadQuota()
+    loadSenders()
     getSendableTemplates('whatsapp').then(setWaTemplates).catch(() => {})
     getSendableTemplates('email').then(setEmailTemplates).catch(() => {})
   }, [])
@@ -61,7 +66,9 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
   const withPhone = useMemo(() => leads.filter((l) => phoneMatchKey(l.phone)), [leads])
   const dayLeft = quota ? Math.max(quota.dailyLimit - quota.dailyUsed, 0) : 0
   const monthLeft = quota ? Math.max(quota.monthlyLimit - quota.monthlyUsed, 0) : 0
-  const overQuota = !!quota && quota.dailyLimit > 0 && withEmail.length > Math.min(dayLeft, monthLeft)
+  const overQuota = sender?.kind === 'smtp'
+    ? withEmail.length > (sender.remaining ?? 0)
+    : !!quota && quota.dailyLimit > 0 && withEmail.length > Math.min(dayLeft, monthLeft)
 
   const switchTo = (c: MessageChannel) => { setChannel(c); setSummary(null); setError(''); setOpened(new Set()) }
   const ids = leads.map((l) => l.id)
@@ -84,7 +91,7 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
       if ('error' in res) { setError(res.error); return }
       setSummary(res)
       if (res.sent) toast.success(`${what} sent to ${plural(res.sent, 'lead')}`)
-      if (channel === 'email') loadQuota()
+      if (channel === 'email') { loadQuota(); loadSenders() }
     } catch { setError('Could not send. Please try again.') } finally { setBusy(false) }
   }
 
@@ -149,7 +156,15 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
             </div>
           ) : channel === 'email' ? (
             <>
-              {!setup.email && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Email isn&apos;t set up yet: add <code>RESEND_API_KEY</code> to the server settings.</p>}
+              {!setup.email && <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">Email isn&apos;t set up yet: add <code>RESEND_API_KEY</code> to the server settings, or ask the Super Admin to add an SMTP account in Modules.</p>}
+              {senders.length > 0 && (
+                <label className="block text-xs font-semibold text-[#5a6a82]">Send from
+                  <span className="relative mt-1 block"><select value={senderId} onChange={(e) => setSenderId(e.target.value)} className={`${input} appearance-none bg-white pr-9 cursor-pointer`}>
+                    {senders.map((x) => <option key={x.id} value={x.id}>{x.kind === 'resend' ? `Resend (${x.from})` : `SMTP: ${x.label === x.from ? x.from : `${x.label} (${x.from})`}`}</option>)}
+                  </select>
+                  <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5a6a82]" /></span>
+                </label>
+              )}
               {emailTemplates.length > 0 && (
                 <label className="block text-xs font-semibold text-[#5a6a82]">Use a template (optional)
                   <span className="relative mt-1 block"><select value="" onChange={(e) => { const t = emailTemplates.find((x) => x.id === e.target.value); if (t) { setSubject(t.email_subject || ''); setEmailBody(t.body) } }} className={`${input} appearance-none bg-white pr-9 cursor-pointer`}>
@@ -166,15 +181,20 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
                 <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={6} maxLength={10000} placeholder={'Hi {name},\n\nThank you for your interest in {project}...'} className={`${input} mt-1 py-2`} />
               </label>
               <p className="text-[11px] text-[#8a99ad]">{PERSONALIZE_HINT} Goes to {plural(withEmail.length, 'lead')} with an email{leads.length > withEmail.length ? `; ${leads.length - withEmail.length} without an email skipped` : ''}.</p>
-              {quota && quota.dailyLimit > 0 && (
+              {sender?.kind === 'smtp' ? (
+                <p className={`rounded-lg border p-2.5 text-xs ${overQuota ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#e8ecf2] bg-[#f8fafc] text-[#0f1d33]'}`}>
+                  {sender.from} can send <b>{(sender.remaining ?? 0).toLocaleString('en-IN')}</b> more today.
+                  {overQuota && ` You are sending to ${withEmail.length}. Choose fewer leads or another sender.`}
+                </p>
+              ) : quota && quota.dailyLimit > 0 && (
                 <p className={`rounded-lg border p-2.5 text-xs ${overQuota ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#e8ecf2] bg-[#f8fafc] text-[#0f1d33]'}`}>
                   Emails left: <b>{dayLeft.toLocaleString('en-IN')}</b> today · <b>{monthLeft.toLocaleString('en-IN')}</b> this month.
                   {overQuota && ` You are sending to ${withEmail.length}, which is more than your allowance. Choose fewer leads.`}
                 </p>
               )}
               {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}
-              <button type="button" disabled={busy || overQuota || !setup.email || !subject.trim() || !emailBody.trim() || withEmail.length === 0}
-                onClick={() => run(() => sendEmailToLeads(ids, subject, emailBody), 'Email')} className={`${sendBtn} bg-[#0f1d33] hover:bg-[#1e3a5f]`}>
+              <button type="button" disabled={busy || overQuota || !setup.email || !senderId || !subject.trim() || !emailBody.trim() || withEmail.length === 0}
+                onClick={() => run(() => sendEmailToLeads(ids, subject, emailBody, senderId), 'Email')} className={`${sendBtn} bg-[#0f1d33] hover:bg-[#1e3a5f]`}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send email{withEmail.length > 1 ? ` to ${withEmail.length} leads` : ''}
               </button>
             </>
