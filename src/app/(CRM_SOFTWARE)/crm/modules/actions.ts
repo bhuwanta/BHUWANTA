@@ -330,7 +330,7 @@ export async function sendEmailOtp(email: string): Promise<{ success: boolean, e
       html: `
         <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e8ecf2; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
           <div style="background-color: #0f1d33; padding: 24px; text-align: center;">
-            <img src="${logoUrl}" alt="Bhuwanta" style="height: 48px; width: auto; margin-bottom: 16px;" onerror="this.style.display='none'" />
+            <img src="${logoUrl}" alt="Bhuwanta" style="height: 76px; width: 76px; display: inline-block; margin-bottom: 14px;" onerror="this.style.display='none'" />
             <h2 style="color: #ffffff; margin: 0; font-size: 24px;">Email Verification</h2>
           </div>
           

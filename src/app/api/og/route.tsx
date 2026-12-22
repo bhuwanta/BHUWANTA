@@ -1,12 +1,22 @@
-import { ImageResponse } from '@vercel/og'
+import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
+import { readFile } from 'fs/promises'
+import path from 'path'
 
-export const runtime = 'edge'
+async function loadLogoDataUrl(origin: string): Promise<string> {
+  try {
+    const buf = await readFile(path.join(process.cwd(), 'public', 'logo-icon.png'))
+    return `data:image/png;base64,${buf.toString('base64')}`
+  } catch {
+    return `${origin}/logo-icon.png`
+  }
+}
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
+  const { searchParams, origin } = new URL(request.url)
   const title = searchParams.get('title') || 'Bhuwanta'
-  const subtitle = searchParams.get('subtitle') || 'Luxury Living Redefined'
+  const subtitle = searchParams.get('subtitle') || 'Your Land. Your Legacy.'
+  const logoSrc = await loadLogoDataUrl(origin)
 
   return new ImageResponse(
     (
@@ -58,11 +68,13 @@ export async function GET(request: NextRequest) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`${new URL(request.url).origin}/logo.png`}
+            src={logoSrc}
             alt="Bhuwanta"
+            width={220}
+            height={220}
             style={{
-              height: '200px',
-              width: 'auto',
+              width: '220px',
+              height: '220px',
               objectFit: 'contain',
             }}
           />

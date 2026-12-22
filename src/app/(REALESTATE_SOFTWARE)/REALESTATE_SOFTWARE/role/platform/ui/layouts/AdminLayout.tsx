@@ -94,7 +94,7 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
   return (
     <div className="flex h-screen bg-[#f7f8fa] overflow-hidden">
       <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-[#e8ecf2] flex items-center justify-between px-4 z-50">
-        <img src="/logo.png" alt="Bhuwanta Developers" className="h-8 w-auto object-contain" />
+        <img src="/logo.png" alt="Bhuwanta Developers" className="h-10 w-10 object-contain" />
         <button onClick={() => setIsMobileOpen(!isMobileOpen)} className="p-2 text-[#5a6a82] hover:bg-[#f3f5f8] rounded-lg">
           <Menu className="w-5 h-5" />
         </button>
@@ -114,11 +114,11 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
               src="/Bg_Removed_bdcp.png"
               alt="Bhuwanta"
               title="Bhuwanta"
-              className="w-10 h-10 object-contain animate-in fade-in duration-300"
+              className="w-11 h-11 object-contain animate-in fade-in duration-300"
             />
           ) : (
             <div className="w-full flex justify-center animate-in fade-in duration-300">
-              <img src="/logo.png" alt="Bhuwanta Developers" className="h-9 w-auto object-contain mx-auto" />
+              <img src="/logo.png" alt="Bhuwanta Developers" className="h-12 w-12 object-contain mx-auto" />
             </div>
           )}
         </div>
