@@ -14,7 +14,7 @@ const PAGE_CONTEXT: Record<string, string> = {
   '/projects/tjr-township': 'TJR Township at Sangareddy Junction',
   '/projects/vaibhav-county': 'Vaibhav County in Sadashivpet',
   '/projects/vian-vally': 'Vian Vally in Shabad',
-  '/shabad-open-plots': 'Vian Vally in Shabad',
+  '/shabad-open-plots': 'Collaborate County plots in Shabad',
   '/shadnagar-open-plots': 'plots near Shadnagar (and the nearby Vian Vally project in Shabad)',
   '/projects': 'your projects',
   '/about': 'Bhuwanta Developers',

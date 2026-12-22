@@ -56,7 +56,7 @@ const faqs = [
   ...COLLABORATE_FAQS,
   {
     question: 'Can I book a site visit with Bhuwanta?',
-    answer: 'Yes. Use the enquiry form or WhatsApp to request a site visit to Collaborate County. Share your budget and preferred date so the team can confirm suitable plots and the meeting location.',
+    answer: 'Yes. Request a callback using the enquiry form or contact us on WhatsApp. When you speak with the team, share your budget and preferred date to arrange a visit to Collaborate County.',
   },
 ]
 
@@ -65,10 +65,10 @@ export default async function ShabadOpenPlotsPage() {
   const siteUrl = getSiteUrl()
   const pageUrl = `${siteUrl}/shabad-open-plots`
   const whatsappUrl = `https://wa.me/919666504405?text=${encodeURIComponent('Hi Bhuwanta, I am interested in Collaborate County plots in Shabad. Please share available plot sizes, the total cost breakdown and site visit options.')}`
-  const projects = [
-    { name: project?.name || COLLABORATE_COUNTY.sanityName, location: 'Shabad' },
-    { name: 'VIAN VALLEY', location: 'Shabad' },
-  ]
+  const enquiryProject = {
+    name: project?.name || COLLABORATE_COUNTY.sanityName,
+    location: COLLABORATE_COUNTY.locality,
+  }
 
   return (
     <>
@@ -150,7 +150,7 @@ export default async function ShabadOpenPlotsPage() {
           <CollaborateCountyFacts />
           <div className="mt-10 rounded-xl border border-brand-border bg-white p-6">
             <h2 className="text-xl font-bold text-brand-ink mb-2">Also in Shabad: Vian Valley</h2>
-            <p className="text-brand-muted leading-relaxed">Vian Valley is Bhuwanta&apos;s other HMDA and RERA approved layout in Shabad. Its master plan includes Vian Valley 1, Vian Valley 2 and Vian Jubilee Central. Choose Vian Valley in the enquiry form below to ask about its current plots.</p>
+            <p className="text-brand-muted leading-relaxed">Vian Valley is Bhuwanta&apos;s other HMDA and RERA approved layout in Shabad. Its master plan includes Vian Valley 1, Vian Valley 2 and Vian Jubilee Central. Ask our team about Vian Valley when we call if you want to compare the two layouts.</p>
           </div>
         </div>
       </section>
@@ -168,11 +168,20 @@ export default async function ShabadOpenPlotsPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 grid lg:grid-cols-[0.85fr_1.15fr] gap-10">
           <div>
             <p className="text-sm font-bold uppercase tracking-widest text-brand-accent mb-3">Your next step</p>
-            <h2 className="text-3xl font-bold text-brand-ink mb-5">Find the plot that fits your plans.</h2>
-            <p className="text-brand-muted leading-relaxed">Share your requirements to request available plot sizes, a written cost breakdown and a site visit. Whether you are comparing options or ready to visit, our team can help you take the next step.</p>
-            <p className="text-sm text-brand-muted mt-5">You can include your budget, preferred plot size and buying timeline in the optional message.</p>
+            <h2 className="text-3xl font-bold text-brand-ink mb-5">Get a quote for Collaborate County</h2>
+            <p className="text-brand-muted leading-relaxed">Enter your name and mobile number to request a callback about plots in Shabad.</p>
+            <p className="text-sm text-brand-muted mt-5">On the call, share your budget and preferred plot size. Our team can check availability, provide a written cost breakdown and arrange a site visit.</p>
           </div>
-          <div className="p-6 sm:p-8 rounded-2xl border border-brand-border bg-brand-paper"><ContactForm projectsList={projects} locationNames={['Shabad']} initialProject={projects[0].name} compact /></div>
+          <div className="p-6 sm:p-8 rounded-2xl border border-brand-border bg-brand-paper">
+            <ContactForm
+              projectsList={[enquiryProject]}
+              locationNames={[enquiryProject.location]}
+              initialProject={enquiryProject.name}
+              submitLabel="Request a callback"
+              submittingLabel="Requesting a callback..."
+              compact
+            />
+          </div>
         </div>
       </section>
       <section className="py-16 bg-brand-paper">
