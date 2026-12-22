@@ -252,7 +252,7 @@ export default function ReceiptClient({ projects, today, initialTail, statuses =
             <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
             {/* Logo, centred: the company logo from the CRM (Settings → Branding), else the Bhuwanta badge.
-                The CRM logo is a square image with its own gold ring, so it is clipped to a circle with no extra frame. */}
+                Both are circular emblems with their own gold ring, so no extra outer frame is added. */}
             <div className="flex flex-col items-center text-center">
               {logoUrl ? (
                 <div className="h-24 w-24 overflow-hidden rounded-full sm:h-28 sm:w-28">
@@ -260,8 +260,8 @@ export default function ReceiptClient({ projects, today, initialTail, statuses =
                   <img src={logoUrl} alt="Bhuwanta Developers" className="h-full w-full object-cover" />
                 </div>
               ) : (
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28" style={{ background: GREEN, boxShadow: `0 0 0 3px ${GOLD}` }}>
-                  <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority />
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28">
+                  <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority className="h-full w-full object-cover" />
                 </div>
               )}
             </div>

@@ -29,8 +29,8 @@ const logoUrl = `https://bhuwanta.com/logo.png`;
  * #f7f8fa, border #e8ecf2, muted text #5a6a82 — so an email and the
  * dashboard it links to/from feel like the same product.
  *
- * The logo itself is black-on-transparent (checked the actual file), so
- * the header stays light — a dark navy header would make it disappear.
+ * The logo is a circular dark-green and gold emblem on a transparent background,
+ * so it renders cleanly on light headers.
  */
 function renderEmailShell(opts: { preheader: string; bodyHtml: string }): string {
   return `<!DOCTYPE html>
@@ -51,7 +51,7 @@ function renderEmailShell(opts: { preheader: string; bodyHtml: string }): string
         <td align="center" style="padding: 32px 16px;">
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%; max-width:600px; background-color:#ffffff; border-radius:16px; overflow:hidden; box-shadow: 0 4px 24px rgba(15,29,51,0.08);">
 
-            <!-- Header: logo on white, matches the logo's own light-background design -->
+            <!-- Header: circular emblem on white -->
             <tr>
               <td align="center" style="padding: 36px 40px 28px; background-color:#ffffff;">
                 <img src="${logoUrl}" alt="Bhuwanta Developers" width="130" style="display:block; width:130px; max-width:60%; height:auto; border:0;" />

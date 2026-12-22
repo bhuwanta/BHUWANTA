@@ -19,7 +19,7 @@ async function sendDynamicAutoresponder(toName: string, toEmail: string) {
     // Construct highly professional HTML
     const html = `
       <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <img src="${logoUrl || 'https://bhuwanta.com/logo.png'}" alt="${fromName}" style="max-height: 50px; margin-bottom: 24px;" />
+        <img src="${logoUrl || 'https://bhuwanta.com/logo.png'}" alt="${fromName}" style="height: 76px; width: auto; display: block; margin-bottom: 24px;" />
         <h2 style="color: #002935; font-size: 20px; font-weight: 600; margin-bottom: 16px;">Hello ${toName},</h2>
         <div style="color: #5a6a82; line-height: 1.6; font-size: 15px; white-space: pre-wrap;">${messageBody}</div>
         <br/>
