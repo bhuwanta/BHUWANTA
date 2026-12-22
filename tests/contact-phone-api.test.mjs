@@ -118,6 +118,7 @@ test('Google campaign ID reaches both CRM stores after server sanitization', asy
   assert.equal(response.status, 200)
   assert.deepEqual(calls.sanity[0].attribution, attribution)
   assert.match(calls.sanity[0].sourcePage, /^Google Ads \| /)
+  assert.equal(calls.notifications[0].sourcePage, calls.sanity[0].sourcePage)
   assert.match(calls.supabase[0].message, /"utm_id":"123456789"/)
   assert.doesNotMatch(calls.supabase[0].message, /discard|<script>/)
 })

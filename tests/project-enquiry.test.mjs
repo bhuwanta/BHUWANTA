@@ -73,7 +73,7 @@ function sourceLoader(mocks = {}) {
   return loadSource
 }
 
-async function mountProjectPage(project, { otpEnabled = false, otpReject = false } = {}) {
+async function mountProjectPage(project, { otpEnabled = false, otpReject = false, tracking } = {}) {
   const calls = { formProps: [], detailProps: [], leads: [], navigation: [], sms: [], verifications: [] }
   const cmsProject = {
     ...project,
@@ -112,7 +112,7 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
       },
     },
     '@/lib/lead-attribution': { getLeadAttribution: () => ({ utm_source: 'offline-regression' }) },
-    '@/lib/gtag': { fireLeadConversion() {}, trackEnquiryStep() {} },
+    '@/lib/gtag': tracking ?? { fireLeadConversion() {}, trackEnquiryStep() {} },
     '@/lib/firebase/phone-otp': {
       loadPhoneAuth: async () => ({
         auth: {},
@@ -146,7 +146,10 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
   }
 
   let page
-  if (project.dynamic) {
+  if (project.areaPage) {
+    const { default: AreaPage } = loadSource(`src/app/(public)/${project.areaPage}/page.tsx`)
+    page = await AreaPage()
+  } else if (project.dynamic) {
     const { default: ProjectPage } = loadSource('src/app/(public)/projects/[slug]/page.tsx')
     page = await ProjectPage({ params: Promise.resolve({ slug: project.cmsSlug }) })
   } else {
@@ -155,7 +158,7 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
     page = await serverComponent.type(serverComponent.props)
   }
 
-  dom.reconfigure({ url: `https://example.test/projects/${project.pageSlug}` })
+  dom.reconfigure({ url: `https://example.test/${project.areaPage || 'projects/' + project.pageSlug}` })
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -258,6 +261,94 @@ for (const project of projects) {
     }
   })
 }
+
+test('Shabad compact form submits a Collaborate County enquiry with the correct location', async () => {
+  const { calls } = await mountProjectPage({
+    name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+  })
+  assert.doesNotMatch(container.textContent, /optional message|choose vian valley in the enquiry form/i)
+  assert.equal(container.querySelector('#book-visit button[type="submit"]').textContent, 'Request a callback')
+  await fillAndSubmit()
+  assert.equal(calls.leads.length, 1)
+  assert.equal(calls.leads[0].project, 'COLLABORATE COUNTY')
+  assert.equal(calls.leads[0].location, 'Shabad')
+  assert.match(calls.leads[0].sourcePage, /\/shabad-open-plots/)
+  assert.deepEqual(calls.navigation, ['/thank-you'])
+})
+
+test('Shabad sends one Ads event for the saved ID and waits for tag processing before navigation', async t => {
+  const tracking = sourceLoader()('src/lib/gtag.ts')
+  const originalTag = window.gtag
+  t.after(() => { window.gtag = originalTag })
+  const conversions = []
+  window.gtag = (command, name, params) => {
+    if (command === 'event' && name === 'conversion') conversions.push(params)
+  }
+  const { calls } = await mountProjectPage({
+    name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+  }, { tracking })
+  await tracking.fireLeadConversion(' ')
+  assert.equal(conversions.length, 0)
+  await fillAndSubmit()
+  assert.equal(calls.leads.length, 1)
+  assert.equal(conversions.length, 1)
+  assert.equal(conversions[0].send_to, 'AW-18301435119/N10ICO3ygPscEO_55pZE')
+  assert.equal(conversions[0].transaction_id, 'offline-regression-lead')
+  assert.deepEqual(calls.navigation, [])
+  await act(async () => { conversions[0].event_callback() })
+  assert.deepEqual(calls.navigation, ['/thank-you'])
+})
+
+test('blocked or unresponsive tags cannot prevent a saved enquiry from completing', async t => {
+  const { fireLeadConversion } = sourceLoader()('src/lib/gtag.ts')
+  const originalTag = window.gtag
+  t.after(() => { window.gtag = originalTag })
+  window.gtag = () => { throw new Error('blocked') }
+  await fireLeadConversion('saved-1')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  window.gtag = () => {}
+  const fallback = fireLeadConversion('saved-2')
+  t.mock.timers.tick(1200)
+  await fallback
+})
+
+test('Shabad and Collaborate County enquiries share a GA4 group without relabelling other projects', t => {
+  const { trackEnquiryStep } = sourceLoader()('src/lib/gtag.ts')
+  const gtag = t.mock.fn()
+  const originalTag = window.gtag
+  t.after(() => { window.gtag = originalTag })
+  window.gtag = gtag
+  for (const [path, group] of [
+    ['/shabad-open-plots?utm_source=google#book-visit', 'collaborate_county'],
+    ['/projects/collaborate-county/', 'collaborate_county'],
+    ['/projects/arudra', 'arudra'],
+    ['/shadnagar-open-plots', 'other'],
+  ]) {
+    dom.reconfigure({ url: `https://example.test${path}` })
+    trackEnquiryStep('submission_succeeded', 'contact')
+    assert.deepEqual(gtag.mock.calls.at(-1).arguments, ['event', 'enquiry_submission_succeeded', {
+      send_to: 'G-98QJJZ5DCG', form_id: 'contact', project_group: group,
+    }])
+  }
+})
+
+test('Shabad floating WhatsApp prefill names Collaborate County and keeps the paid source', async t => {
+  dom.reconfigure({ url: 'https://example.test/shabad-open-plots?utm_source=google&utm_medium=cpc&utm_id=1234' })
+  const open = t.mock.method(window, 'open', () => null)
+  t.after(() => window.sessionStorage.clear())
+  const { WhatsAppFloat } = sourceLoader({
+    'next/navigation': { usePathname: () => window.location.pathname },
+  })('src/components/ui/WhatsAppFloat.tsx')
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(React.createElement(WhatsAppFloat)))
+  container.querySelector('button').click()
+  const message = new URL(open.mock.calls[0].arguments[0]).searchParams.get('text')
+  assert.match(message, /Collaborate County plots in Shabad/)
+  assert.match(message, /website source: Google Ads/)
+  assert.doesNotMatch(message, /Vian|1234/i)
+})
 
 test('Arudra accepts a UAE national mobile and stores its complete country code with OTP disabled', async () => {
   const { calls } = await mountProjectPage(projects[0])

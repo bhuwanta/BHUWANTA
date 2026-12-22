@@ -186,7 +186,7 @@ export async function POST(request: NextRequest) {
     // won't have, so skip the lead-facing emails and just notify the team.
     try {
       await Promise.all([
-        sendContactNotification({ name, email, phone: savedPhone, location, project, enquiryType, message, sourcePage, referredBy }),
+        sendContactNotification({ name, email, phone: savedPhone, location, project, enquiryType, message, sourcePage: attributedSource, referredBy }),
         ...(email ? [sendDynamicAutoresponder(name, email)] : []),
       ])
     } catch (emailError) {

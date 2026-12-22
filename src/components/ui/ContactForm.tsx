@@ -215,6 +215,13 @@ export function ContactForm({
     }
   }
 
+  const finishSavedEnquiry = async (leadId: string) => {
+    const processed = fireLeadConversion(leadId)
+    if (leadId) trackEnquiryStep('submission_succeeded', 'contact')
+    if (window.location.pathname.replace(/\/$/, '') === '/shabad-open-plots') await processed
+    router.push('/thank-you')
+  }
+
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (loading || isOtpConfigLoading || hasOtpConfigError) return
@@ -244,9 +251,7 @@ export function ContactForm({
           sourcePage: `Website - ${typeof window !== 'undefined' ? window.location.pathname : ''} - Book Your Visit`,
         })
 
-        fireLeadConversion(data.leadId)
-        if (data.leadId) trackEnquiryStep('submission_succeeded', 'contact')
-        router.push('/thank-you')
+        await finishSavedEnquiry(data.leadId)
       } catch (err: unknown) {
         trackEnquiryStep('submission_failed', 'contact')
         console.error(err)
@@ -290,9 +295,7 @@ export function ContactForm({
 
       clearRecaptcha()
 
-      fireLeadConversion(data.leadId)
-      if (data.leadId) trackEnquiryStep('submission_succeeded', 'contact')
-      router.push('/thank-you')
+      await finishSavedEnquiry(data.leadId)
     } catch (err: unknown) {
       trackEnquiryStep(verified ? 'submission_failed' : 'verification_failed', 'contact')
       console.error(err)

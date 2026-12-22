@@ -13,9 +13,9 @@ export function trackEnquiryStep(step: EnquiryStep, form: 'contact' | 'popup') {
     window.dataLayer = window.dataLayer || []
     // eslint-disable-next-line prefer-rest-params
     window.gtag = window.gtag || function () { window.dataLayer!.push(arguments) }
-    const path = window.location?.pathname
+    const path = window.location?.pathname?.replace(/\/$/, '')
     const project = path === '/projects/arudra' ? 'arudra' :
-      path === '/shabad-open-plots' ? 'vian_valley' : 'other'
+      path === '/shabad-open-plots' || path === '/projects/collaborate-county' ? 'collaborate_county' : 'other'
     window.gtag('event', `enquiry_${step}`, {
       send_to: ANALYTICS_SEND_TO,
       form_id: form,
@@ -33,22 +33,32 @@ declare global {
   }
 }
 
-/** Call only after the lead API confirms a successful save. */
-export function fireLeadConversion(leadId?: string) {
-  if (typeof window === 'undefined' || !leadId) return
-  try {
-    // Queue safely even if the network loader has not finished.
-    window.dataLayer = window.dataLayer || []
-    // Google tag's bootstrap queues IArguments, not a plain data-layer event object.
-    // eslint-disable-next-line prefer-rest-params
-    window.gtag = window.gtag || function () { window.dataLayer!.push(arguments) }
-    window.gtag('event', 'conversion', {
-      send_to: LEAD_CONVERSION_SEND_TO,
-      transaction_id: leadId,
-    })
-  } catch {
-    // A tracking failure must not turn a saved enquiry into a form error.
-  }
+/** Only for confirmed saves. A callback indicates tag processing, not Ads attribution. */
+export function fireLeadConversion(leadId?: string): Promise<void> {
+  if (typeof window === 'undefined' || !leadId?.trim()) return Promise.resolve()
+  return new Promise(resolve => {
+    // A blocked or slow tag must never strand the buyer on a submitted form.
+    const timeoutMs = 1200
+    const timer = setTimeout(resolve, timeoutMs)
+    const finish = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    try {
+      window.dataLayer = window.dataLayer || []
+      // Google tag's bootstrap queues IArguments, not a plain data-layer event object.
+      // eslint-disable-next-line prefer-rest-params
+      window.gtag = window.gtag || function () { window.dataLayer!.push(arguments) }
+      window.gtag('event', 'conversion', {
+        send_to: LEAD_CONVERSION_SEND_TO,
+        transaction_id: leadId,
+        event_callback: finish,
+        event_timeout: timeoutMs,
+      })
+    } catch {
+      finish()
+    }
+  })
 }
 
 /** A requested document is engagement, not the primary sales-enquiry action. */
