@@ -14,11 +14,11 @@ export function enquiryHref(project: string): string {
   return `/?project=${encodeURIComponent(project)}#book-visit`
 }
 
-/** Keep an enquiry on its project page when that project has a public route. */
+/** Keep an enquiry on its project page when that page has a booking form. */
 export function projectEnquiryHref(project: string, slug?: string): string {
-  return slug
-    ? `/projects/${canonicalProjectSlug(slug)}#book-visit`
-    : enquiryHref(project)
+  if (!slug) return enquiryHref(project)
+  const canonical = canonicalProjectSlug(slug)
+  return visitFormFallback(canonical) ?? `/projects/${canonical}#book-visit`
 }
 
 /** Navigation must lead to the current project's form, including from its videos. */

@@ -17,8 +17,8 @@ export function contactButtonsOffForPath(pathname?: string | null): boolean {
 /**
  * Where the site-wide "Free Site Visit" button goes on a project whose own
  * enquiry form is switched off. Without this it pointed at #book-visit on a
- * page that has no such form, so the button did nothing. The Shabad page's
- * booking form lists Collaborate County and has no WhatsApp button.
+ * page that has no such form, so the button did nothing. Shabad has a
+ * dedicated Collaborate County booking form.
  */
 const VISIT_FORM_FALLBACK: Record<string, string> = {
   'collaborate-county': '/shabad-open-plots#book-visit',
