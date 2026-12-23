@@ -86,7 +86,10 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
       useRouter: () => ({ push: url => calls.navigation.push(url) }),
       notFound: () => { throw new Error('Fixture project unexpectedly returned notFound') },
     },
-    'next/link': { __esModule: true, default: props => React.createElement('a', props) },
+    'next/link': {
+      __esModule: true,
+      default: ({ prefetch, ...props }) => React.createElement('a', { ...props, 'data-prefetch': prefetch }),
+    },
     '@/lib/sanity': {
       projectByNameQuery: 'project-by-name',
       projectBySlugQuery: 'project-by-slug',
@@ -276,6 +279,33 @@ test('Shabad compact form submits a Collaborate County enquiry with the correct 
   assert.deepEqual(calls.navigation, ['/thank-you'])
 })
 
+test('Shabad offers the approved contact options before the layout, without counting a dial as a lead', async t => {
+  const { calls } = await mountProjectPage({
+    name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+  })
+  const card = container.querySelector('#book-visit')
+  assert.equal(container.querySelectorAll('#book-visit').length, 1)
+  assert.equal(container.querySelectorAll('form').length, 1)
+  const dial = card.querySelector('a[href^="tel:"]')
+  assert.equal(dial.getAttribute('href'), 'tel:+919000008479')
+  assert.equal(new URL(card.querySelector('a[href^="https://wa.me/"]').href).pathname, '/919666504405')
+  assert.match(card.textContent, /Collaborate County, Shabad/)
+  const layout = container.querySelector('a[href="/projects/collaborate-county/3d"]')
+  assert.ok(card.compareDocumentPosition(layout) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
+  assert.equal(layout.target, '')
+  assert.equal(layout.getAttribute('data-prefetch'), 'false')
+  assert.match(container.textContent, /₹38,99,850 before registration/)
+  const events = []
+  const originalTag = window.gtag
+  t.after(() => { window.gtag = originalTag })
+  window.gtag = (...args) => events.push(args)
+  dial.addEventListener('click', e => e.preventDefault())
+  dial.click()
+  assert.deepEqual(events.map(e => e[1]), ['phone_click'])
+  assert.doesNotMatch(JSON.stringify(events), /9000008479|AW-/)
+  assert.equal(calls.leads.length, 0)
+})
+
 test('Shabad sends one Ads event for the saved ID and waits for tag processing before navigation', async t => {
   const tracking = sourceLoader()('src/lib/gtag.ts')
   const originalTag = window.gtag
@@ -330,6 +360,30 @@ test('Shabad and Collaborate County enquiries share a GA4 group without relabell
       send_to: 'G-98QJJZ5DCG', form_id: 'contact', project_group: group,
     }])
   }
+})
+
+test('Shabad keeps the floating shortcut clear of its contact card', async t => {
+  dom.reconfigure({ url: 'https://example.test/shabad-open-plots' })
+  const originalObserver = globalThis.IntersectionObserver
+  let report
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { report = callback }
+    observe(card) { assert.equal(card.id, 'book-visit') }
+    disconnect() {}
+  }
+  t.after(() => { globalThis.IntersectionObserver = originalObserver })
+  const { WhatsAppFloat } = sourceLoader({
+    'next/navigation': { usePathname: () => window.location.pathname },
+  })('src/components/ui/WhatsAppFloat.tsx')
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(React.createElement('main', null,
+    React.createElement('div', { id: 'book-visit' }), React.createElement(WhatsAppFloat))))
+  await act(async () => report([{ isIntersecting: true }]))
+  assert.equal(container.querySelector('button'), null)
+  await act(async () => report([{ isIntersecting: false }]))
+  assert.ok(container.querySelector('button'))
 })
 
 test('Shabad floating WhatsApp prefill names Collaborate County and keeps the paid source', async t => {

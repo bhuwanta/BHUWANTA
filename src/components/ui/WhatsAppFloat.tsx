@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { attributedWhatsAppUrl } from '@/lib/lead-attribution'
 import { trackWhatsAppClick } from '@/lib/gtag'
 import { contactButtonsOffForPath } from '@/lib/project-contact-visibility'
@@ -31,6 +32,17 @@ function WhatsAppIcon({ className }: { className?: string }) {
 
 export function WhatsAppFloat() {
   const pathname = usePathname()
+  const [showingContactCard, setShowingContactCard] = useState(false)
+  useEffect(() => {
+    if (pathname !== '/shabad-open-plots' || typeof IntersectionObserver === 'undefined') return
+    const card = document.getElementById('book-visit')
+    if (!card) return
+    // The card has its own WhatsApp link. Keep the floating shortcut off the form.
+    const observer = new IntersectionObserver(([entry]) => setShowingContactCard(entry.isIntersecting))
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [pathname])
+  if (pathname === '/shabad-open-plots' && showingContactCard) return null
   if (contactButtonsOffForPath(pathname)) return null
   const context = PAGE_CONTEXT[pathname] || 'your projects'
   const message = `Hi Bhuwanta, I'm interested in investor pricing for ${context}. Please share details.`

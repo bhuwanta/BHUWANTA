@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ShabadCall } from '@/app/(public)/shabad-open-plots/ShabadCall'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { cache } from 'react'
-import { MapPin, ArrowRight, FileCheck2, IndianRupee, CalendarCheck, Box } from 'lucide-react'
+import { MapPin, ArrowRight, FileCheck2, IndianRupee, CalendarCheck, Box, MessageCircle } from 'lucide-react'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
 import { getSiteUrl } from '@/lib/site-url'
 import { JsonLd, buildBreadcrumbSchema, buildFaqSchema, buildRealEstateListingSchema } from '@/components/seo/JsonLd'
@@ -10,7 +11,7 @@ import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
 import { TrackedWhatsAppAnchor } from '@/components/ui/TrackedWhatsAppAnchor'
 import { ContactForm } from '@/components/ui/ContactForm'
 import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
-import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
+import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_MIN_PLOT_BASE_LABEL, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
 
 export const revalidate = 60
 
@@ -30,7 +31,7 @@ const getProject = cache(() => sanityFetch<ProjectData | null>({
 }).catch(() => null))
 
 const title = 'Open Plots in Shabad | Collaborate County | Bhuwanta'
-const description = `Collaborate County, Shabad: 296 HMDA & TG RERA approved open plots, 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. Book a site visit with Bhuwanta.`
+const description = `Collaborate County, Shabad: 296 open plots in an HMDA approved, TG RERA registered layout, 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. Book a site visit with Bhuwanta.`
 
 export async function generateMetadata(): Promise<Metadata> {
   const project = await getProject()
@@ -56,7 +57,7 @@ const faqs = [
   ...COLLABORATE_FAQS,
   {
     question: 'Can I book a site visit with Bhuwanta?',
-    answer: 'Yes. Request a callback using the enquiry form or contact us on WhatsApp. When you speak with the team, share your budget and preferred date to arrange a visit to Collaborate County.',
+    answer: 'Yes. Call Bhuwanta, message us on WhatsApp or request a callback. Share your preferred date and plot size to arrange a free visit to Collaborate County in Shabad.',
   },
 ]
 
@@ -88,39 +89,62 @@ export default async function ShabadOpenPlotsPage() {
           ...(project?.images?.[0] ? { imageUrl: project.images[0] } : {}),
         }),
       ]} />
-      {/* Same centred hero as the other location pages. */}
-      <section className="relative overflow-hidden bg-brand-deep luxury-bg-grid-white pt-32 sm:pt-40 pb-16 sm:pb-20">
-        <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-brand-gold/10 rounded-full blur-[150px]" />
-        <div className="max-w-5xl mx-auto px-4 relative z-10 text-center">
-          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-gold/10 text-brand-accent text-xs font-semibold uppercase tracking-widest border border-brand-gold/20 mb-6">
-            <MapPin className="w-3.5 h-3.5" /> Shabad · Southwest Hyderabad
-          </span>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight mb-6">
-            Open Plots in Shabad: <span className="text-brand-accent">Collaborate County</span>
-          </h1>
-          <p className="text-base sm:text-lg text-white/70 max-w-2xl mx-auto leading-relaxed mb-8">
-            Collaborate County is an HMDA approved, TG RERA registered layout of 296 residential plots in Shabad, from 150 to 731 sq. yds. Compare plots, review the documents and visit the site with Bhuwanta.
-          </p>
-          <div className="mb-8">
-            <p className="text-white/70 text-sm">HMDA L.P. No. {COLLABORATE_COUNTY.hmdaLpNumber} · TG RERA {COLLABORATE_COUNTY.reraNumber}</p>
-            <p className="text-2xl sm:text-3xl font-bold text-brand-accent">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
-            <p className="text-sm text-white/70 mt-2">Get a written quote for your preferred size, facing and road width.</p>
+      <section className="relative overflow-hidden bg-brand-deep luxury-bg-grid-white pt-24 pb-9 sm:pt-32 sm:pb-14">
+        <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-x-12 gap-y-5 px-4 sm:px-6 lg:grid-cols-[1fr_1.08fr]">
+          <div className="text-white">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-gold">
+              <MapPin className="size-4" aria-hidden="true" /> Shabad · Southwest Hyderabad
+            </p>
+            <h1 className="mt-3 text-[2rem] sm:text-5xl lg:text-[3.35rem]">
+              Open plots in Shabad <span className="block text-brand-gold">Collaborate County</span>
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
+              Residential plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds, about 18 km from Shadnagar and 12 km from Kanha Shanti Vanam.
+            </p>
+            <div className="my-4 border-l-2 border-brand-gold pl-4 sm:my-6">
+              <p className="text-xl font-semibold sm:text-2xl">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
+              <p className="mt-1 text-sm text-white/90">
+                At this rate, a {COLLABORATE_COUNTY.minSqYds} sq. yd. plot costs {COLLABORATE_MIN_PLOT_BASE_LABEL} before registration and other charges.
+              </p>
+            </div>
+            <div className="text-xs leading-relaxed text-white/85 sm:text-sm">
+              <p>HMDA approved · L.P. No. {COLLABORATE_COUNTY.hmdaLpNumber}</p>
+              <a className="inline-block underline underline-offset-4" href={COLLABORATE_COUNTY.reraPortalUrl} target="_blank" rel="noopener noreferrer">
+                TG RERA registered · {COLLABORATE_COUNTY.reraNumber}
+              </a>
+            </div>
           </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href={COLLABORATE_COUNTY.layout3dPath}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-gradient-to-r from-brand-primary to-brand-deep text-white border border-brand-gold/60 font-bold hover:shadow-xl hover:border-brand-gold transition-all shadow-md"
-            >
-              <Box className="w-5 h-5 text-brand-gold animate-pulse" /> View 3D Layout of Collaborate County
+          <div id="book-visit" className="min-w-0 scroll-mt-24 rounded-2xl bg-brand-paper px-4 py-5 text-brand-ink sm:p-7">
+            <h2 className="text-[1.65rem] sm:text-3xl">Get prices or book a free visit</h2>
+            <p className="mt-2 text-sm leading-relaxed text-brand-muted">
+              Ask Bhuwanta for available plots and a written cost breakdown for Collaborate County, Shabad.
+            </p>
+            <div className="mt-4 grid grid-cols-[1.35fr_1fr] gap-2">
+              <ShabadCall />
+              <TrackedWhatsAppAnchor href={whatsappUrl} className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-brand-primary px-1 text-sm font-semibold text-brand-primary hover:bg-white">
+                <MessageCircle aria-hidden="true" className="size-4 shrink-0" /> WhatsApp
+              </TrackedWhatsAppAnchor>
+            </div>
+            <div className="my-4 flex items-center gap-3 text-xs font-medium text-brand-muted">
+              <span className="h-px flex-1 bg-brand-border" /> Or request a callback <span className="h-px flex-1 bg-brand-border" />
+            </div>
+            <ContactForm
+              projectsList={[enquiryProject]}
+              locationNames={[enquiryProject.location]}
+              initialProject={enquiryProject.name}
+              submitLabel="Request a callback"
+              submittingLabel="Requesting a callback..."
+              hideTitle
+              compact
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold text-white lg:col-span-2">
+            <Link href={COLLABORATE_COUNTY.layout3dPath} prefetch={false} className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <Box className="size-5 text-brand-gold" aria-hidden="true" /> View 3D layout
             </Link>
-            <Link href="#book-visit" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl btn-outline">
-              Request Price &amp; Plot Details
-            </Link>
-            <TrackedWhatsAppAnchor href={whatsappUrl} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 bg-white/10 border border-white/20 text-white font-bold rounded-xl hover:bg-white/20 transition-all">
-              Chat With Us on WhatsApp
-            </TrackedWhatsAppAnchor>
+            <a href={COLLABORATE_COUNTY.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <MapPin className="size-5 text-brand-gold" aria-hidden="true" /> Get directions
+            </a>
           </div>
         </div>
       </section>
@@ -164,25 +188,14 @@ export default async function ShabadOpenPlotsPage() {
           <Link href={COLLABORATE_COUNTY.path} className="inline-flex items-center gap-2 font-semibold text-brand-primary mt-6">View Collaborate County project details <ArrowRight className="w-4 h-4" /></Link>
         </div>
       </section>
-      <section id="book-visit" className="py-16 bg-white scroll-mt-28">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid lg:grid-cols-[0.85fr_1.15fr] gap-10">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-widest text-brand-accent mb-3">Your next step</p>
-            <h2 className="text-3xl font-bold text-brand-ink mb-5">Get a quote for Collaborate County</h2>
-            <p className="text-brand-muted leading-relaxed">Enter your name and mobile number to request a callback about plots in Shabad.</p>
-            <p className="text-sm text-brand-muted mt-5">On the call, share your budget and preferred plot size. Our team can check availability, provide a written cost breakdown and arrange a site visit.</p>
-          </div>
-          <div className="p-6 sm:p-8 rounded-2xl border border-brand-border bg-brand-paper">
-            <ContactForm
-              projectsList={[enquiryProject]}
-              locationNames={[enquiryProject.location]}
-              initialProject={enquiryProject.name}
-              submitLabel="Request a callback"
-              submittingLabel="Requesting a callback..."
-              compact
-            />
-          </div>
-        </div>
+      <section className="bg-brand-deep px-4 py-9 text-center text-white">
+        <h2 className="text-2xl sm:text-3xl">Which plots are available in Shabad?</h2>
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/85">
+          Ask for plot numbers, facing, road width and a written quote. We can also help you apply to a bank for a plot loan. The bank decides approval.
+        </p>
+        <a className="btn-solid mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl px-6" href="#book-visit">
+          Check availability <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
       </section>
       <section className="py-16 bg-brand-paper">
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
