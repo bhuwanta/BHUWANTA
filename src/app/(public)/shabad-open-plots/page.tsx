@@ -7,9 +7,9 @@ import { MapPin, ArrowRight, FileCheck2, IndianRupee, CalendarCheck, Box } from 
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
 import { getSiteUrl } from '@/lib/site-url'
 import { JsonLd, buildBreadcrumbSchema, buildFaqSchema, buildRealEstateListingSchema } from '@/components/seo/JsonLd'
-import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
+import { ShabadMedia } from '@/app/(public)/shabad-open-plots/ShabadMedia'
 import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
-import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_MIN_PLOT_BASE_LABEL, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
+import { COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_MIN_PLOT_BASE_LABEL, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
 
 export const revalidate = 60
 
@@ -28,7 +28,8 @@ const getProject = cache(() => sanityFetch<ProjectData | null>({
   tags: ['projects'],
 }).catch(() => null))
 
-const title = 'Open Plots in Shabad | Collaborate County | Bhuwanta'
+const title = 'Open Plots for Sale in Shabad | Collaborate County | Bhuwanta'
+const inr = new Intl.NumberFormat('en-IN')
 const description = `Collaborate County, Shabad: 296 open plots in an HMDA approved, TG RERA registered layout, 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. Book a site visit with Bhuwanta.`
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -89,19 +90,19 @@ export default async function ShabadOpenPlotsPage() {
       <section className="relative overflow-hidden bg-brand-deep luxury-bg-grid-white pt-24 pb-9 sm:pt-32 sm:pb-14">
         <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-x-12 gap-y-5 px-4 sm:px-6 lg:grid-cols-[1fr_1.08fr]">
           <div className="text-white">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-brand-gold">
-              <MapPin className="size-4" aria-hidden="true" /> Shabad · Southwest Hyderabad
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-brand-gold sm:tracking-[0.14em]">
+              <MapPin className="size-4 shrink-0" aria-hidden="true" /> Shabad · {COLLABORATE_COUNTY.district}, {COLLABORATE_COUNTY.state}
             </p>
             <h1 className="mt-3 text-[2rem] sm:text-5xl lg:text-[3.35rem]">
-              Open plots in Shabad <span className="block text-brand-gold">Collaborate County</span>
+              Shabad plots for sale <span className="block text-brand-gold">Collaborate County</span>
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              Residential plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds, about 18 km from Shadnagar and 12 km from Kanha Shanti Vanam.
+              Residential open plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds, about 3 km from Shabad Mandal headquarters and 18 km from Shadnagar.
             </p>
             <div className="my-4 border-l-2 border-brand-gold pl-4 sm:my-6">
               <p className="text-xl font-semibold sm:text-2xl">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
               <p className="mt-1 text-sm text-white/90">
-                At this rate, a {COLLABORATE_COUNTY.minSqYds} sq. yd. plot costs {COLLABORATE_MIN_PLOT_BASE_LABEL} before registration and other charges.
+                At this rate, {COLLABORATE_COUNTY.minSqYds} sq. yds cost {COLLABORATE_MIN_PLOT_BASE_LABEL} before registration and other charges.
               </p>
             </div>
             <div className="text-xs leading-relaxed text-white/85 sm:text-sm">
@@ -115,6 +116,9 @@ export default async function ShabadOpenPlotsPage() {
             <ShabadContact enquiryProject={enquiryProject} />
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold text-white lg:col-span-2">
+            <a href="#plot-prices" className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <IndianRupee className="size-5 text-brand-gold" aria-hidden="true" /> Compare plot prices
+            </a>
             <Link href={COLLABORATE_COUNTY.layout3dPath} prefetch={false} className="inline-flex min-h-11 items-center gap-2 hover:underline">
               <Box className="size-5 text-brand-gold" aria-hidden="true" /> View 3D layout
             </Link>
@@ -127,15 +131,43 @@ export default async function ShabadOpenPlotsPage() {
 
       <TrustStrip />
 
-      {project?.images?.length ? (
-        <section className="py-14 bg-brand-paper">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6">
-            <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-brand-deep border border-brand-border">
-              <ProjectImageCarousel images={project.images} projectName="Collaborate County, Shabad" videoUrl={project.videoUrl} youtubeUrl={project.youtubeUrl} />
-            </div>
-          </div>
-        </section>
-      ) : null}
+      <section id="plot-prices" aria-labelledby="plot-price-heading" className="scroll-mt-24 bg-brand-paper px-4 py-10 sm:px-6 sm:py-14">
+        <div className="mx-auto max-w-4xl">
+          <h2 id="plot-price-heading" className="text-2xl font-bold text-brand-ink sm:text-3xl">Compare Shabad plot prices</h2>
+          <p className="mt-2 text-sm leading-relaxed text-brand-muted sm:text-base">
+            These estimates use rounded plot sizes from the Collaborate County brochure and the starting rate of {COLLABORATE_PRICE_LABEL} per sq. yd.
+            Registration and other charges are extra.
+          </p>
+          <table className="mt-5 w-full text-left text-sm tabular-nums text-brand-ink sm:text-base">
+            <caption className="sr-only">Estimated land costs for three common plot sizes in Shabad</caption>
+            <thead>
+              <tr className="border-b border-brand-border text-brand-muted">
+                <th scope="col" className="pb-3 pr-2 font-medium">Area</th>
+                <th scope="col" className="pb-3 font-medium">Dimensions</th>
+                <th scope="col" className="pb-3 pl-2 text-right font-medium">Land cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COLLABORATE_COMMON_SIZES.map(({ sqYds, dimensions }) => (
+                <tr key={sqYds} className="border-b border-brand-border">
+                  <th scope="row" className="py-3 pr-2 font-medium">{sqYds} sq. yds</th>
+                  <td className="py-3">{dimensions}</td>
+                  <td className="py-3 pl-2 text-right font-semibold">₹{inr.format(sqYds * COLLABORATE_PRICE_PER_SQ_YD)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-4 text-sm leading-relaxed text-brand-muted">
+            Ask Bhuwanta to confirm the plot number, facing, actual area and total price in writing.
+          </p>
+          <a href="#book-visit" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-brand-primary underline underline-offset-4">
+            Request a written quote <ArrowRight className="size-4" aria-hidden="true" />
+          </a>
+          {project?.images?.length ? (
+            <ShabadMedia images={project.images} videoUrl={project.videoUrl} youtubeUrl={project.youtubeUrl} />
+          ) : null}
+        </div>
+      </section>
       <section className="py-14 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 grid md:grid-cols-3 gap-7">
           {[

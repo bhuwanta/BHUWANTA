@@ -37,7 +37,7 @@ export function ShabadContact({ enquiryProject }: { enquiryProject: { name: stri
       <p className="mt-2 text-sm leading-relaxed text-brand-muted">
         {plot
           ? 'Ask Bhuwanta to confirm availability, the full price or a site visit at Collaborate County, Shabad.'
-          : 'Ask Bhuwanta for available plots and a written cost breakdown for Collaborate County, Shabad.'}
+          : 'Ask for available plot numbers, facing and a written quote for Collaborate County, Shabad.'}
       </p>
       {plot && (
         <button type="button" onClick={clearPlot} className="min-h-11 text-sm font-semibold text-brand-primary underline underline-offset-4">
