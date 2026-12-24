@@ -877,7 +877,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           </div>
           )}
 
-          <div data-ui-chrome className="pointer-events-auto relative w-full sm:w-64 [@media(max-height:500px)]:w-44">
+          {/* On phones the Shabad filter chips wrap below search. Their backdrop
+              creates a stacking context that can cover the first result. */}
+          <div data-ui-chrome className={`pointer-events-auto relative w-full sm:w-64 [@media(max-height:500px)]:w-44 ${project.slug === 'collaborate-county' ? 'z-10' : ''}`}>
             <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 ${GLASS}`}>
               <Search className="h-4 w-4 shrink-0 text-slate-400" />
               <input
