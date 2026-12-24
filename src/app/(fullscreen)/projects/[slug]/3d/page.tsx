@@ -5,6 +5,7 @@ import { LayoutTwinViewer } from '@/components/3d/layout/LayoutTwinViewer'
 import { sanityFetch, projectBySlugQuery } from '@/lib/sanity'
 import { isProjectHidden } from '@/lib/project-visibility'
 import { areaPageForProject } from '@/lib/project-area-pages'
+import { LeadAttributionCapture } from '@/components/ui/LeadAttributionCapture'
 import { getSiteUrl } from '@/lib/site-url'
 
 // Full-bleed on notched phones; the viewer pads its controls with the safe-area insets
@@ -88,6 +89,7 @@ export default async function Project3DPage({ params }: PageProps) {
       {/* The viewer shows the name in a small header that is hidden on phones, so the page heading for
           screen readers and search engines is given here. */}
       <h1 className="sr-only">{base.projectName}: interactive 3D layout and plot availability</h1>
+      {base.slug === 'collaborate-county' && <LeadAttributionCapture />}
       <LayoutTwinViewer project={project} backHref={`/projects/${base.slug}`} />
     </main>
   )

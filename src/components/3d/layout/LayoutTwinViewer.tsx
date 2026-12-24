@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { shabadPlotHref } from '@/lib/shabad-plot'
 import dynamic from 'next/dynamic'
 import {
   ArrowLeft,
@@ -582,6 +583,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   }
 
   const selected = selectedId ? plotById.get(selectedId) ?? null : null
+  const priceHref = selected && shabadPlotHref(
+    project.slug, selected.n, project.plotTypes?.find(type => type.key === selected.cat)?.group,
+  )
   const selectedStatus = selected ? statusOf(selected.id) : null
   const hovered = hover ? plotById.get(hover.id) ?? null : null
   const details = selected ? project.plotDetails?.[selected.id] : undefined
@@ -1174,6 +1178,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Available
             </div>
+          )}
+          {priceHref && (
+            <Link href={priceHref} prefetch={false}
+              className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-amber-300 px-4 text-sm font-bold text-slate-950 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Check price for Plot {selected.n} →
+            </Link>
           )}
           <dl className="mt-4 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5 text-sm">
             {details && (

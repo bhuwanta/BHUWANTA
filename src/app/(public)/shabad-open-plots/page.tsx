@@ -1,15 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ShabadCall } from '@/app/(public)/shabad-open-plots/ShabadCall'
+import { ShabadContact } from '@/app/(public)/shabad-open-plots/ShabadContact'
 import { TrustStrip } from '@/components/ui/TrustStrip'
 import { cache } from 'react'
-import { MapPin, ArrowRight, FileCheck2, IndianRupee, CalendarCheck, Box, MessageCircle } from 'lucide-react'
+import { MapPin, ArrowRight, FileCheck2, IndianRupee, CalendarCheck, Box } from 'lucide-react'
 import { sanityFetch, projectByNameQuery } from '@/lib/sanity'
 import { getSiteUrl } from '@/lib/site-url'
 import { JsonLd, buildBreadcrumbSchema, buildFaqSchema, buildRealEstateListingSchema } from '@/components/seo/JsonLd'
 import { ProjectImageCarousel } from '@/components/ui/ProjectImageCarousel'
-import { TrackedWhatsAppAnchor } from '@/components/ui/TrackedWhatsAppAnchor'
-import { ContactForm } from '@/components/ui/ContactForm'
 import { CollaborateCountyFacts } from '@/components/ui/CollaborateCountyFacts'
 import { COLLABORATE_COUNTY, COLLABORATE_FAQS, COLLABORATE_MIN_PLOT_BASE_LABEL, COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD, COLLABORATE_SUMMARY } from '@/data/collaborateCounty'
 
@@ -65,7 +63,6 @@ export default async function ShabadOpenPlotsPage() {
   const project = await getProject()
   const siteUrl = getSiteUrl()
   const pageUrl = `${siteUrl}/shabad-open-plots`
-  const whatsappUrl = `https://wa.me/919666504405?text=${encodeURIComponent('Hi Bhuwanta, I am interested in Collaborate County plots in Shabad. Please share available plot sizes, the total cost breakdown and site visit options.')}`
   const enquiryProject = {
     name: project?.name || COLLABORATE_COUNTY.sanityName,
     location: COLLABORATE_COUNTY.locality,
@@ -115,28 +112,7 @@ export default async function ShabadOpenPlotsPage() {
             </div>
           </div>
           <div id="book-visit" className="min-w-0 scroll-mt-24 rounded-2xl bg-brand-paper px-4 py-5 text-brand-ink sm:p-7">
-            <h2 className="text-[1.65rem] sm:text-3xl">Get prices or book a free visit</h2>
-            <p className="mt-2 text-sm leading-relaxed text-brand-muted">
-              Ask Bhuwanta for available plots and a written cost breakdown for Collaborate County, Shabad.
-            </p>
-            <div className="mt-4 grid grid-cols-[1.35fr_1fr] gap-2">
-              <ShabadCall />
-              <TrackedWhatsAppAnchor href={whatsappUrl} className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-brand-primary px-1 text-sm font-semibold text-brand-primary hover:bg-white">
-                <MessageCircle aria-hidden="true" className="size-4 shrink-0" /> WhatsApp
-              </TrackedWhatsAppAnchor>
-            </div>
-            <div className="my-4 flex items-center gap-3 text-xs font-medium text-brand-muted">
-              <span className="h-px flex-1 bg-brand-border" /> Or request a callback <span className="h-px flex-1 bg-brand-border" />
-            </div>
-            <ContactForm
-              projectsList={[enquiryProject]}
-              locationNames={[enquiryProject.location]}
-              initialProject={enquiryProject.name}
-              submitLabel="Request a callback"
-              submittingLabel="Requesting a callback..."
-              hideTitle
-              compact
-            />
+            <ShabadContact enquiryProject={enquiryProject} />
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold text-white lg:col-span-2">
             <Link href={COLLABORATE_COUNTY.layout3dPath} prefetch={false} className="inline-flex min-h-11 items-center gap-2 hover:underline">

@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { attributedWhatsAppUrl } from '@/lib/lead-attribution'
+import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
 import { trackWhatsAppClick } from '@/lib/gtag'
 import { contactButtonsOffForPath } from '@/lib/project-contact-visibility'
 
@@ -46,7 +47,6 @@ export function WhatsAppFloat() {
   if (contactButtonsOffForPath(pathname)) return null
   const context = PAGE_CONTEXT[pathname] || 'your projects'
   const message = `Hi Bhuwanta, I'm interested in investor pricing for ${context}. Please share details.`
-  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-8 sm:right-6 z-40 flex flex-col items-end gap-2 sm:gap-3">
@@ -55,6 +55,11 @@ export function WhatsAppFloat() {
         type="button"
         onClick={() => {
           trackWhatsAppClick()
+          const plot = pathname === '/shabad-open-plots'
+            ? parseShabadPlot(new URLSearchParams(window.location.search).get('plot'))
+            : null
+          const text = plot ? shabadWhatsAppMessage(plot) : message
+          const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`
           window.open(attributedWhatsAppUrl(whatsappUrl), '_blank', 'noopener,noreferrer')
         }}
         aria-label="Chat With Us on WhatsApp"
