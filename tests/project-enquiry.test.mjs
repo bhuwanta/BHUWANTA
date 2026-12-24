@@ -351,6 +351,48 @@ test('Clearing the plot restores the general form and WhatsApp message without l
   assert.equal(calls.leads[0].message, undefined)
 })
 
+test('Shabad shows plot costs before registration and links the comparison to the existing form', async () => {
+  const { calls } = await mountProjectPage({
+    name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+  })
+  const hero = container.querySelector('h1').closest('section')
+  assert.match(hero.querySelector('h1').textContent, /Shabad plots for sale.*Collaborate County/)
+  assert.match(hero.textContent, /Ranga Reddy, Telangana/)
+  assert.match(hero.textContent, /150 to 731 sq. yds/)
+  assert.match(hero.textContent, /From ₹25,999 per sq. yd./)
+  assert.ok(hero.querySelector('a[href="#plot-prices"]'))
+  const prices = container.querySelector('#plot-prices')
+  assert.match(prices.textContent, /Registration and other charges are extra/)
+  assert.deepEqual([...prices.querySelectorAll('tbody tr')].map(row => [
+    row.querySelector('th').textContent, row.lastElementChild.textContent,
+  ]), [['150 sq. yds', '₹38,99,850'], ['167 sq. yds', '₹43,41,833'], ['200 sq. yds', '₹51,99,800']])
+  assert.ok(prices.querySelector('a[href="#book-visit"]'))
+  assert.equal(calls.leads.length, 0)
+})
+
+test('Shabad gallery requests one photo at a time, and the video only on demand', async () => {
+  const { ShabadMedia } = sourceLoader({
+    'next/image': { __esModule: true, default: ({ src, alt, loading }) => React.createElement('img', { src, alt, loading }) },
+  })('src/app/(public)/shabad-open-plots/ShabadMedia.tsx')
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  await act(async () => root.render(React.createElement(ShabadMedia, {
+    images: ['/first.jpg', '/second.jpg'], videoUrl: '/site.mp4',
+  })))
+  assert.equal(container.querySelectorAll('img').length, 1)
+  assert.equal(container.querySelector('img').getAttribute('loading'), 'lazy')
+  assert.equal(container.querySelector('video, iframe'), null)
+  await act(async () => container.querySelector('[aria-label="Next project photo"]').click())
+  assert.equal(container.querySelector('img').getAttribute('src'), '/second.jpg')
+  const toggle = () => [...container.querySelectorAll('button')].find(b => /Play site video|Back to photos/.test(b.textContent))
+  await act(async () => toggle().click())
+  assert.equal(container.querySelector('video').getAttribute('src'), '/site.mp4')
+  await act(async () => toggle().click())
+  assert.equal(container.querySelector('video, iframe'), null)
+  assert.equal(container.querySelector('img').getAttribute('src'), '/second.jpg')
+})
+
 test('Shabad offers the approved contact options before the layout, without counting a dial as a lead', async t => {
   const { calls } = await mountProjectPage({
     name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
