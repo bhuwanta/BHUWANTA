@@ -24,6 +24,7 @@ export function ContactForm({
   projectsList = [],
   locationNames = [],
   initialProject,
+  shabadPlot,
   compact = false,
   hideTitle = false,
   submitLabel = 'Book your visit →',
@@ -33,6 +34,7 @@ export function ContactForm({
   projectsList?: { name: string; location: string }[]
   locationNames?: string[]
   initialProject?: string
+  shabadPlot?: string | null
   compact?: boolean
   hideTitle?: boolean
   submitLabel?: string
@@ -108,6 +110,9 @@ export function ContactForm({
   const matchedLocation = selectedProject?.location
   const shabadCallback = compact && !allowInternationalPhone && matchedLocation === 'Shabad'
     && matchedProject.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+  const plotRequest = shabadCallback && shabadPlot
+    ? { message: `Please confirm the price and availability of Plot ${shabadPlot} at Collaborate County, Shabad.` }
+    : {}
 
   useEffect(() => {
     // On a small display the message can otherwise land above the keyboard.
@@ -284,6 +289,7 @@ export function ContactForm({
       try {
         trackEnquiryStep('submission_started', 'contact')
         const data = await submitContactLead({
+          ...plotRequest,
           attribution: getLeadAttribution(),
           name,
           phone: mobile.storageValue,
@@ -327,6 +333,7 @@ export function ContactForm({
       // 2. If successful, save lead to database
       trackEnquiryStep('submission_started', 'contact')
       const data = await submitContactLead({
+        ...plotRequest,
         attribution: getLeadAttribution(),
         name: formData.name,
         phone: contactPhone.storageValue,

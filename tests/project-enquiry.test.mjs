@@ -114,7 +114,6 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
         return { leadId: 'offline-regression-lead' }
       },
     },
-    '@/lib/lead-attribution': { getLeadAttribution: () => ({ utm_source: 'offline-regression' }) },
     '@/lib/gtag': tracking ?? { fireLeadConversion() {}, trackEnquiryStep() {} },
     '@/lib/firebase/phone-otp': {
       loadPhoneAuth: async () => ({
@@ -161,7 +160,7 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
     page = await serverComponent.type(serverComponent.props)
   }
 
-  dom.reconfigure({ url: `https://example.test/${project.areaPage || 'projects/' + project.pageSlug}` })
+  dom.reconfigure({ url: `https://example.test/${project.areaPage || 'projects/' + project.pageSlug}${project.query || ''}` })
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -277,6 +276,79 @@ test('Shabad compact form submits a Collaborate County enquiry with the correct 
   assert.equal(calls.leads[0].location, 'Shabad')
   assert.match(calls.leads[0].sourcePage, /\/shabad-open-plots/)
   assert.deepEqual(calls.navigation, ['/thank-you'])
+})
+
+test('3D price links match the residential plots in the Collaborate County dataset only', () => {
+  const { shabadPlotHref, parseShabadPlot } = sourceLoader()('src/lib/shabad-plot.ts')
+  const { plots } = JSON.parse(readFileSync('public/data/layouts/collaborate-county.json', 'utf8'))
+  for (const { n, cat } of plots) {
+    const residential = ['s45', 's46', 's50', 's60', 'other'].includes(cat)
+    assert.equal(parseShabadPlot(n), residential ? n : null)
+    assert.equal(shabadPlotHref('collaborate-county', n, 'Available'),
+      residential ? `/shabad-open-plots?plot=${n}#book-visit` : null)
+  }
+  for (const invalid of [null, '0', '150.1', '150x', '0150', '150&email=x', '999']) {
+    assert.equal(parseShabadPlot(invalid), null)
+  }
+  assert.equal(shabadPlotHref('arudra', '150', 'Available'), null)
+  assert.equal(shabadPlotHref('collaborate-county', '150', 'Sold'), null)
+})
+
+for (const otpEnabled of [false, true]) {
+  test(`3D Shabad plot is visible and reaches WhatsApp and the saved lead (OTP ${otpEnabled})`, async t => {
+    const load = sourceLoader()
+    const { shabadPlotHref } = load('src/lib/shabad-plot.ts')
+    const href = shabadPlotHref('collaborate-county', '150', 'Available')
+    dom.reconfigure({ url: 'https://example.test/projects/collaborate-county/3d?gclid=offline-click' })
+    t.after(() => window.sessionStorage.clear())
+    const { LeadAttributionCapture } = sourceLoader({
+      'next/navigation': { usePathname: () => window.location.pathname },
+    })('src/components/ui/LeadAttributionCapture.tsx')
+    const capture = createRoot(document.createElement('div'))
+    await act(async () => capture.render(React.createElement(LeadAttributionCapture)))
+    await act(async () => capture.unmount())
+    const { calls } = await mountProjectPage({
+      name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+      query: href.slice(href.indexOf('?')),
+    }, { otpEnabled })
+    const card = container.querySelector('#book-visit')
+    assert.match(card.textContent, /Ask about Plot 150/)
+    const prefill = new URL(card.querySelector('a[href^="https://wa.me/"]').href).searchParams.get('text')
+    assert.match(prefill, /Selected plot: 150\.$/)
+    assert.doesNotMatch(prefill, /offline-click/)
+    assert.equal(calls.leads.length, 0)
+    await fillAndSubmit()
+    if (otpEnabled) {
+      assert.equal(calls.leads.length, 0)
+      await act(async () => {
+        const input = container.querySelector('#otp')
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, '123456')
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      })
+      await submitCurrentForm()
+    }
+    assert.equal(calls.leads.length, 1)
+    assert.equal(calls.leads[0].project, 'COLLABORATE COUNTY')
+    assert.equal(calls.leads[0].attribution.gclid, 'offline-click')
+    assert.match(calls.leads[0].message, /Plot 150 at Collaborate County, Shabad/)
+  })
+}
+
+test('Clearing the plot restores the general form and WhatsApp message without losing the paid source', async t => {
+  t.after(() => window.sessionStorage.clear())
+  const { calls } = await mountProjectPage({
+    name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
+    query: '?plot=150&utm_source=google#book-visit',
+  })
+  const card = container.querySelector('#book-visit')
+  await act(async () => card.querySelector('button[type="button"]').click())
+  assert.equal(window.location.search, '?utm_source=google')
+  assert.equal(window.location.hash, '#book-visit')
+  assert.doesNotMatch(card.textContent, /Plot 150/)
+  assert.doesNotMatch(new URL(card.querySelector('a[href^="https://wa.me/"]').href).searchParams.get('text'), /Selected plot/)
+  await fillAndSubmit()
+  assert.equal(calls.leads.length, 1)
+  assert.equal(calls.leads[0].message, undefined)
 })
 
 test('Shabad offers the approved contact options before the layout, without counting a dial as a lead', async t => {
@@ -402,6 +474,11 @@ test('Shabad floating WhatsApp prefill names Collaborate County and keeps the pa
   assert.match(message, /Collaborate County plots in Shabad/)
   assert.match(message, /website source: Google Ads/)
   assert.doesNotMatch(message, /Vian|1234/i)
+  dom.reconfigure({ url: 'https://example.test/shabad-open-plots?plot=150' })
+  container.querySelector('button').click()
+  const selected = new URL(open.mock.calls[1].arguments[0]).searchParams.get('text')
+  assert.match(selected, /Selected plot: 150\.\n\[Bhuwanta website source: Google Ads\]$/)
+  assert.doesNotMatch(selected, /1234/)
 })
 
 test('Arudra accepts a UAE national mobile and stores its complete country code with OTP disabled', async () => {
