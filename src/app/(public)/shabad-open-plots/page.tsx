@@ -87,23 +87,26 @@ export default async function ShabadOpenPlotsPage() {
           ...(project?.images?.[0] ? { imageUrl: project.images[0] } : {}),
         }),
       ]} />
-      <section className="relative overflow-hidden bg-brand-deep luxury-bg-grid-white pt-24 pb-9 sm:pt-32 sm:pb-14">
+      <section className="relative overflow-hidden bg-brand-deep luxury-bg-grid-white pt-20 pb-9 sm:pt-32 sm:pb-14">
         <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-x-12 gap-y-5 px-4 sm:px-6 lg:grid-cols-[1fr_1.08fr]">
           <div className="text-white">
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-brand-gold sm:tracking-[0.14em]">
               <MapPin className="size-4 shrink-0" aria-hidden="true" /> Shabad · {COLLABORATE_COUNTY.district}, {COLLABORATE_COUNTY.state}
             </p>
-            <h1 className="mt-3 text-[2rem] sm:text-5xl lg:text-[3.35rem]">
-              Shabad plots for sale <span className="block text-brand-gold">Collaborate County</span>
+            <h1 className="mt-2 text-[clamp(1.625rem,8vw,2rem)] text-balance sm:mt-3 sm:text-5xl lg:text-[3.35rem]">
+              Shabad open plots for sale <span className="block text-brand-gold">Collaborate County</span>
             </h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              Residential open plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds, about 3 km from Shabad Mandal headquarters and 18 km from Shadnagar.
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
+              Residential plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds.
             </p>
-            <div className="my-4 border-l-2 border-brand-gold pl-4 sm:my-6">
+            <div className="mt-3 mb-2 border-l-2 border-brand-gold pl-4 sm:mt-6 sm:mb-4">
               <p className="text-xl font-semibold sm:text-2xl">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
               <p className="mt-1 text-sm text-white/90">
                 At this rate, {COLLABORATE_COUNTY.minSqYds} sq. yds cost {COLLABORATE_MIN_PLOT_BASE_LABEL} before registration and other charges.
               </p>
+              <a href="#plot-prices" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-gold underline underline-offset-4">
+                Compare prices by plot size <ArrowRight className="size-4" aria-hidden="true" />
+              </a>
             </div>
             <div className="text-xs leading-relaxed text-white/85 sm:text-sm">
               <p>HMDA approved · L.P. No. {COLLABORATE_COUNTY.hmdaLpNumber}</p>
@@ -116,9 +119,7 @@ export default async function ShabadOpenPlotsPage() {
             <ShabadContact enquiryProject={enquiryProject} />
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-semibold text-white lg:col-span-2">
-            <a href="#plot-prices" className="inline-flex min-h-11 items-center gap-2 hover:underline">
-              <IndianRupee className="size-5 text-brand-gold" aria-hidden="true" /> Compare plot prices
-            </a>
+            <p className="w-full font-normal leading-relaxed text-white/85">Collaborate County is about 3 km from Shabad Mandal headquarters and 18 km from Shadnagar.</p>
             <Link href={COLLABORATE_COUNTY.layout3dPath} prefetch={false} className="inline-flex min-h-11 items-center gap-2 hover:underline">
               <Box className="size-5 text-brand-gold" aria-hidden="true" /> View 3D layout
             </Link>

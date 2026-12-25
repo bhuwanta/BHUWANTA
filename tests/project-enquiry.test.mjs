@@ -356,11 +356,15 @@ test('Shabad shows plot costs before registration and links the comparison to th
     name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
   })
   const hero = container.querySelector('h1').closest('section')
-  assert.match(hero.querySelector('h1').textContent, /Shabad plots for sale.*Collaborate County/)
+  assert.match(hero.querySelector('h1').textContent, /Shabad open plots for sale.*Collaborate County/)
   assert.match(hero.textContent, /Ranga Reddy, Telangana/)
   assert.match(hero.textContent, /150 to 731 sq. yds/)
   assert.match(hero.textContent, /From ₹25,999 per sq. yd./)
-  assert.ok(hero.querySelector('a[href="#plot-prices"]'))
+  const compare = hero.querySelector('a[href="#plot-prices"]')
+  assert.equal(hero.querySelectorAll('a[href="#plot-prices"]').length, 1)
+  assert.match(compare.textContent, /Compare prices by plot size/)
+  assert.ok(compare.compareDocumentPosition(hero.querySelector('#book-visit')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
+  assert.match(hero.textContent, /3 km from Shabad Mandal headquarters and 18 km from Shadnagar/)
   const prices = container.querySelector('#plot-prices')
   assert.match(prices.textContent, /Registration and other charges are extra/)
   assert.deepEqual([...prices.querySelectorAll('tbody tr')].map(row => [
