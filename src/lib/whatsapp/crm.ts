@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { whatsappSourceHint } from '@/lib/lead-attribution'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
+import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
 import { createClient } from '@supabase/supabase-js'
 
 // We use the service role key to bypass RLS for webhook operations
@@ -8,6 +9,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
+const botSource = 'WhatsApp Bot'
+const botSourceWithHint = 'WhatsApp Bot | Google Ads (website message hint)'
 
 async function findLatestLeadByPhone(canonicalPhone: string) {
   const candidateLimit = 500
@@ -42,7 +45,7 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
       const newCount = (existingLead.bot_interactions_count || 1) + 1
       const now = new Date().toISOString()
       
-      const updatePayload: Record<string, any> = { 
+      const updatePayload: Record<string, string | number> = {
         bot_interactions_count: newCount,
         updated_at: now,
         created_at: now, // Bump lead to the top of CRM leads list
@@ -73,7 +76,7 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
         phone: canonicalPhone,
         email: `${phone}@whatsapp.lead`,
         message: 'Unverified WhatsApp contact — buying interest has not been confirmed.',
-        source_page: whatsappSourceHint(incomingMessage) ? 'WhatsApp Bot | Google Ads (website message hint)' : 'WhatsApp Bot',
+        source_page: whatsappSourceHint(incomingMessage) ? botSourceWithHint : botSource,
         status: 'new'
       })
       .select()
@@ -85,6 +88,30 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
   } catch (error) {
     console.error('Error in upsertWhatsAppLead:', error)
     return null
+  }
+}
+
+// Only after a verified project prefill or callback. Keep the first project on
+// the lead, preserve sales edits, and never turn interest into a conversion.
+export async function recordShabadInterest(leadId: string, directEnquiry: boolean) {
+  try {
+    const project = COLLABORATE_COUNTY.sanityName
+    const update = supabase.from('leads')
+      .update({ project, location: COLLABORATE_COUNTY.locality })
+      .eq('id', leadId)
+      .in('source_page', [botSource, botSourceWithHint])
+      .is('project', null)
+      .is('location', null)
+    const results = await Promise.all([
+      update,
+      ...(directEnquiry ? [supabase.from('lead_activities').insert({
+        lead_id: leadId, activity_type: 'Project Enquiry', details: project,
+      })] : []),
+    ])
+    if (results.some(result => result.error)) console.error('Could not save all Shabad enquiry context')
+  } catch {
+    // Reporting failures must not prevent the menu or an authorised callback.
+    console.error('Could not save Shabad enquiry context')
   }
 }
 

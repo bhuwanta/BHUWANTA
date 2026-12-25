@@ -37,7 +37,7 @@ function bot() {
   const seen = new Set()
   const state = {
     areas: ['SHABAD', 'Shadnagar'], projects: [project], hidden: false,
-    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], legacy: [], errors: [],
+    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], legacy: [], errors: [], interest: [],
   }
   const { POST } = createRoute({
     'next/server': { NextResponse: Response },
@@ -61,6 +61,7 @@ function bot() {
     },
     '@/lib/whatsapp/crm': {
       upsertWhatsAppLead: async (_, __, text) => { state.input = text; return { id: 'test' } },
+      recordShabadInterest: async (id, direct) => state.interest.push([id, direct]),
       recordIncomingWhatsApp: async (_, id, details) => {
         if (seen.has(id)) return false
         seen.add(id)
@@ -105,6 +106,7 @@ test('exact Shabad prefills skip two menus and preserve original CRM evidence wi
     assert.equal(b.messages[0].interactive.header.text, 'Project Details')
     assert.equal(b.session.step, 'AWAITING_ACTION')
     assert.equal(b.session.selectedProject, project.name)
+    assert.deepEqual(b.interest, [['test', true]])
     assert.deepEqual(b.activities, ['Outgoing WhatsApp Message'])
     assert.deepEqual(b.alerts, [])
   }
@@ -117,6 +119,7 @@ test('plain, negative, ambiguous and invalid greetings keep the original area me
     const b = bot()
     await b.send(text)
     assert.equal(b.session.step, 'AWAITING_AREA', text)
+    assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
   }
 })
@@ -126,6 +129,7 @@ test('inactive, hidden, ambiguous and unavailable CMS entries fall back to norma
     const b = Object.assign(bot(), config)
     await b.send(site)
     assert.equal(b.session.step, 'AWAITING_AREA')
+    assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
   }
 })
@@ -150,6 +154,7 @@ test('only a fresh signed callback tap sends an internal email, once, with a saf
   assert.doesNotMatch(b.alerts[0].name, /[\r\n<>]/)
   assert.ok(b.alerts[0].name.length <= 80)
   assert.equal(b.activities.filter(a => a === 'Requested Callback').length, 1)
+  assert.deepEqual(b.interest, [['test', true], ['test', false]])
   assert.equal(b.session.step, 'INIT')
   assert.deepEqual(b.legacy, [])
 })

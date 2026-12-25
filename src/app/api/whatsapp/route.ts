@@ -2,7 +2,7 @@ import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/eviden
 import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
-import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp } from '@/lib/whatsapp/crm'
+import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp, recordShabadInterest } from '@/lib/whatsapp/crm'
 import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
 import { COLLABORATE_COUNTY as county } from '@/data/collaborateCounty'
 import { isProjectHidden } from '@/lib/project-visibility'
@@ -336,8 +336,10 @@ export async function POST(request: Request) {
         // 4. Handle Project Selection
         if (direct || (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_'))) {
           const selectedProjectName = direct?.project.name ?? userInput.replace('proj_', '')
-          if (direct) session.selectedArea = direct.area
-          else await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
+          if (direct) {
+            session.selectedArea = direct.area
+            await recordShabadInterest(incomingLead.id, true)
+          } else await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
           session.shabadPlot = direct ? prefill?.plot : undefined
           const projectDetails = direct?.project ?? await getProjectDetails(selectedProjectName)
           
@@ -388,7 +390,10 @@ export async function POST(request: Request) {
             }
             await logLeadActivity(senderPhone, 'Requested Callback', projectName)
             if (shabadCallback && (await activeCounty(session.selectedArea))?.project.name === projectName) {
-              await notifyShabadCallback(senderPhone, profileName, session.shabadPlot)
+              await Promise.all([
+                notifyShabadCallback(senderPhone, profileName, session.shabadPlot),
+                recordShabadInterest(incomingLead.id, false),
+              ])
             }
             await sendTextMessage(senderPhone, "Thank you! A sales executive will contact you shortly regarding " + projectName + ".\n\nType 'Hi' anytime to start over.")
             await clearSession(senderPhone)
