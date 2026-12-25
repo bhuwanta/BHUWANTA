@@ -50,6 +50,7 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
       const query = {
         select() { return query },
         eq(column, value) { filters.push(row => row[column] === value); return query },
+        is(column, value) { filters.push(row => row[column] === value); return query },
         in(column, values) { filters.push(row => values.includes(row[column])); return query },
         ilike(column, pattern) {
           assert.match(pattern, /^[%\d]+$/, 'Candidate queries must contain only digits and wildcards')
@@ -110,6 +111,27 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
 
 const lead = (id, phone, created_at = '2026-10-20T00:00:00.000Z') => ({
   id, phone, created_at, name: 'Offline fixture', status: 'new', bot_interactions_count: 1,
+})
+
+test('Shabad context only fills blank WhatsApp leads and never changes qualification or attribution', async () => {
+  const blank = { project: null, location: null, status: 'new', source_page: 'WhatsApp Bot' }
+  const originals = [
+    { ...blank, id: 'a' },
+    { ...blank, id: 'b', source_page: 'WhatsApp Bot | Google Ads (website message hint)' },
+    { ...blank, id: 'c', project: 'Arudra' },
+    { ...blank, id: 'd', location: 'Kothur' },
+    { ...blank, id: 'e', source_page: '/contact' },
+    { ...blank, id: 'f' },
+  ]
+  const { whatsapp, tables } = crmFixture(originals)
+  await whatsapp.recordShabadInterest('a', true)
+  for (const id of ['b', 'c', 'd', 'e']) await whatsapp.recordShabadInterest(id, false)
+  assert.deepEqual(tables.leads, originals.map((row, i) =>
+    i < 2 ? { ...row, project: 'COLLABORATE COUNTY', location: 'Shabad' } : row))
+  assert.equal(tables.lead_activities.length, 1)
+  assert.equal(tables.lead_activities[0].lead_id, 'a')
+  assert.equal(tables.lead_activities[0].activity_type, 'Project Enquiry')
+  assert.equal(tables.lead_activities[0].details, 'COLLABORATE COUNTY')
 })
 
 test('phone aliases preserve the country and support E.164, WhatsApp and legacy Indian formats', () => {
