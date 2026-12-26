@@ -3,6 +3,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  serverExternalPackages: ['sharp'],
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
@@ -80,6 +81,19 @@ const nextConfig: NextConfig = {
           { key: 'Cross-Origin-Opener-Policy', value: 'unsafe-none' },
         ],
       })),
+    ];
+  },
+  async rewrites() {
+    return [
+      { source: '/favicon.ico', destination: '/api/branding/asset/favicon.ico' },
+      { source: '/favicon.png', destination: '/api/branding/asset/favicon.png' },
+      { source: '/icon.png', destination: '/api/branding/asset/icon.png' },
+      { source: '/apple-touch-icon.png', destination: '/api/branding/asset/apple-touch-icon.png' },
+      { source: '/logo.png', destination: '/api/branding/asset/logo.png' },
+      { source: '/logo-badge.png', destination: '/api/branding/asset/logo-badge.png' },
+      { source: '/logo-icon.png', destination: '/api/branding/asset/logo-icon.png' },
+      { source: '/logo-square.png', destination: '/api/branding/asset/logo-square.png' },
+      { source: '/Bg_Removed_bdcp.png', destination: '/api/branding/asset/Bg_Removed_bdcp.png' },
     ];
   },
   async redirects() {

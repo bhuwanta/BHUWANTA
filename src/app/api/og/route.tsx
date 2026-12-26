@@ -1,22 +1,15 @@
 import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
-import { readFile } from 'fs/promises'
-import path from 'path'
-
-async function loadLogoDataUrl(origin: string): Promise<string> {
-  try {
-    const buf = await readFile(path.join(process.cwd(), 'public', 'logo-icon.png'))
-    return `data:image/png;base64,${buf.toString('base64')}`
-  } catch {
-    return `${origin}/logo-icon.png`
-  }
-}
+import { getActiveLogoDataUrl, getPublicBranding } from '@/lib/branding-public'
+import { getBrandInitials } from '@/lib/branding-types'
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
-  const title = searchParams.get('title') || 'Bhuwanta'
+  const { searchParams } = new URL(request.url)
+  const branding = await getPublicBranding()
+  const title = searchParams.get('title') || branding.name || 'Bhuwanta'
   const subtitle = searchParams.get('subtitle') || 'Your Land. Your Legacy.'
-  const logoSrc = await loadLogoDataUrl(origin)
+  const logoSrc = await getActiveLogoDataUrl()
+  const initials = getBrandInitials(branding.name || 'Bhuwanta')
 
   return new ImageResponse(
     (
@@ -66,18 +59,39 @@ export async function GET(request: NextRequest) {
             marginBottom: '40px',
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={logoSrc}
-            alt="Bhuwanta"
-            width={220}
-            height={220}
-            style={{
-              width: '220px',
-              height: '220px',
-              objectFit: 'contain',
-            }}
-          />
+          {logoSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoSrc}
+              alt="Bhuwanta"
+              width={220}
+              height={220}
+              style={{
+                width: '220px',
+                height: '220px',
+                borderRadius: '9999px',
+                objectFit: 'contain',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '180px',
+                height: '180px',
+                borderRadius: '9999px',
+                border: '6px solid #c4a55a',
+                backgroundColor: '#00291e',
+                color: '#c4a55a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '72px',
+                fontWeight: 800,
+              }}
+            >
+              {initials}
+            </div>
+          )}
         </div>
 
         {/* Title */}

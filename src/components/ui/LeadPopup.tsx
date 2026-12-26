@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, CheckCircle2 } from 'lucide-react'
 import Image from 'next/image'
-import logoImg from '@/images/bhuwanta-logo-horizontal.png'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import type { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth'
 import { loadPhoneAuth } from '@/lib/firebase/phone-otp'
 import { createOtpVerificationSession } from '@/lib/firebase/otp-verification'
@@ -274,7 +274,7 @@ export function LeadPopup({ projectsList = [], locationNames = [] }: { projectsL
           </button>
 
           {/* Logo */}
-          <Image src={logoImg} alt="Bhuwanta Developers: Your Land. Your Legacy." className="h-20 w-auto object-contain" sizes="264px" />
+          <BrandLogo alt="Bhuwanta Developers: Your Land. Your Legacy." size={80} priority />
         </div>
 
         {/* Form / Success States */}

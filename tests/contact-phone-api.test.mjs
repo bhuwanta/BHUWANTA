@@ -59,7 +59,7 @@ test('malformed, truncated, overlong and non-mobile numbers are rejected without
 })
 
 function contactApiFixture() {
-  const calls = { sanity: [], supabase: [], notifications: [] }
+  const calls = { supabase: [], notifications: [] }
   const { POST } = loadSource('src/app/api/contact/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
     '@/lib/redis': { contactRateLimiter: null },
@@ -67,17 +67,14 @@ function contactApiFixture() {
       resend: null,
       sendContactNotification: async lead => { calls.notifications.push(lead) },
     },
-    '@/lib/sanity': {
-      client: { fetch: async () => { throw new Error('No CMS read expected for the short form') } },
-      writeClient: { create: async lead => {
-        calls.sanity.push(lead)
-        return { _id: 'offline-saved-lead' }
-      } },
-    },
     '@/lib/supabase/server': {
-      createServiceClient: () => ({ from: () => ({ insert: async lead => {
+      createServiceClient: () => ({ from: () => ({ insert: lead => {
         calls.supabase.push(lead)
-        return { error: null }
+        return {
+          select: () => ({
+            single: async () => ({ data: { id: 'offline-saved-lead' }, error: null }),
+          }),
+        }
       } }) }),
     },
   })
@@ -93,7 +90,7 @@ function contactApiFixture() {
   return { calls, submit }
 }
 
-test('the contact API saves the full UAE country code in both stores and the team notification', async () => {
+test('the contact API saves the full UAE country code in Supabase and the team notification', async () => {
   const { calls, submit } = contactApiFixture()
   const response = await submit('+971 50 123 4567')
   assert.equal(response.status, 200)
@@ -107,18 +104,17 @@ test('the contact API saves the full UAE country code in both stores and the tea
 test('the contact API retains legacy Indian phone storage', async () => {
   const { calls, submit } = contactApiFixture()
   assert.equal((await submit('+91 98765 43210')).status, 200)
-  assert.equal(calls.sanity[0].phone, '9876543210')
   assert.equal(calls.supabase[0].phone, '9876543210')
+  assert.equal(calls.notifications[0].phone, '9876543210')
 })
 
-test('Google campaign ID reaches both CRM stores after server sanitization', async () => {
+test('Google campaign ID reaches Supabase and team notification after server sanitization', async () => {
   const { calls, submit } = contactApiFixture()
   const attribution = { utm_id: '123456789', utm_source: 'google', utm_medium: 'cpc' }
   const response = await submit('+971501234567', { ...attribution, email: 'discard@example.test', utm_content: '<script>' })
   assert.equal(response.status, 200)
-  assert.deepEqual(calls.sanity[0].attribution, attribution)
-  assert.match(calls.sanity[0].sourcePage, /^Google Ads \| /)
-  assert.equal(calls.notifications[0].sourcePage, calls.sanity[0].sourcePage)
+  assert.match(calls.supabase[0].source_page, /^Google Ads \| /)
+  assert.equal(calls.notifications[0].sourcePage, calls.supabase[0].source_page)
   assert.match(calls.supabase[0].message, /"utm_id":"123456789"/)
   assert.doesNotMatch(calls.supabase[0].message, /discard|<script>/)
 })
@@ -128,5 +124,5 @@ test('invalid API phone values fail before any CRM write or notification', async
   for (const phone of ['+97150123456', '+9715012345678', 'text +971501234567', { number: '+971501234567' }, 971501234567]) {
     assert.equal((await submit(phone)).status, 400)
   }
-  assert.deepEqual(calls, { sanity: [], supabase: [], notifications: [] })
+  assert.deepEqual(calls, { supabase: [], notifications: [] })
 })

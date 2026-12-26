@@ -10,8 +10,8 @@ import {
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
 import { getMySidebarOrder } from "@/app/(CRM_SOFTWARE)/crm/settings/sidebar-order-actions";
-import { getBranding, type Branding } from "@/app/(CRM_SOFTWARE)/crm/settings/branding-actions";
-import { BRANDING_EVENT } from "@/lib/company-name";
+import { useBranding } from "@/components/branding/BrandingProvider";
+import { BrandLogo } from "@/components/branding/BrandLogo";
 import { applySidebarOrder, SIDEBAR_ORDER_EVENT, visibleNavigation } from "./nav-items";
 import { useEffect, useState } from "react";
 
@@ -27,8 +27,8 @@ interface SidebarProps {
 export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'Admin', userName, userEmail }: SidebarProps) {
   const pathname = usePathname();
 
+  const { branding } = useBranding()
   const [permissions, setPermissions] = useState<Record<string, string>>({})
-  const [branding, setBranding] = useState<Branding>({ name: '', logoUrl: '' })
   const [savedOrder, setSavedOrder] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -47,11 +47,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
     // Settings → Sidebar Order saves, then tells us to re-read.
     const reload = () => { getMySidebarOrder().then(r => setSavedOrder(r.order)) }
     window.addEventListener(SIDEBAR_ORDER_EVENT, reload)
-    // Company name + logo (Settings → Company Branding)
-    const loadBranding = () => { getBranding().then(setBranding) }
-    loadBranding()
-    window.addEventListener(BRANDING_EVENT, loadBranding)
-    return () => { window.removeEventListener(SIDEBAR_ORDER_EVENT, reload); window.removeEventListener(BRANDING_EVENT, loadBranding) }
+    return () => { window.removeEventListener(SIDEBAR_ORDER_EVENT, reload) }
   }, [])
 
   // Permissions decide what is visible (while loading nothing; skeletons show); the saved order only reorders.
@@ -61,14 +57,11 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
 
   return (
     <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">
-      {/* Brand header: centered logo (or the default mark), as in the Mee Sampadha CRM */}
-      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", branding.logoUrl ? (isCollapsed ? "h-14 px-2 pt-3" : "h-[4.25rem] px-4 pt-4") : "h-4")}>
-        {branding.logoUrl && <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
-          {branding.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={branding.logoUrl} alt="Company logo" className={cn("rounded-full object-cover", isCollapsed ? "h-8 w-8" : "h-14 w-14")} />
-          ) : null}
-        </Link>}
+      {/* Brand header: centered circular logo (or monogram fallback) synced from Settings → Branding & Appearance */}
+      <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", isCollapsed ? "h-14 px-2 pt-3" : "h-[4.25rem] px-4 pt-4")}>
+        <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
+          <BrandLogo size={isCollapsed ? 32 : 56} priority />
+        </Link>
       </div>
 
       <nav className={cn("flex-1 space-y-1 pb-3 pt-0.5", isCollapsed ? "px-2" : "px-3")}>

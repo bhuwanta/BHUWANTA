@@ -320,8 +320,7 @@ export async function sendEmailOtp(email: string): Promise<{ success: boolean, e
     const resend = new Resend(process.env.RESEND_API_KEY)
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com'
     
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://bhuwanta.com'
-    const logoUrl = `${siteUrl}/logo.png`
+    const logoUrl = 'https://bhuwanta.com/api/branding/asset/logo.png'
 
     const { error } = await resend.emails.send({
       from: `Bhuwanta Security <${fromEmail}>`,

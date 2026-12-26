@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useState } from 'react'
-import logo from '@/images/bhuwanta-logo-horizontal.png'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import { displayImagePosition } from '@/lib/image-display'
 
 /**
@@ -24,7 +24,7 @@ export function CoverImage({
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   return (
     <div className="absolute inset-0 gradient-primary flex items-center justify-center">
-      <Image src={logo} alt="" sizes="180px" className="w-2/5 max-w-[180px] h-auto" />
+      <BrandLogo alt="" className="w-2/5 max-w-[180px] aspect-square text-3xl" />
       {src && src !== failedSrc && (
         <Image
           src={src}
