@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Building2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { BRANDING_EVENT, COMPANY_NAME_MAX } from '@/lib/company-name'
+import { COMPANY_NAME_MAX } from '@/lib/company-name'
+import { useBranding } from '@/components/branding/BrandingProvider'
 import { getBranding, saveCompanyName } from './branding-actions'
 
 /** Settings → Company name. Shown in the sidebar under the logo. Super Admin only. */
 export default function CompanyNameSettings() {
+  const { updateBranding } = useBranding()
   const [name, setName] = useState('')
   const [saved, setSaved] = useState('')
   const [loading, setLoading] = useState(true)
@@ -25,7 +27,7 @@ export default function CompanyNameSettings() {
     if (!res.success) { toast.error(res.error || 'Could not save'); return }
     setSaved(res.name || '')
     setName(res.name || '')
-    window.dispatchEvent(new Event(BRANDING_EVENT))
+    updateBranding({ name: res.name || '' })
     toast.success(res.name ? 'Company name saved' : 'Company name removed')
   }
 

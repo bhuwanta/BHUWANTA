@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Palette,
   Upload,
@@ -13,58 +14,67 @@ import {
   X,
   Loader2,
   Lock,
-  ZoomIn,
-  ZoomOut,
-  Move,
-  Crop,
-  Sliders,
-  Maximize2,
-  Minimize2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { COLOR_PALETTES, DEFAULT_THEME, THEME_CACHE_KEY, THEME_EVENT, hslToHex, hexToHsl, parseColorSearch, type ThemeSettings } from '@/lib/crm-theme';
-import { BRANDING_EVENT } from '@/lib/company-name';
+import { EMPTY_PUBLIC_BRANDING, type LogoCropSettings, type PublicBranding } from '@/lib/branding-types';
+import { useBranding } from '@/components/branding/BrandingProvider';
+import { BrandLogo } from '@/components/branding/BrandLogo';
 import { getMyTheme, saveMyTheme } from './theme-actions';
-import { getBranding, removeCompanyLogo, uploadCompanyLogo } from './branding-actions';
+import { getBranding, removeCompanyLogo } from './branding-actions';
+import LogoCropModal from './LogoCropModal';
 
 const WHEEL_SIZE = 200;
 const RADIUS = WHEEL_SIZE / 2;
 
 export default function BrandingSettings({ canManageLogo = false }: { canManageLogo?: boolean }) {
+  const router = useRouter();
+  const { branding, updateBranding } = useBranding();
   const [theme, setTheme] = useState<ThemeSettings>(DEFAULT_THEME);
-  const [logoUrl, setLogoUrl] = useState('');
-  const [saved, setSaved] = useState<ThemeSettings>(DEFAULT_THEME);
+  const logoUrl = branding.logoUrl || '';
+  const companyName = branding.name || '';
+  const [, setSaved] = useState<ThemeSettings>(DEFAULT_THEME);
   const [currentHex, setCurrentHex] = useState('#c4a55a');
   const [hsl, setHsl] = useState({ h: 42, s: 50, l: 56 });
   const [searchQuery, setSearchQuery] = useState('');
   const [isSaved, setIsSaved] = useState(false);
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isRemovingLogo, setIsRemovingLogo] = useState(false);
 
-  // Circular logo cropper & alignment state
+  // Circular Logo Studio state
   const [showCropModal, setShowCropModal] = useState(false);
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [cropImgElement, setCropImgElement] = useState<HTMLImageElement | null>(null);
-  const [cropNaturalSize, setCropNaturalSize] = useState({ width: 0, height: 0 });
-  const [cropZoom, setCropZoom] = useState(1);
-  const [cropPan, setCropPan] = useState({ x: 0, y: 0 });
-  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
-  const [dragStartPos, setDragStartPos] = useState({ x: 0, y: 0 });
-  const [panStartPos, setPanStartPos] = useState({ x: 0, y: 0 });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Load this user's saved theme and the company logo
+  // Load this user's saved theme and confirm latest company branding from the server
   useEffect(() => {
     getMyTheme().then((t) => {
       setTheme(t); setSaved(t);
       const hex = t.customAccent || (COLOR_PALETTES.find((p) => p.id === t.paletteId) || COLOR_PALETTES[0]).accent;
       setCurrentHex(hex); setHsl(hexToHsl(hex));
     }).catch(() => {});
-    getBranding().then((b) => setLogoUrl(b.logoUrl)).catch(() => {});
+    getBranding().then((b) => {
+      if (b.logoUrl !== branding.logoUrl || b.name !== branding.name) {
+        updateBranding({
+          name: b.name,
+          version: b.assets?.version || (b.logoUrl ? 'legacy' : 'default'),
+          logoUrl: b.logoUrl,
+          logoSolidUrl: b.assets?.logoSolidUrl || b.logoUrl,
+          icon192Url: b.assets?.icon192Url || b.logoUrl,
+          icon32Url: b.assets?.icon32Url || b.logoUrl,
+          icon16Url: b.assets?.icon16Url || b.logoUrl,
+          appleIconUrl: b.assets?.appleIconUrl || b.logoUrl,
+          faviconIcoUrl: b.assets?.faviconIcoUrl || '',
+        });
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Draw the RGB circular color wheel on canvas
@@ -231,18 +241,23 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
       return;
     }
 
-    // Read and open Circular Logo Adjuster modal
+    // Read and open Circular Logo Studio modal (with corrupt-file error guard)
     const reader = new FileReader();
+    reader.onerror = () => {
+      toast.error('Could not read the selected image file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
       if (!dataUrl) return;
       const img = new Image();
+      img.onerror = () => {
+        toast.error('The selected file is corrupted or not a valid PNG/JPEG image.');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      };
       img.onload = () => {
         setCropImageSrc(dataUrl);
         setCropImgElement(img);
-        setCropNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
-        setCropZoom(1);
-        setCropPan({ x: 0, y: 0 });
         setShowCropModal(true);
       };
       img.src = dataUrl;
@@ -250,129 +265,49 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
     reader.readAsDataURL(file);
   };
 
-  // Drag / Pan handlers for circular viewport
-  const handleCropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDraggingCrop(true);
-    setDragStartPos({ x: e.clientX, y: e.clientY });
-    setPanStartPos({ ...cropPan });
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-
-  const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingCrop) return;
-    e.preventDefault();
-    const dx = e.clientX - dragStartPos.x;
-    const dy = e.clientY - dragStartPos.y;
-    setCropPan({
-      x: panStartPos.x + dx,
-      y: panStartPos.y + dy,
-    });
-  };
-
-  const handleCropPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDraggingCrop) {
-      setIsDraggingCrop(false);
-      try {
-        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-      } catch {}
-    }
-  };
-
-  // Alignment shortcuts
-  const handleFitToCircle = () => {
-    setCropZoom(1);
-    setCropPan({ x: 0, y: 0 });
-  };
-
-  const handleFillCircle = () => {
-    if (cropNaturalSize.width && cropNaturalSize.height) {
-      const minDim = Math.min(cropNaturalSize.width, cropNaturalSize.height);
-      const maxDim = Math.max(cropNaturalSize.width, cropNaturalSize.height);
-      const fillRatio = maxDim / minDim;
-      setCropZoom(Math.min(3, Math.max(1.15, fillRatio)));
-    } else {
-      setCropZoom(1.4);
-    }
-    setCropPan({ x: 0, y: 0 });
-  };
-
-  const handleCenterAlign = () => {
-    setCropPan({ x: 0, y: 0 });
-  };
-
-  // Render high-res circular canvas crop and upload
-  const handleApplyCropAndUpload = async () => {
-    if (!cropImgElement || !cropImageSrc) return;
-
+  // Upload cropped circular PNG + resized source to Route Handler (avoids Server Action 1 MB limit)
+  const handleApplyCropAndUpload = async (payload: {
+    croppedBlob: Blob;
+    sourceBlob: Blob | null;
+    crop: LogoCropSettings;
+  }) => {
     setIsUploadingLogo(true);
     try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not initialize canvas context');
-
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-
-      // 1. Clip canvas to perfect circular format
-      ctx.beginPath();
-      ctx.arc(256, 256, 256, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-
-      // 2. Transformation math (Viewport is 240px circle, canvas is 512px)
-      const VIEWPORT_SIZE = 240;
-      const CANVAS_SIZE = 512;
-      const scaleRatio = CANVAS_SIZE / VIEWPORT_SIZE;
-
-      const fitScale = Math.min(
-        VIEWPORT_SIZE / cropImgElement.naturalWidth,
-        VIEWPORT_SIZE / cropImgElement.naturalHeight
-      );
-      const totalScale = fitScale * cropZoom * scaleRatio;
-
-      ctx.translate(
-        256 + cropPan.x * scaleRatio,
-        256 + cropPan.y * scaleRatio
-      );
-      ctx.scale(totalScale, totalScale);
-
-      ctx.drawImage(
-        cropImgElement,
-        -cropImgElement.naturalWidth / 2,
-        -cropImgElement.naturalHeight / 2
-      );
-
-      // 4. Export as transparent circular PNG blob
-      const blob: Blob | null = await new Promise((resolve) =>
-        canvas.toBlob((b) => resolve(b), 'image/png', 0.95)
-      );
-
-      if (!blob) throw new Error('Failed to generate cropped image');
-
-      const croppedFile = new File([blob], 'company-logo-circle.png', {
-        type: 'image/png',
-      });
-
       const formData = new FormData();
-      formData.append('file', croppedFile);
-
-      const res = await uploadCompanyLogo(formData);
-
-      if (!res.success || !res.url) {
-        toast.error(res.error || 'Failed to upload the logo.');
-      } else {
-        setLogoUrl(res.url);
-        window.dispatchEvent(new Event(BRANDING_EVENT));
-        setIsSaved(true);
-        setShowCropModal(false);
-        toast.success('Company logo cropped, aligned, and saved in circle format!');
-        setTimeout(() => setIsSaved(false), 3000);
+      formData.append('file', new File([payload.croppedBlob], 'company-logo-circle.png', { type: 'image/png' }));
+      if (payload.sourceBlob) {
+        formData.append('source', new File([payload.sourceBlob], 'company-logo-source.png', { type: 'image/png' }));
       }
-    } catch (err: any) {
-      toast.error('Failed to process logo: ' + (err.message || 'Unknown error'));
+      formData.append('crop', JSON.stringify(payload.crop));
+
+      const response = await fetch('/api/crm/branding/logo', {
+        method: 'POST',
+        body: formData,
+      });
+      const res = (await response.json()) as {
+        success: boolean;
+        branding?: PublicBranding;
+        deletedOldCount?: number;
+        error?: string;
+      };
+
+      if (!response.ok || !res.success || !res.branding) {
+        toast.error(res.error || 'Failed to upload the logo.');
+        return;
+      }
+
+      updateBranding(res.branding);
+      router.refresh();
+      setIsSaved(true);
+      setShowCropModal(false);
+      const purgedNote = res.deletedOldCount
+        ? ` Removed ${res.deletedOldCount} old storage file${res.deletedOldCount === 1 ? '' : 's'}.`
+        : '';
+      toast.success(`Logo updated across Website, CRM, BDCP, favicons & receipts!${purgedNote}`);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      toast.error('Failed to process logo: ' + message);
     } finally {
       setIsUploadingLogo(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -386,15 +321,22 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
       if (!res.success) {
         toast.error(res.error || 'Failed to remove the logo.');
       } else {
-        setLogoUrl('');
-        window.dispatchEvent(new Event(BRANDING_EVENT));
+        setShowRemoveConfirm(false);
+        updateBranding({ ...EMPTY_PUBLIC_BRANDING, name: companyName });
+        router.refresh();
         if (fileInputRef.current) fileInputRef.current.value = '';
         setIsSaved(true);
-        toast.success('Logo removed. You can now upload a new logo.');
+        const count = res.deletedCount || 0;
+        toast.success(
+          count > 0
+            ? `Logo removed (${count} storage file${count === 1 ? '' : 's'} deleted). You can now upload a new logo.`
+            : 'Logo removed. You can now upload a new logo.'
+        );
         setTimeout(() => setIsSaved(false), 3000);
       }
-    } catch (err: any) {
-      toast.error('Failed to remove logo: ' + (err.message || 'Unknown error'));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      toast.error('Failed to remove logo: ' + message);
     } finally {
       setIsRemovingLogo(false);
     }
@@ -462,29 +404,33 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
         </div>
       </div>
 
-      {/* SECTION 1: COMPANY LOGO (Super Admin only; other users can't upload their own) */}
+      {/* SECTION 1: COMPANY LOGO (Super Admin only; exact 3-row layout keeping Remove-First flow) */}
       {canManageLogo && (
       <div className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 bg-[#f8fafc] border border-[#e8ecf2] rounded-xl">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col gap-3 p-4 bg-[#f8fafc] border border-[#e8ecf2] rounded-xl">
+          {/* Row 1: Heading + status badge directly beside it */}
+          <div className="flex items-center gap-2.5 flex-nowrap">
             <h3 className="text-sm font-bold text-[#0f1d33] whitespace-nowrap">Company Logo</h3>
             {logoUrl ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0 whitespace-nowrap">
                 <CheckCircle2 size={12} /> Active Logo
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap">
                 No logo yet
               </span>
             )}
-            <span className="text-xs text-[#5a6a80]">
-              {logoUrl
-                ? 'To upload a new company logo, you must first remove the current active logo.'
-                : 'Accepts PNG and JPEG only. Max file size: 5MB .'}
-            </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Row 2: Single-line helper message */}
+          <p className="text-xs text-[#5a6a80] sm:whitespace-nowrap overflow-x-auto">
+            {logoUrl
+              ? 'To upload a new company logo, you must first remove the current active logo.'
+              : 'Accepts PNG and JPEG only. Max file size: 5MB.'}
+          </p>
+
+          {/* Row 3: The 3 action buttons below */}
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -508,8 +454,8 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
                 {isUploadingLogo ? 'Uploading...' : 'Upload Logo'}
               </button>
             ) : (
-              /* If custom logo exists: Show Locked Button + Remove Button */
-              <div className="flex items-center gap-2">
+              /* If custom logo exists: Locked Button + Remove Button */
+              <>
                 <button
                   type="button"
                   disabled={true}
@@ -522,22 +468,22 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
 
                 <button
                   type="button"
-                  onClick={handleRemoveLogo}
+                  onClick={() => setShowRemoveConfirm(true)}
                   disabled={isRemovingLogo}
-                  title="Remove company logo"
+                  title="Remove company logo across the entire app"
                   className="px-3 py-1.5 text-xs font-semibold text-red-700 hover:text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
                 >
                   {isRemovingLogo ? <Loader2 size={13} className="animate-spin text-red-600" /> : <Trash2 size={13} />}
                   <span>{isRemovingLogo ? 'Removing...' : 'Remove Logo'}</span>
                 </button>
-              </div>
+              </>
             )}
 
             {/* Preview Button */}
             <button
               type="button"
               onClick={() => setShowPreviewModal(true)}
-              title="Preview logo across light and dark backgrounds"
+              title="Preview logo across Website, CRM, BDCP, favicons, and receipts"
               className="px-3 py-1.5 text-xs font-semibold text-[#0f1d33] hover:text-black bg-white hover:bg-[#edf2f7] border border-[#d5dce6] rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <Eye size={14} />
@@ -706,199 +652,81 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
         </div>
       </div>
 
-      {/* CIRCULAR LOGO ADJUSTER & FILTER MODAL */}
+      {/* CIRCULAR LOGO STUDIO MODAL */}
       {showCropModal && cropImageSrc && cropImgElement && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in duration-150"
-          onClick={() => {
-            if (!isUploadingLogo) {
-              setShowCropModal(false);
-              if (fileInputRef.current) fileInputRef.current.value = '';
-            }
+        <LogoCropModal
+          imageSrc={cropImageSrc}
+          imgElement={cropImgElement}
+          accentColor={currentHex}
+          companyName={companyName}
+          isUploading={isUploadingLogo}
+          onClose={() => {
+            setShowCropModal(false);
+            if (fileInputRef.current) fileInputRef.current.value = '';
           }}
+          onConfirm={handleApplyCropAndUpload}
+        />
+      )}
+
+      {/* REMOVE LOGO CONFIRMATION MODAL */}
+      {showRemoveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => { if (!isRemovingLogo) setShowRemoveConfirm(false); }}
         >
           <div
-            className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-xl w-full p-5 sm:p-6 space-y-5 max-h-[95vh] overflow-y-auto"
+            className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-md w-full p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Remove Company Logo"
           >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-[#f1f4f8]">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
-                  style={{ backgroundColor: currentHex }}
-                >
-                  <Crop size={17} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#0f1d33]">
-                    Adjust & Align Logo (Circle Format)
-                  </h3>
-                  <p className="text-xs text-[#5a6a80]">
-                    Drag to align inside the circle • Use the zoom controls below
-                  </p>
-                </div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                <Trash2 size={18} />
               </div>
+              <div>
+                <h3 className="text-base font-bold text-[#0f1d33]">Remove Active Logo?</h3>
+                <p className="text-xs text-[#5a6a80] mt-1 leading-relaxed">
+                  This permanently deletes all logo and favicon files from Supabase Storage. Until you upload a new logo, the Website, CRM, BDCP Platform, favicons, emails, and receipts will show the monogram fallback.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f1f4f8]">
               <button
                 type="button"
-                onClick={() => {
-                  setShowCropModal(false);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
-                disabled={isUploadingLogo}
-                className="text-[#8a99ad] hover:text-[#0f1d33] p-1.5 rounded-lg hover:bg-[#f1f4f8] transition-colors disabled:opacity-50"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Viewport Frame */}
-            <div className="relative bg-[#0b1320] rounded-2xl p-6 flex flex-col items-center justify-center select-none overflow-hidden border border-[#1e2a3a]">
-              {/* Circular Viewport Window */}
-              <div
-                className="relative w-[240px] h-[240px] rounded-full overflow-hidden border-2 border-[var(--crm-accent,#c4a55a)] shadow-[0_0_0_9999px_rgba(11,19,32,0.88)] cursor-grab active:cursor-grabbing flex items-center justify-center touch-none"
-                onPointerDown={handleCropPointerDown}
-                onPointerMove={handleCropPointerMove}
-                onPointerUp={handleCropPointerUp}
-                onPointerCancel={handleCropPointerUp}
-                title="Click and drag to position logo"
-              >
-                {/* Image under transformation */}
-                <img
-                  src={cropImageSrc}
-                  alt="Crop Target"
-                  draggable={false}
-                  style={{
-                    width: `${cropImgElement.naturalWidth * Math.min(240 / cropImgElement.naturalWidth, 240 / cropImgElement.naturalHeight)}px`,
-                    height: `${cropImgElement.naturalHeight * Math.min(240 / cropImgElement.naturalWidth, 240 / cropImgElement.naturalHeight)}px`,
-                    transform: `translate(${cropPan.x}px, ${cropPan.y}px) scale(${cropZoom})`,
-                    transformOrigin: 'center center',
-                  }}
-                  className="pointer-events-none select-none max-w-none transition-none"
-                />
-
-                {/* Faint Center Alignment Crosshairs */}
-                <div className="absolute inset-0 pointer-events-none flex items-center justify-center opacity-25">
-                  <div className="w-full h-px border-b border-dashed border-white" />
-                  <div className="h-full w-px border-r border-dashed border-white absolute" />
-                </div>
-              </div>
-
-              {/* Interaction Hint */}
-              <div className="mt-3.5 flex items-center gap-1.5 text-[11px] text-[#93a4b8] font-medium">
-                <Move size={12} style={{ color: currentHex }} />
-                <span>Drag inside circle to move • Output is exported in crisp circle format</span>
-              </div>
-            </div>
-
-            {/* Controls: Zoom & Quick Alignment */}
-            <div className="space-y-4">
-              {/* Row 1: Zoom Slider */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#0f1d33] flex items-center gap-1.5">
-                    <Sliders size={13} className="text-[#5a6a80]" />
-                    Zoom & Scale
-                  </span>
-                  <span className="font-mono font-semibold text-[#0f1d33]">
-                    {Math.round(cropZoom * 100)}%
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCropZoom((prev) => Math.max(0.5, Number((prev - 0.1).toFixed(2))))}
-                    className="p-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#edf2f7] text-[#5a6a80]"
-                    title="Zoom Out"
-                  >
-                    <ZoomOut size={14} />
-                  </button>
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="3.0"
-                    step="0.05"
-                    value={cropZoom}
-                    onChange={(e) => setCropZoom(parseFloat(e.target.value))}
-                    className="flex-1 h-2 bg-[#e2e8f0] rounded-lg appearance-none cursor-pointer accent-[var(--crm-accent,#c4a55a)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setCropZoom((prev) => Math.min(3.0, Number((prev + 0.1).toFixed(2))))}
-                    className="p-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#edf2f7] text-[#5a6a80]"
-                    title="Zoom In"
-                  >
-                    <ZoomIn size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Row 2: Alignment Shortcuts */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleFitToCircle}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#edf2f7] text-[#0f1d33] transition-colors flex items-center gap-1.5"
-                >
-                  <Minimize2 size={13} />
-                  Fit to Circle
-                </button>
-                <button
-                  type="button"
-                  onClick={handleFillCircle}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#edf2f7] text-[#0f1d33] transition-colors flex items-center gap-1.5"
-                >
-                  <Maximize2 size={13} />
-                  Fill Circle
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCenterAlign}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#edf2f7] text-[#0f1d33] transition-colors flex items-center gap-1.5"
-                >
-                  <Move size={13} />
-                  Center
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Footer Actions */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#f1f4f8]">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCropModal(false);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
-                disabled={isUploadingLogo}
-                className="px-3.5 py-2 text-xs font-semibold text-[#5a6a80] hover:text-[#0f1d33] bg-[#f8fafc] hover:bg-[#edf2f7] rounded-xl border border-[#e2e8f0] transition-colors"
+                disabled={isRemovingLogo}
+                onClick={() => setShowRemoveConfirm(false)}
+                className="px-3.5 py-2 text-xs font-semibold text-[#5a6a80] bg-[#f8fafc] hover:bg-[#edf2f7] rounded-xl border border-[#e2e8f0]"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleApplyCropAndUpload}
-                disabled={isUploadingLogo}
-                className="px-4 py-2 text-xs font-semibold text-white rounded-xl shadow-sm transition-all hover:opacity-90 active:scale-95 flex items-center gap-1.5 disabled:opacity-50"
-                style={{ backgroundColor: currentHex }}
+                disabled={isRemovingLogo}
+                onClick={handleRemoveLogo}
+                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl inline-flex items-center gap-1.5 disabled:opacity-50"
               >
-                {isUploadingLogo ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                {isUploadingLogo ? 'Cropping & Uploading...' : 'Save & Apply Circle Logo'}
+                {isRemovingLogo ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                {isRemovingLogo ? 'Deleting...' : 'Delete Everywhere'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* LOGO PREVIEW POPUP MODAL */}
+      {/* MULTI-SURFACE LOGO PREVIEW MODAL */}
       {showPreviewModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150"
           onClick={() => setShowPreviewModal(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Logo Preview"
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#f1f4f8]">
               <div className="flex items-center gap-2">
@@ -908,7 +736,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
                 >
                   <Eye size={15} />
                 </div>
-                <h3 className="text-base font-bold text-[#0f1d33]">Photo Preview</h3>
+                <h3 className="text-base font-bold text-[#0f1d33]">App-Wide Logo Preview</h3>
               </div>
               <button
                 type="button"
@@ -919,62 +747,48 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
-                  Light Background (Login Screen & Forms)
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
+                  Website Navbar & Receipt
                 </span>
-                <div className="flex flex-col items-center justify-center p-6 bg-[#f8fafc] border border-[#e8ecf2] rounded-xl min-h-[110px]">
-                  {logoUrl ? (
-                    <img
-                      src={logoUrl}
-                      alt="Logo Preview"
-                      className="max-h-16 max-w-[200px] object-contain"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 text-center">
-                      <div
-                        className="w-12 h-12 rounded-xl flex items-center justify-center font-mono font-extrabold text-sm border shadow-sm"
-                        style={{
-                          backgroundColor: '#0f1d33',
-                          color: currentHex,
-                          borderColor: currentHex,
-                        }}
-                      >
-                        CRM
-                      </div>
-                      <span className="text-xs text-[#5a6a80]">No custom photo uploaded</span>
-                    </div>
-                  )}
+                <div className="flex flex-col items-center justify-center p-5 bg-[#00291e] rounded-xl min-h-[112px] gap-2">
+                  <BrandLogo src={logoUrl} name={companyName} size={56} />
+                  <span className="text-[10px] text-white/75">Dark green surface</span>
                 </div>
               </div>
 
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
-                  Dark Background (Sidebar Header)
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
+                  CRM & BDCP Sidebars
                 </span>
-                <div className="flex flex-col items-center justify-center p-6 bg-[#0f1d33] border border-black/20 rounded-xl min-h-[110px]">
-                  {logoUrl ? (
-                    <img
-                      src={logoUrl}
-                      alt="Logo Preview"
-                      className="max-h-16 max-w-[200px] object-contain"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 text-center">
-                      <div
-                        className="w-12 h-12 rounded-xl flex items-center justify-center font-mono font-extrabold text-sm border shadow-sm"
-                        style={{
-                          backgroundColor: '#1e3a5f',
-                          color: currentHex,
-                          borderColor: currentHex,
-                        }}
-                      >
-                        CRM
-                      </div>
-                      <span className="text-xs text-slate-400">No custom photo uploaded</span>
-                    </div>
-                  )}
+                <div className="flex flex-col items-center justify-center p-5 bg-white border border-[#e8ecf2] rounded-xl min-h-[112px] gap-2">
+                  <div className="flex items-center gap-4">
+                    <BrandLogo src={logoUrl} name={companyName} size={56} />
+                    <BrandLogo src={logoUrl} name={companyName} size={32} />
+                  </div>
+                  <span className="text-[10px] text-[#5a6a80]">Expanded & collapsed</span>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
+                  Browser Tab Favicon
+                </span>
+                <div className="flex items-center justify-center p-5 bg-[#eef2f6] border border-[#dce3ec] rounded-xl min-h-[88px]">
+                  <div className="inline-flex items-center gap-2 rounded-t-lg bg-white px-3 py-1.5 border border-[#dce3ec] shadow-2xs">
+                    <BrandLogo src={logoUrl} name={companyName} size={18} />
+                    <span className="text-xs font-semibold text-[#0f1d33]">{companyName || 'Bhuwanta'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5a6a80] block mb-1.5">
+                  Email & Login Card
+                </span>
+                <div className="flex items-center justify-center p-5 bg-[#f7f8fa] border border-[#e8ecf2] rounded-xl min-h-[88px]">
+                  <BrandLogo src={logoUrl} name={companyName} size={52} />
                 </div>
               </div>
             </div>

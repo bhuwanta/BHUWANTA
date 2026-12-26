@@ -1,7 +1,5 @@
 'use server'
 
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { headers } from 'next/headers'
 import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
@@ -49,41 +47,19 @@ function normalizeMobile(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? `91${d}` : null
 }
 
-/** PNG / JPEG by their first bytes; the browser-sent MIME type is not trusted. */
-function imageType(buf: Buffer): 'image/png' | 'image/jpeg' | null {
-  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
-  return null
-}
+import { getActiveLogoDataUrl, getPublicBranding } from '@/lib/branding-public'
+import { renderFallbackPng } from '@/lib/branding-server'
 
-/** The company logo set in the CRM (Settings → Branding), as a data URL; null when none is set or it can't be fetched. */
-async function loadCrmLogo(): Promise<string | null> {
+/** The active company logo from CRM Settings (flattened for crisp PDF header), or a monogram fallback. */
+async function loadReceiptLogo(): Promise<string | null> {
+  const active = await getActiveLogoDataUrl({ preferSolid: true })
+  if (active) return active
   try {
-    const { data } = await createServiceClient().from('crm_settings').select('value').eq('key', 'company_logo_url').maybeSingle()
-    const url = String(data?.value || '')
-    if (!/^https:\/\//.test(url)) return null
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
-    if (!res.ok) return null
-    const buf = Buffer.from(await res.arrayBuffer())
-    const type = imageType(buf)
-    return type ? `data:${type};base64,${buf.toString('base64')}` : null
+    const branding = await getPublicBranding()
+    const png = await renderFallbackPng(256, branding.name, { solid: true })
+    return `data:image/png;base64,${png.toString('base64')}`
   } catch {
     return null
-  }
-}
-
-async function loadDefaultLogo(): Promise<string | null> {
-  try {
-    const buf = await readFile(path.join(process.cwd(), 'public', 'logo-badge.png'))
-    return `data:image/png;base64,${buf.toString('base64')}`
-  } catch {
-    try {
-      const res = await fetch('https://bhuwanta.com/logo-badge.png')
-      if (!res.ok) return null
-      return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-    } catch {
-      return null
-    }
   }
 }
 
@@ -231,10 +207,9 @@ export async function generateReceipt(formData: FormData): Promise<ReceiptResult
     return { ok: false, error: 'Please type the details in English letters and numbers.' }
   }
 
-  // Logo: the one set in the CRM (Settings → Branding), else the default Bhuwanta badge. No per-invoice uploads.
-  const crmLogo = await loadCrmLogo()
-  const logo = crmLogo ?? (await loadDefaultLogo())
-  const customLogo = !!crmLogo
+  // Active circular logo from CRM Settings (flattened onto header green, or monogram fallback).
+  const logo = await loadReceiptLogo()
+  const customLogo = true
 
   // Rate limits (skipped only when Redis is not configured, e.g. local dev).
   const h = await headers()
@@ -333,15 +308,15 @@ async function loadSavedInvoice(invoiceNo: string): Promise<SavedInvoice | null>
   const { data: r } = await admin.from('payment_receipts').select('*').eq('receipt_no', invoiceNo).maybeSingle()
   if (!r) return null
   const name = `${r.first_name} ${r.surname}`
-  const crmLogo = await loadCrmLogo()
+  const logo = await loadReceiptLogo()
   const pdf = buildReceiptPdf({
     receiptNo: r.receipt_no, customerName: name, mobile: r.mobile, address: r.address ?? '',
     projectName: r.project_name ?? '', plotNo: r.plot_no ?? '', plotArea: r.plot_size ?? '', location: r.location ?? '',
     amount: Number(r.amount), paymentTowards: r.payment_towards ?? '', paymentMode: r.payment_mode ?? '',
     transactionRef: r.transaction_ref ?? '', notes: r.notes ?? '',
     issuedAt: new Date(`${r.invoice_date ?? String(r.created_at).slice(0, 10)}T12:00:00+05:30`),
-    logoDataUrl: crmLogo ?? (await loadDefaultLogo()),
-    customLogo: !!crmLogo,
+    logoDataUrl: logo,
+    customLogo: true,
   })
   return {
     name, mobileDigits: String(r.mobile).replace(/\D/g, ''), email: r.email, invoiceNo: r.receipt_no,

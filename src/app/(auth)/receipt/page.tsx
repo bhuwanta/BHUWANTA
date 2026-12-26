@@ -2,6 +2,7 @@ import ReceiptClient, { type ProjectOption } from './ReceiptClient'
 import { sanityFetch } from '@/lib/sanity'
 import { randomInvoiceTail } from '@/lib/receipt/format'
 import { createServiceClient } from '@/lib/supabase/server'
+import { getPublicBranding } from '@/lib/branding-public'
 
 export const metadata = {
   title: 'Payment Invoice Generator',
@@ -40,14 +41,9 @@ export default async function ReceiptPage() {
   } catch (e) {
     console.error('receipt: could not load lead statuses', e)
   }
-  // The company logo set in the CRM (Settings → Branding)
-  let logoUrl = ''
-  try {
-    const { data } = await createServiceClient().from('crm_settings').select('value').eq('key', 'company_logo_url').maybeSingle()
-    if (/^https:\/\//.test(String(data?.value || ''))) logoUrl = String(data!.value)
-  } catch (e) {
-    console.error('receipt: could not load the CRM logo', e)
-  }
+  // The company logo set in CRM (Settings → Branding & Appearance)
+  const branding = await getPublicBranding()
+  const logoUrl = branding.logoUrl
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   return <ReceiptClient logoUrl={logoUrl} statuses={statuses} projects={projects} today={today} initialTail={randomInvoiceTail()} />
 }

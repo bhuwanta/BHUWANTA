@@ -24,6 +24,7 @@ export function ContactForm({
   projectsList = [],
   locationNames = [],
   initialProject,
+  shabadPlot,
   compact = false,
   hideTitle = false,
   submitLabel = 'Book your visit →',
@@ -33,6 +34,7 @@ export function ContactForm({
   projectsList?: { name: string; location: string }[]
   locationNames?: string[]
   initialProject?: string
+  shabadPlot?: string | null
   compact?: boolean
   hideTitle?: boolean
   submitLabel?: string
@@ -92,7 +94,11 @@ export function ContactForm({
   }, [resendSeconds])
 
   const [error, setError] = useState('')
+  const [nameError, setNameError] = useState('')
   const [phoneError, setPhoneError] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const directSavePending = useRef(false)
+  const submitErrorRef = useRef<HTMLDivElement>(null)
   const [phoneCountry, setPhoneCountry] = useState<EnquiryPhoneCountry>('IN')
   const [step, setStep] = useState<1 | 2>(1)
   const [otp, setOtp] = useState('')
@@ -102,6 +108,16 @@ export function ContactForm({
   const selectedProject = matchEnquiryProject(projectsList, initialProject)
   const matchedProject = selectedProject?.name || 'Not Sure'
   const matchedLocation = selectedProject?.location
+  const shabadCallback = compact && !allowInternationalPhone && matchedLocation === 'Shabad'
+    && matchedProject.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+  const plotRequest = shabadCallback && shabadPlot
+    ? { message: `Please confirm the price and availability of Plot ${shabadPlot} at Collaborate County, Shabad.` }
+    : {}
+
+  useEffect(() => {
+    // On a small display the message can otherwise land above the keyboard.
+    if (shabadCallback && error) submitErrorRef.current?.focus()
+  }, [error, shabadCallback])
 
   const [formData, setFormData] = useState({
     name: '',
@@ -111,21 +127,31 @@ export function ContactForm({
     agree: false,
   })
 
-  const parsedPhone = allowInternationalPhone ? parseContactPhone(formData.phone, phoneCountry) : null
-  const contactPhone = allowInternationalPhone
-    ? parsedPhone?.country === phoneCountry ? parsedPhone : null
-    : formData.phone.length === 10 ? { e164: `+91${formData.phone}`, storageValue: formData.phone } : null
+  const parseMobile = (value: string) => {
+    if (allowInternationalPhone || shabadCallback) {
+      const parsed = parseContactPhone(value, phoneCountry)
+      return parsed?.country === phoneCountry ? parsed : null
+    }
+    return value.length === 10 ? { e164: `+91${value}`, storageValue: value } : null
+  }
+  const contactPhone = parseMobile(formData.phone)
   const invalidPhoneMessage = allowInternationalPhone
     ? 'Enter a valid mobile number for the selected country, including its country code when pasting an international number.'
-    : 'Please enter a valid 10-digit number'
+    : shabadCallback
+      ? 'Enter a valid 10-digit Indian mobile number, with or without +91.'
+      : 'Please enter a valid 10-digit number'
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target
     const checked = (e.target as HTMLInputElement).checked
 
     let finalValue = value
+    if (name === 'name' && nameError) setNameError('')
     if (name === 'phone') {
-      if (allowInternationalPhone) {
+      if (shabadCallback) {
+        // Keep prefixes and formatting intact until we can validate the whole number.
+        setPhoneError('')
+      } else if (allowInternationalPhone) {
         setPhoneError('')
         // A complete international paste identifies its own country. Keep the
         // original input intact so malformed or overlong values are rejected.
@@ -151,13 +177,13 @@ export function ContactForm({
     })
   }
 
-  const requestOtp = async () => {
+  const requestOtp = async (mobile = contactPhone) => {
     if (loading) return
     if (!formData.agree) {
       setError('You must agree to the Terms & Conditions.')
       return
     }
-    if (!contactPhone) {
+    if (!mobile) {
       setPhoneError(invalidPhoneMessage)
       return
     }
@@ -187,7 +213,7 @@ export function ContactForm({
         size: 'invisible',
       })
 
-      const confirmation = await signInWithPhoneNumber(auth, contactPhone.e164, recaptchaRef.current)
+      const confirmation = await signInWithPhoneNumber(auth, mobile.e164, recaptchaRef.current)
       sent = true
       setConfirmationResult(confirmation)
       setOtp('')
@@ -215,50 +241,78 @@ export function ContactForm({
     }
   }
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
+  const finishSavedEnquiry = async (leadId: string) => {
+    // Keep a confirmation visible while the tag processes and the next page loads.
+    if (shabadCallback) setConfirmed(true)
+    const processed = fireLeadConversion(leadId)
+    if (leadId) trackEnquiryStep('submission_succeeded', 'contact')
+    if (window.location.pathname.replace(/\/$/, '') === '/shabad-open-plots') await processed
+    router.push('/thank-you')
+  }
+
+  const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (loading || isOtpConfigLoading || hasOtpConfigError) return
+    if (loading || directSavePending.current || confirmed || isOtpConfigLoading || hasOtpConfigError) return
 
     if (!formData.agree) {
       setError('You must agree to the Terms & Conditions.')
       return
     }
-    if (!contactPhone) {
-      setPhoneError(invalidPhoneMessage)
+    // A mobile browser can autofill these fields without dispatching a React change.
+    const nameInput = e.currentTarget.elements.namedItem('name') as HTMLInputElement
+    const phoneInput = e.currentTarget.elements.namedItem('phone') as HTMLInputElement
+    const name = shabadCallback ? nameInput.value.trim() : formData.name
+    const mobile = shabadCallback ? parseMobile(phoneInput.value) : contactPhone
+    if (shabadCallback) {
+      setNameError('')
+      setPhoneError('')
+    }
+    if (shabadCallback && !name) {
+      setNameError('Enter your name so our team knows whom to call.')
+      nameInput.focus()
       return
+    }
+    if (!mobile) {
+      setPhoneError(invalidPhoneMessage)
+      phoneInput.focus()
+      return
+    }
+    if (shabadCallback) {
+      setFormData(prev => ({ ...prev, name, phone: mobile.storageValue }))
     }
 
     // When OTP is disabled in CRM modules -> Directly submit without OTP verification
     if (!isOtpEnabled) {
+      directSavePending.current = true
       setLoading(true)
       setError('')
       try {
         trackEnquiryStep('submission_started', 'contact')
         const data = await submitContactLead({
+          ...plotRequest,
           attribution: getLeadAttribution(),
-          name: formData.name,
-          phone: contactPhone.storageValue,
+          name,
+          phone: mobile.storageValue,
           location: formData.location,
           project: formData.project,
           enquiryType: compact ? 'Pricing Details' : 'Site Visit',
           sourcePage: `Website - ${typeof window !== 'undefined' ? window.location.pathname : ''} - Book Your Visit`,
         })
 
-        fireLeadConversion(data.leadId)
-        if (data.leadId) trackEnquiryStep('submission_succeeded', 'contact')
-        router.push('/thank-you')
+        await finishSavedEnquiry(data.leadId)
       } catch (err: unknown) {
         trackEnquiryStep('submission_failed', 'contact')
         console.error(err)
         setError('We could not confirm your enquiry was saved. Please retry.')
       } finally {
+        directSavePending.current = false
         setLoading(false)
       }
       return
     }
 
     // When OTP is enabled -> Request phone OTP via Firebase
-    await requestOtp()
+    await requestOtp(mobile)
   }
 
   const handleVerifyOTP = async (e: React.FormEvent) => {
@@ -279,6 +333,7 @@ export function ContactForm({
       // 2. If successful, save lead to database
       trackEnquiryStep('submission_started', 'contact')
       const data = await submitContactLead({
+        ...plotRequest,
         attribution: getLeadAttribution(),
         name: formData.name,
         phone: contactPhone.storageValue,
@@ -290,9 +345,7 @@ export function ContactForm({
 
       clearRecaptcha()
 
-      fireLeadConversion(data.leadId)
-      if (data.leadId) trackEnquiryStep('submission_succeeded', 'contact')
-      router.push('/thank-you')
+      await finishSavedEnquiry(data.leadId)
     } catch (err: unknown) {
       trackEnquiryStep(verified ? 'submission_failed' : 'verification_failed', 'contact')
       console.error(err)
@@ -305,6 +358,15 @@ export function ContactForm({
       otpRequestGateRef.current.finishVerification()
       setLoading(false)
     }
+  }
+
+  if (confirmed) {
+    return (
+      <div role="status" className="rounded-lg border border-brand-border bg-brand-paper p-4 text-brand-ink">
+        <p className="font-semibold">Your callback request was received.</p>
+        <p className="mt-1 text-sm">Bhuwanta will contact you about Collaborate County in Shabad.</p>
+      </div>
+    )
   }
 
   return (
@@ -324,7 +386,7 @@ export function ContactForm({
       )}
 
       {error && (
-        <div className="bg-red-50 text-red-600 p-4 rounded-lg text-sm font-medium mb-6">
+        <div ref={submitErrorRef} role="alert" tabIndex={-1} className="scroll-mt-28 bg-red-50 text-red-700 p-4 rounded-lg text-sm font-medium mb-6">
           {error}
         </div>
       )}
@@ -341,12 +403,16 @@ export function ContactForm({
                 id="name"
                 autoComplete="name"
                 name="name"
-                value={formData.name}
+                {...(shabadCallback ? { defaultValue: formData.name } : { value: formData.name })}
+                readOnly={shabadCallback && loading}
                 onChange={handleChange}
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? 'name-error' : undefined}
                 required
                 placeholder="Enter your name"
-                className="w-full bg-brand-soft border border-brand-border rounded-lg px-3 py-2.5 text-brand-ink text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-transparent"
+                className={`w-full bg-brand-soft border border-brand-border rounded-lg px-3 py-2.5 text-brand-ink ${shabadCallback ? 'text-base' : 'text-sm'} focus:outline-none focus:ring-2 focus:ring-brand-gold focus:border-transparent`}
               />
+              {nameError && <p id="name-error" role="alert" className="text-red-700 text-sm mt-1">{nameError}</p>}
             </div>
 
             <div>
@@ -375,22 +441,23 @@ export function ContactForm({
               <input
                 type="tel"
                 id="phone"
-                autoComplete={allowInternationalPhone ? 'tel' : 'tel-national'}
-                inputMode={allowInternationalPhone ? 'tel' : 'numeric'}
+                autoComplete={allowInternationalPhone || shabadCallback ? 'tel' : 'tel-national'}
+                inputMode={allowInternationalPhone || shabadCallback ? 'tel' : 'numeric'}
                 name="phone"
-                value={formData.phone}
+                {...(shabadCallback ? { defaultValue: formData.phone } : { value: formData.phone })}
+                readOnly={shabadCallback && loading}
                 onChange={handleChange}
                 required
-                minLength={allowInternationalPhone ? undefined : 10}
-                pattern={allowInternationalPhone ? undefined : '[0-9]{10}'}
+                minLength={allowInternationalPhone || shabadCallback ? undefined : 10}
+                pattern={allowInternationalPhone || shabadCallback ? undefined : '[0-9]{10}'}
                 placeholder={allowInternationalPhone ? 'Mobile number' : '10-digit mobile number'}
                 aria-invalid={Boolean(phoneError)}
                 aria-describedby={phoneError ? 'phone-error' : undefined}
                 className={`w-full bg-brand-soft border ${
                   phoneError ? 'border-red-500 focus:ring-red-500' : 'border-brand-border focus:ring-brand-gold'
-                } rounded-lg px-3 py-2.5 text-brand-ink text-sm focus:outline-none focus:ring-2 focus:border-transparent`}
+                } rounded-lg px-3 py-2.5 text-brand-ink ${shabadCallback ? 'text-base' : 'text-sm'} focus:outline-none focus:ring-2 focus:border-transparent`}
               />
-              {phoneError && <p id="phone-error" role="alert" className="text-red-500 text-xs mt-1">{phoneError}</p>}
+              {phoneError && <p id="phone-error" role="alert" className="text-red-700 text-sm mt-1">{phoneError}</p>}
             </div>
 
             {!compact && (
@@ -468,6 +535,7 @@ export function ContactForm({
               id="agree"
               name="agree"
               checked={formData.agree}
+              disabled={shabadCallback && loading}
               onChange={handleChange}
               required
               className="w-4 h-4 mt-0.5 shrink-0 rounded border-brand-border text-brand-primary focus:ring-brand-gold"

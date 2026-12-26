@@ -5,8 +5,9 @@ import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Mail, Phone, Search, S
 import { toast } from 'sonner'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { OUTREACH_MAX_LEADS, SMS_DISABLED_MESSAGE, isValidEmail, realEmail } from '@/lib/outreach'
-import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead, type BulkStatus } from './actions'
+import { deleteBulkLeads, getBulkLeads, getBulkLeadsForSelection, type BulkFilters, type BulkLead, type BulkStatus, type ReachKind } from './actions'
 import CrmSelect from '@/components/ui/CrmSelect'
+import CrmMultiSelect from '@/components/ui/CrmMultiSelect'
 import { EmailQuotaCard, SmsWalletDisabled, WhatsAppWalletCard } from './WalletCards'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
 
@@ -33,6 +34,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
   const [search, setSearch] = useState('')
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
+  const [reach, setReach] = useState<ReachKind[]>([])
   const [loading, startLoad] = useTransition()
   const [selected, setSelected] = useState<Map<string, BulkLead>>(new Map())
   const [selectingAll, setSelectingAll] = useState(false)
@@ -42,7 +44,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
   const first = useRef(true)
   const [walletKey, setWalletKey] = useState(0)
 
-  const filters: BulkFilters = { search, source, status }
+  const filters: BulkFilters = { search, source, status, reach }
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE))
 
   const load = useCallback((p: number, f: BulkFilters) => {
@@ -55,11 +57,11 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
   // Filter change → back to page 1 (search is debounced). Page change → reload.
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    const t = setTimeout(() => { setPage(1); load(1, { search, source, status }) }, search ? 350 : 0)
+    const t = setTimeout(() => { setPage(1); load(1, { search, source, status, reach }) }, search ? 350 : 0)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, source, status])
-  const goPage = (p: number) => { setPage(p); load(p, { search, source, status }) }
+  }, [search, source, status, reach])
+  const goPage = (p: number) => { setPage(p); load(p, { search, source, status, reach }) }
 
   const toggle = (l: BulkLead) => setSelected((prev) => { const m = new Map(prev); if (m.has(l.id)) m.delete(l.id); else m.set(l.id, l); return m })
   const pageAllSelected = leads.length > 0 && leads.every((l) => selected.has(l.id))
@@ -197,17 +199,23 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
       <div className="relative rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
         {loading && <div className="absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse rounded-t-xl bg-[#1e3a5f]" />}
         {/* Search + filters live in the table section */}
-      <div className="grid grid-cols-1 gap-2 border-b border-[#e8ecf2] p-3 sm:grid-cols-[1fr_auto_auto] sm:gap-3 sm:p-4">
-        <label className="relative block">
+      <div className="flex flex-col gap-2 border-b border-[#e8ecf2] p-3 md:flex-row md:items-center md:gap-3 md:p-4">
+        <label className="relative block md:min-w-0 md:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project"
             className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
           {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
-        <CrmSelect className="sm:w-48" value={source} onChange={setSource} ariaLabel="Filter by source"
+        <CrmSelect className="md:w-44 md:shrink-0" value={source} onChange={setSource} ariaLabel="Filter by source"
           options={[{ value: 'all', label: 'All sources' }, ...options.sources.map((x) => ({ value: x.key, label: x.name }))]} />
-        <CrmSelect className="sm:w-48" value={status} onChange={setStatus} ariaLabel="Filter by status"
+        <CrmSelect className="md:w-44 md:shrink-0" value={status} onChange={setStatus} ariaLabel="Filter by status"
           options={[{ value: 'all', label: 'All statuses' }, ...options.statuses.map((x) => ({ value: x.key, label: x.name }))]} />
+        <CrmMultiSelect className="md:w-56 md:shrink-0" values={reach} onChange={(v) => setReach(v as ReachKind[])} placeholder="Any contact" ariaLabel="Filter by contact: has email, mobile for SMS, or WhatsApp"
+          options={[
+            { value: 'email', label: 'Has email', hint: 'A real email address' },
+            { value: 'sms', label: 'Has mobile (SMS)', hint: '10-digit mobile number' },
+            { value: 'whatsapp', label: 'Has WhatsApp', hint: 'Mobile number for WhatsApp' },
+          ]} />
       </div>
 
         {/* Fixed-height area (about 10 leads): scrolls inside, header stays put */}

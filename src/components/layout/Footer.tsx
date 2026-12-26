@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowUpRight, CalendarDays, Mail } from 'lucide-react'
-import { sanityFetch } from '@/lib/sanity'
+import { SITE_CONFIG } from '@/lib/site-config'
 import { BrandLockup } from './BrandLockup'
 import { GoogleMapsIcon } from '@/components/ui/GoogleMapsIcon'
 import { ProjectVisitLink } from '@/components/ui/ProjectVisitLink'
@@ -67,86 +67,21 @@ const YoutubeIcon = (props: React.SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-const defaultFooterLinks = [
-  { href: '/about', label: 'About Us' },
-  { href: '/projects', label: 'Projects' },
-  { href: '/why-bhuwanta', label: 'Why Bhuwanta' },
-  { href: '/gallery', label: 'Gallery' },
-  { href: '/blog', label: 'Blog' },
-]
-
-interface FooterSettings {
-  siteName?: string
-  tagline?: string
-  logo?: { asset?: { _ref: string } }
-  navLinks?: { label: string; href: string }[]
-  footerAddress?: string
-  footerAddressLabel?: string
-  googleMapsUrl?: string
-  footerEmail?: string
-  copyrightText?: string
-  socialLinks?: {
-    linkedin?: string
-    facebook?: string
-    instagram?: string
-    youtube?: string
-    twitter?: string
-  }
-}
-
-export async function Footer() {
-  const settings =
-    (await sanityFetch<FooterSettings | null>({
-      query: `*[_type == "siteSettings"][0]{
-      siteName, tagline, navLinks[]{ label, href }, footerAddress,
-      footerAddressLabel, googleMapsUrl, footerEmail, copyrightText, socialLinks
-    }`,
-      tags: ['siteSettings'],
-    }).catch(() => null)) || {}
-
-  const footerLinks = settings.navLinks?.length
-    ? settings.navLinks
-    : defaultFooterLinks
-  const address =
-    settings.footerAddress ||
-    'Alluri Trade Center, Floor 5, Unit 406, KPHB, near KPHB Metro Station (opposite pillar 761), Hyderabad, Telangana 500072'
-  const addressLabel = settings.footerAddressLabel || 'Headquarters'
-  const mapsUrl =
-    settings.googleMapsUrl || 'https://maps.app.goo.gl/USjC2iYeGiXbZ5U16'
-  const email = settings.footerEmail || 'info@bhuwanta.com'
+export function Footer() {
+  const footerLinks = SITE_CONFIG.navLinks
+  const address = SITE_CONFIG.footerAddress
+  const addressLabel = SITE_CONFIG.footerAddressLabel
+  const mapsUrl = SITE_CONFIG.googleMapsUrl
+  const email = SITE_CONFIG.footerEmail
   // Passed to the link in two parts so the address never appears whole in the page source.
   const [emailUser, emailDomain] = email.split('@')
-  const copyright = settings.copyrightText || 'Bhuwanta. All rights reserved.'
+  const copyright = SITE_CONFIG.copyrightText
 
   const socialItems = [
-    {
-      name: 'LinkedIn',
-      icon: LinkedinIcon,
-      url:
-        settings.socialLinks?.linkedin ||
-        'https://www.linkedin.com/in/bhuwanta-developer-043591405/',
-    },
-    {
-      name: 'Facebook',
-      icon: FacebookIcon,
-      url:
-        settings.socialLinks?.facebook ||
-        'https://www.facebook.com/bhuwantadevelopers',
-    },
-    {
-      name: 'Instagram',
-      icon: InstagramIcon,
-      url:
-        settings.socialLinks?.instagram ||
-        'https://www.instagram.com/bhuwanta_developers/',
-    },
-    {
-      name: 'YouTube',
-      icon: YoutubeIcon,
-      url:
-        settings.socialLinks?.youtube ||
-        'https://www.youtube.com/@BhuwantaDevelopers',
-    },
+    { name: 'LinkedIn', icon: LinkedinIcon, url: SITE_CONFIG.socialLinks.linkedin },
+    { name: 'Facebook', icon: FacebookIcon, url: SITE_CONFIG.socialLinks.facebook },
+    { name: 'Instagram', icon: InstagramIcon, url: SITE_CONFIG.socialLinks.instagram },
+    { name: 'YouTube', icon: YoutubeIcon, url: SITE_CONFIG.socialLinks.youtube },
   ].filter((s) => s.url)
 
   const locations = [

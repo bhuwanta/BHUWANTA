@@ -56,7 +56,7 @@ function fixture({ otpEnabled = true, loading = false, configError = false, otpR
     'next/image': { __esModule: true, default: props => React.createElement('img', props) },
     'next/link': { __esModule: true, default: props => React.createElement('a', props) },
     'next/navigation': { useSearchParams: () => new URLSearchParams() },
-    '@/images/bhuwanta-logo-horizontal.png': { __esModule: true, default: '/offline-logo.png' },
+    '@/components/branding/BrandLogo': { BrandLogo: props => React.createElement('img', { src: '/offline-logo.png', alt: props.alt }) },
     'framer-motion': { motion: { div: props => {
       const { initial, animate, exit, transition, ...domProps } = props
       void initial; void animate; void exit; void transition

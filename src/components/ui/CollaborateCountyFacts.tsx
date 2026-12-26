@@ -89,7 +89,7 @@ export function CollaborateCountyFacts({
             {c.name} project details <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         )}
-        <Link href={c.layout3dPath} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-brand-accent">
+        <Link href={c.layout3dPath} prefetch={false} className="inline-flex items-center gap-1.5 hover:text-brand-accent">
           <Box className="w-4 h-4" aria-hidden="true" /> 3D layout of {c.name}
         </Link>
         <a href={c.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-brand-accent">

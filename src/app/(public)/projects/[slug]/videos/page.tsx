@@ -1,4 +1,5 @@
 import { enquiryHref, displayProjectName, displayProjectPlace } from '@/lib/project-links'
+import { visitFormFallback } from '@/lib/project-contact-visibility'
 import { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
@@ -151,7 +152,8 @@ export default async function ProjectVideosPage({ params }: { params: Promise<{ 
   // title case, like the project pages. The enquiry link still takes the CMS name.
   const name = displayProjectName(project.name)
   const place = slug === 'arudra' ? 'Near Kothur, Hyderabad' : displayProjectPlace(project.location || project.categoryTitle)
-  const projectEnquiryHref = slug === 'arudra' ? '/projects/arudra#book-visit' : enquiryHref(project.name.trim())
+  const bookingHref = visitFormFallback(slug) ?? (slug === 'arudra' ? '/projects/arudra#book-visit' : undefined)
+  const projectEnquiryHref = bookingHref ?? enquiryHref(project.name.trim())
   const videos = withLegacyFallback(project)
   const images = usableImages(project)
   const siteUrl = getSiteUrl()
@@ -306,7 +308,7 @@ export default async function ProjectVideosPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      <CtaSection primaryButtonLink={slug === 'arudra' ? projectEnquiryHref : undefined} />
+      <CtaSection primaryButtonLink={bookingHref} />
     </>
   )
 }

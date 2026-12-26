@@ -1,13 +1,64 @@
 import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/evidence'
 import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
-import { getSession, setSession, clearSession } from '@/lib/whatsapp/state'
+import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
 import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp } from '@/lib/whatsapp/crm'
 import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
+import { COLLABORATE_COUNTY as county } from '@/data/collaborateCounty'
+import { isProjectHidden } from '@/lib/project-visibility'
+import { sendContactNotification } from '@/lib/resend'
+import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
 
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'bhuwanta_verify_2026'
 const ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID
+
+// Only the complete website and ad prefills imply a project choice. Never infer
+// consent to a callback from a greeting, attribution tag or project keyword.
+const shabadGreetings = [
+  shabadWhatsAppMessage(null),
+  "Hi Bhuwanta, I'm interested in investor pricing for Collaborate County plots in Shabad. Please share details.",
+  'Hi Bhuwanta, please share available plot sizes, total prices and site visit timings for Collaborate County in Shabad.',
+]
+const isCounty = (name?: string) => name?.trim().toUpperCase() === county.sanityName
+const isShabad = (area?: string) => area?.trim().toLowerCase() === county.locality.toLowerCase()
+
+function shabadPrefill(text: string) {
+  const greeting = text.replace(/\s+/g, ' ').replace(/ \[Bhuwanta website source: Google Ads\]$/, '')
+  if (shabadGreetings.includes(greeting)) return { plot: undefined }
+  const plot = parseShabadPlot(greeting.match(/ Selected plot: (\d{2,3})\.$/)?.[1] ?? null)
+  if (plot && greeting === shabadWhatsAppMessage(plot)) return { plot }
+}
+
+async function activeCounty(area?: string) {
+  if (!area || !isShabad(area)) return
+  try {
+    if (await isProjectHidden(county)) return
+    const projects: { name: string; googleMapsUrl?: string }[] = await getProjectsByArea(area)
+    const matches = projects.filter(project => isCounty(project.name))
+    if (matches.length === 1) return { area, project: matches[0] }
+  } catch {
+    console.error('Could not verify active Shabad project')
+  }
+}
+
+async function notifyShabadCallback(phone: string, profile: unknown, plot?: string) {
+  const name = typeof profile === 'string'
+    ? profile.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+    : ''
+  const validPlot = parseShabadPlot(plot ?? null)
+  const selected = validPlot ? ` Selected plot: ${validPlot}.` : ''
+  try {
+    const sent = await sendContactNotification({
+      name: name || 'WhatsApp User', phone: `+${phone}`, location: county.locality, project: county.name,
+      enquiryType: 'Callback requested', sourcePage: 'WhatsApp | Shabad',
+      message: `Buyer tapped Request Callback in the Collaborate County WhatsApp menu.${selected}`,
+    })
+    if (!sent) console.error('Shabad callback email was not accepted. Check CRM for the request.')
+  } catch {
+    console.error('Shabad callback email failed. Check CRM for the request.')
+  }
+}
 
 // Send a basic text message
 async function sendTextMessage(to: string, body: string) {
@@ -201,7 +252,8 @@ export async function POST(request: Request) {
         }
 
         // 1. Get or Create Session
-        const session = await getSession(senderPhone, profileName)
+        // Keep an optional plot number only for the existing conversation TTL.
+        const session: WhatsAppSession & { shabadPlot?: string } = await getSession(senderPhone, profileName)
 
         // --- Global Navigation Interceptors ---
         if (userInput === 'action_main_menu' || userInput === 'action_back_to_areas' || userInput === 'start_over') {
@@ -216,14 +268,17 @@ export async function POST(request: Request) {
         // --------------------------------------
 
         // 2. Restart flow if user says "hi" or it's a completely new session
-        if (isGreeting || session.step === 'INIT') {
+        const areas = isGreeting || session.step === 'INIT' ? await getActiveAreas() : undefined
+        const prefill = message.type === 'text' && isGreeting ? shabadPrefill(userInput) : undefined
+        const direct = prefill ? await activeCounty(areas?.find(isShabad)) : undefined
+        if (areas && !direct) {
+          delete session.shabadPlot
           console.log('🔄 Starting greeting flow for', senderPhone)
           
           const leadResult = incomingLead
           // 'Bot Started' log removed to avoid redundancy with the actual outgoing bot message
           console.log('💾 Lead upsert result:', leadResult ? 'OK' : 'FAILED (but continuing)')
           
-          const areas = await getActiveAreas()
           console.log('🗺️ Areas from Sanity:', JSON.stringify(areas))
           
           if (areas.length === 0) {
@@ -272,16 +327,19 @@ export async function POST(request: Request) {
           )
 
           session.selectedArea = selectedArea
+          delete session.shabadPlot
           session.step = 'AWAITING_PROJECT'
           await setSession(senderPhone, session)
           return new NextResponse('EVENT_RECEIVED', { status: 200 })
         }
 
         // 4. Handle Project Selection
-        if (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_')) {
-          const selectedProjectName = userInput.replace('proj_', '')
-          await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
-          const projectDetails = await getProjectDetails(selectedProjectName)
+        if (direct || (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_'))) {
+          const selectedProjectName = direct?.project.name ?? userInput.replace('proj_', '')
+          if (direct) session.selectedArea = direct.area
+          else await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
+          session.shabadPlot = direct ? prefill?.plot : undefined
+          const projectDetails = direct?.project ?? await getProjectDetails(selectedProjectName)
           
           const options = [
             { id: `action_brochure_${selectedProjectName}`, title: "📄 Brochure" },
@@ -318,8 +376,20 @@ export async function POST(request: Request) {
           const projectName = userInput.split('_').slice(2).join('_')
           
           if (action === 'callback') {
-            await triggerSalesNotification(senderPhone, projectName)
+            const shabadCallback = isCounty(projectName)
+            if (shabadCallback) {
+              // Only this menu's actual list reply can request an internal alert.
+              if (message.type !== 'interactive' || message.interactive.type !== 'list_reply'
+                || session.selectedProject !== projectName || !isShabad(session.selectedArea)) {
+                return new NextResponse('EVENT_RECEIVED', { status: 200 })
+              }
+            } else {
+              await triggerSalesNotification(senderPhone, projectName)
+            }
             await logLeadActivity(senderPhone, 'Requested Callback', projectName)
+            if (shabadCallback && (await activeCounty(session.selectedArea))?.project.name === projectName) {
+              await notifyShabadCallback(senderPhone, profileName, session.shabadPlot)
+            }
             await sendTextMessage(senderPhone, "Thank you! A sales executive will contact you shortly regarding " + projectName + ".\n\nType 'Hi' anytime to start over.")
             await clearSession(senderPhone)
           } 

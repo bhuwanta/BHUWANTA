@@ -9,6 +9,10 @@ const SESSION_PREFIXES = ['/crm', '/REALESTATE_SOFTWARE', '/api']
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // Public branding assets (logos, favicons, apple touch icon) must never trigger a Supabase Auth round-trip.
+  if (pathname.startsWith('/api/branding')) {
+    return NextResponse.next()
+  }
   if (!SESSION_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next()
   }

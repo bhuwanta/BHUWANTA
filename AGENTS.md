@@ -192,6 +192,29 @@ Whenever database schema changes are required:
 
 ---
 
+## 📱 9. MANDATORY MOBILE OPTIMIZATION & PLAYWRIGHT VERIFICATION
+
+> **MANDATORY POLICY**:
+> Every feature, UI component, popup/modal, form, table, or layout change developed in this repository **MUST** be mobile-optimized and **verified with a Playwright script** before merging.
+
+### ✅ Mobile Optimization Standards:
+1. **Zero Horizontal Overflow**: Layout must fit cleanly with `document.documentElement.scrollWidth <= window.innerWidth` on small phones (`360×800`), standard phones (`390×844`), large phones (`430×932`), tablets (`768×1024`), and desktop (`1280×800`).
+2. **Modals, Popups & Bottom Sheets**: Use dynamic viewport units (`dvh`, not bare `vh`), keep headers and action footers sticky/pinned with an independently scrollable body (`overflow-y-auto overscroll-contain`), and respect iOS safe-area insets (`env(safe-area-inset-top)` / `env(safe-area-inset-bottom)`).
+3. **Touch Targets & Controls**: Interactive buttons, close icons, toggles, and mobile inputs should provide comfortable touch targets (~40–44px minimum on mobile). Use `touch-none` on drag/crop surfaces and `touch-pan-x` on horizontal sliders so gestures never fight page scrolling.
+4. **Media & Typography**: Prevent clipping or distortion (`max-w-full`, `object-contain`, explicit aspect ratios), keep key labels readable without awkward wrapping, and avoid triggering unwanted iOS zoom on form inputs.
+
+### 🎭 Playwright Verification Workflow (Before Merging):
+1. Run a Playwright verification script (using `playwright` or `npx playwright`) against the running app (`http://localhost:3000`) covering the exact pages, modals, and flows changed.
+2. Verify across mobile (`360×800`, `390×844`), tablet (`768×1024`), and desktop (`1280×800`) viewports:
+   - Zero console errors and zero uncaught page errors.
+   - Zero horizontal overflow (`document.documentElement.scrollWidth <= window.innerWidth`).
+   - All buttons, headers, footers, and modal actions remain visible, unobstructed, and clickable within the viewport.
+   - Interactive controls (scrolling, drag/pan, sliders, open/close dialogs, form submit) work smoothly on touch/mobile emulation.
+3. Review captured mobile & desktop screenshots visually (when applicable) to catch alignment, spacing, wrapping, or clipping issues automated assertions can miss.
+4. Remove any one-off verification scripts/screenshots from the repo before committing (or keep reusable regression specs under `tests/`).
+
+---
+
 ## 📋 AGENT PRE-FLIGHT CHECKLIST (RUN BEFORE EVERY TURN)
 
 ```
@@ -200,7 +223,8 @@ Whenever database schema changes are required:
 [ ] 3. Ran `npm test` and all unit tests passed?
 [ ] 4. Ran `npx tsc --noEmit` and zero type errors?
 [ ] 5. Database migrations executed directly via SUPABASE_ACCESS_TOKEN (no manual user SQL)?
-[ ] 6. Switched to main, merged the branch, and ran final tests before pushing?
+[ ] 6. Mobile optimization applied & verified via Playwright script across mobile/tablet/desktop?
+[ ] 7. Switched to main, merged the branch, and ran final tests before pushing?
 ```
 
 <!-- BEGIN:nextjs-agent-rules -->

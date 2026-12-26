@@ -56,7 +56,7 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8">
 
         <div className="flex justify-center mb-6">
-          <BrandLockup priority />
+          <BrandLockup priority className="!h-24" />
         </div>
 
         <div className="text-center mb-8">

@@ -32,6 +32,8 @@
 !/tests/crm-ui-edge-cases.test.mjs
 !/tests/crm-leads-export.test.mjs
 !/tests/image-display.test.mjs
+!/tests/branding-core.test.mjs
+!/tests/branding-assets.test.mjs
 
 # next.js
 /.next/

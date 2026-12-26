@@ -10,6 +10,7 @@ import { getMyNavModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SO
 import { PAGE_MODULES } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/page-modules';
 import { IndianRupee, FileText, ClipboardList, Phone, Settings, ChevronLeft, ChevronRight, Menu } from 'lucide-react';
 import { SignOutButton } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/layouts/SignOutButton';
+import { BrandLogo } from '@/components/branding/BrandLogo';
 
 /** Every Customer page is switchable from the Modules page. Settings
  * included — note that switching it off also removes their only way to
@@ -47,7 +48,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   return (
     <div className="flex h-screen bg-[#f7f8fa] overflow-hidden">
       <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-[#e8ecf2] flex items-center justify-between px-4 z-50">
-        <img src="/logo.png" alt="Bhuwanta Developers" className="h-8 w-auto object-contain" />
+        <BrandLogo alt="Bhuwanta Developers" size={40} priority />
         <button onClick={() => setIsMobileOpen(!isMobileOpen)} className="p-2 text-[#5a6a82] hover:bg-[#f3f5f8] rounded-lg">
           <Menu className="w-5 h-5" />
         </button>
@@ -63,15 +64,15 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
 
         <div className={`p-4 border-b border-[#e8ecf2] flex items-center justify-center h-[76px]`}>
           {isCollapsed ? (
-            <img
-              src="/Bg_Removed_bdcp.png"
+            <BrandLogo
               alt="Bhuwanta"
-              title="Bhuwanta"
-              className="w-10 h-10 object-contain animate-in fade-in duration-300"
+              size={44}
+              priority
+              className="animate-in fade-in duration-300"
             />
           ) : (
             <div className="w-full flex justify-center animate-in fade-in duration-300">
-              <img src="/logo.png" alt="Bhuwanta Developers" className="h-9 w-auto object-contain mx-auto" />
+              <BrandLogo alt="Bhuwanta Developers" size={48} priority className="mx-auto" />
             </div>
           )}
         </div>

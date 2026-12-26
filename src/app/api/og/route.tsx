@@ -1,12 +1,15 @@
-import { ImageResponse } from '@vercel/og'
+import { ImageResponse } from 'next/og'
 import { NextRequest } from 'next/server'
-
-export const runtime = 'edge'
+import { getActiveLogoDataUrl, getPublicBranding } from '@/lib/branding-public'
+import { getBrandInitials } from '@/lib/branding-types'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
-  const title = searchParams.get('title') || 'Bhuwanta'
-  const subtitle = searchParams.get('subtitle') || 'Luxury Living Redefined'
+  const branding = await getPublicBranding()
+  const title = searchParams.get('title') || branding.name || 'Bhuwanta'
+  const subtitle = searchParams.get('subtitle') || 'Your Land. Your Legacy.'
+  const logoSrc = await getActiveLogoDataUrl()
+  const initials = getBrandInitials(branding.name || 'Bhuwanta')
 
   return new ImageResponse(
     (
@@ -56,16 +59,39 @@ export async function GET(request: NextRequest) {
             marginBottom: '40px',
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`${new URL(request.url).origin}/logo.png`}
-            alt="Bhuwanta"
-            style={{
-              height: '200px',
-              width: 'auto',
-              objectFit: 'contain',
-            }}
-          />
+          {logoSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoSrc}
+              alt="Bhuwanta"
+              width={220}
+              height={220}
+              style={{
+                width: '220px',
+                height: '220px',
+                borderRadius: '9999px',
+                objectFit: 'contain',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '180px',
+                height: '180px',
+                borderRadius: '9999px',
+                border: '6px solid #c4a55a',
+                backgroundColor: '#00291e',
+                color: '#c4a55a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '72px',
+                fontWeight: 800,
+              }}
+            >
+              {initials}
+            </div>
+          )}
         </div>
 
         {/* Title */}

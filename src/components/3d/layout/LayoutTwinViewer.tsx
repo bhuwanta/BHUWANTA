@@ -1,8 +1,11 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
+import { shabadPlotHref } from '@/lib/shabad-plot'
 import dynamic from 'next/dynamic'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import {
   ArrowLeft,
   ChevronDown,
@@ -582,6 +585,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
   }
 
   const selected = selectedId ? plotById.get(selectedId) ?? null : null
+  const priceHref = selected && shabadPlotHref(
+    project.slug, selected.n, project.plotTypes?.find(type => type.key === selected.cat)?.group,
+  )
   const selectedStatus = selected ? statusOf(selected.id) : null
   const hovered = hover ? plotById.get(hover.id) ?? null : null
   const details = selected ? project.plotDetails?.[selected.id] : undefined
@@ -847,11 +853,49 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
 
       {/* ───────────── Top bar ───────────── */}
       <div data-inset="top" className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pt-[max(1rem,env(safe-area-inset-top))]">
+        {/* Brand badge: top right on desktop above the views menu */}
+        <Link
+          href="/"
+          data-ui-chrome
+          aria-label="Bhuwanta Developers — bhuwanta.com"
+          className="pointer-events-auto absolute right-4 top-[max(1rem,env(safe-area-inset-top))] hidden items-center gap-2.5 rounded-2xl border border-amber-400/40 bg-slate-950/85 px-3 py-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl transition hover:border-amber-400/70 hover:bg-slate-950/95 desk:flex"
+        >
+          <BrandLogo
+            alt=""
+            size={36}
+            priority
+            className="ring-1 ring-amber-400/50"
+          />
+          <span className="leading-tight">
+            <span className="block text-xs font-extrabold tracking-[0.14em] text-amber-300">BHUWANTA</span>
+            <span className="block text-[10px] font-medium text-slate-300">bhuwanta.com</span>
+          </span>
+        </Link>
+
         <div className="flex flex-wrap items-start gap-2 desk:pr-64">
-          <div data-ui-chrome className={`pointer-events-auto flex items-center gap-3 rounded-2xl px-1.5 py-1.5 sm:px-3 sm:py-2 ${GLASS}`}>
+          <div data-ui-chrome className={`pointer-events-auto flex items-center gap-2 rounded-2xl px-1.5 py-1.5 sm:gap-3 sm:px-3 sm:py-2 ${GLASS}`}>
             <Link href={backHref} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Back to project">
               <ArrowLeft className="h-4 w-4" />
             </Link>
+            {/* Compact brand badge inside the top-left pill on phones & short landscape screens */}
+            <span aria-hidden className="h-6 w-px bg-white/15 desk:hidden" />
+            <Link
+              href="/"
+              aria-label="Bhuwanta Developers — bhuwanta.com"
+              className="flex shrink-0 items-center gap-2 pr-1.5 desk:hidden"
+            >
+              <BrandLogo
+                alt=""
+                size={28}
+                priority
+                className="ring-1 ring-amber-400/50"
+              />
+              <span className="leading-tight">
+                <span className="block text-[11px] font-extrabold tracking-[0.12em] text-amber-300">BHUWANTA</span>
+                <span className="block text-[9px] font-medium text-slate-300 [@media(max-height:500px)]:hidden">bhuwanta.com</span>
+              </span>
+            </Link>
+            <span aria-hidden className="hidden h-6 w-px bg-white/15 sm:block [@media(max-height:500px)]:hidden desk:hidden" />
             <div className="hidden leading-tight sm:block [@media(max-height:500px)]:hidden">
               <div className="text-sm font-extrabold tracking-wide">{project.projectName}</div>
               <div className="text-[11px] text-slate-400">{project.location}</div>
@@ -859,7 +903,7 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           </div>
 
           {project.ventures.length > 1 && (
-          <div data-ui-chrome className={`pointer-events-auto flex min-w-0 max-w-[calc(100%-3.5rem)] items-center gap-1 overflow-x-auto rounded-2xl p-1 sm:max-w-none ${GLASS}`}>
+          <div data-ui-chrome className={`pointer-events-auto flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 sm:max-w-none ${GLASS}`}>
             {[{ key: 'all', shortName: 'All' }, ...project.ventures].map((v) => (
               <button
                 key={v.key}
@@ -873,7 +917,9 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           </div>
           )}
 
-          <div data-ui-chrome className="pointer-events-auto relative w-full sm:w-64 [@media(max-height:500px)]:w-44">
+          {/* On phones the Shabad filter chips wrap below search. Their backdrop
+              creates a stacking context that can cover the first result. */}
+          <div data-ui-chrome className={`pointer-events-auto relative w-full sm:w-64 [@media(max-height:500px)]:w-44 ${project.slug === 'collaborate-county' ? 'z-10' : ''}`}>
             <div className={`flex items-center gap-2 rounded-2xl px-3 py-2 ${GLASS}`}>
               <Search className="h-4 w-4 shrink-0 text-slate-400" />
               <input
@@ -1174,6 +1220,12 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Available
             </div>
+          )}
+          {priceHref && (
+            <Link href={priceHref} prefetch={false}
+              className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-amber-300 px-4 text-sm font-bold text-slate-950 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Check price for Plot {selected.n} →
+            </Link>
           )}
           <dl className="mt-4 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5 text-sm">
             {details && (

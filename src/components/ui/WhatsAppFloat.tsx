@@ -1,7 +1,9 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { attributedWhatsAppUrl } from '@/lib/lead-attribution'
+import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
 import { trackWhatsAppClick } from '@/lib/gtag'
 import { contactButtonsOffForPath } from '@/lib/project-contact-visibility'
 
@@ -14,7 +16,7 @@ const PAGE_CONTEXT: Record<string, string> = {
   '/projects/tjr-township': 'TJR Township at Sangareddy Junction',
   '/projects/vaibhav-county': 'Vaibhav County in Sadashivpet',
   '/projects/vian-vally': 'Vian Vally in Shabad',
-  '/shabad-open-plots': 'Vian Vally in Shabad',
+  '/shabad-open-plots': 'Collaborate County plots in Shabad',
   '/shadnagar-open-plots': 'plots near Shadnagar (and the nearby Vian Vally project in Shabad)',
   '/projects': 'your projects',
   '/about': 'Bhuwanta Developers',
@@ -31,10 +33,20 @@ function WhatsAppIcon({ className }: { className?: string }) {
 
 export function WhatsAppFloat() {
   const pathname = usePathname()
+  const [showingContactCard, setShowingContactCard] = useState(false)
+  useEffect(() => {
+    if (pathname !== '/shabad-open-plots' || typeof IntersectionObserver === 'undefined') return
+    const card = document.getElementById('book-visit')
+    if (!card) return
+    // The card has its own WhatsApp link. Keep the floating shortcut off the form.
+    const observer = new IntersectionObserver(([entry]) => setShowingContactCard(entry.isIntersecting))
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [pathname])
+  if (pathname === '/shabad-open-plots' && showingContactCard) return null
   if (contactButtonsOffForPath(pathname)) return null
   const context = PAGE_CONTEXT[pathname] || 'your projects'
   const message = `Hi Bhuwanta, I'm interested in investor pricing for ${context}. Please share details.`
-  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-8 sm:right-6 z-40 flex flex-col items-end gap-2 sm:gap-3">
@@ -43,6 +55,11 @@ export function WhatsAppFloat() {
         type="button"
         onClick={() => {
           trackWhatsAppClick()
+          const plot = pathname === '/shabad-open-plots'
+            ? parseShabadPlot(new URLSearchParams(window.location.search).get('plot'))
+            : null
+          const text = plot ? shabadWhatsAppMessage(plot) : message
+          const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`
           window.open(attributedWhatsAppUrl(whatsappUrl), '_blank', 'noopener,noreferrer')
         }}
         aria-label="Chat With Us on WhatsApp"

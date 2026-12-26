@@ -93,8 +93,7 @@ export function buildReceiptPdf(d: ReceiptData): Uint8Array {
     try {
       const p = doc.getImageProperties(d.logoDataUrl)
       if (d.customLogo) {
-        // The CRM logo is a square image with its own gold ring: draw it, then mask the square corners with a
-        // header-coloured ring so only the circle shows, and redraw the gold bar the mask touched.
+        // Mask square corners with header-green ring so the emblem always prints as a crisp circle on the header bar.
         doc.addImage(d.logoDataUrl, p.fileType, L, 4.5, 31.5, 31.5)
         const cx = L + 15.75, cy = 20.25, inner = 15.6, width = 6.8
         doc.setDrawColor(...GREEN).setLineWidth(width).circle(cx, cy, inner + width / 2, 'S')
