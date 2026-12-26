@@ -204,6 +204,41 @@ test('WhatsApp reuses the latest formatted enquiry and attaches activity without
   assert.equal(fixture.tables.lead_activities[0].lead_id, 'newer')
 })
 
+test('a WhatsApp callback keeps the original website visit and its first-touch attribution', async () => {
+  const original = {
+    ...lead('web-visit', '+919876543210'),
+    name: 'Buyer on enquiry', project: 'COLLABORATE COUNTY', location: 'Shabad',
+    source_page: '/shabad-open-plots', enquiry_type: 'Site Visit', status: 'qualified',
+    message: 'Visit requested for Saturday, 167 sq yd. Google Ads campaign: offline-fixture.',
+  }
+  const { whatsapp, tables } = crmFixture([original])
+  const reply = 'action_callback_COLLABORATE COUNTY'
+  const result = await whatsapp.upsertWhatsAppLead('919876543210', 'Different profile name', reply)
+  assert.equal(result.id, original.id)
+  assert.ok(Number.isFinite(Date.parse(result.updated_at)))
+  assert.deepEqual(tables.leads, [{ ...original, updated_at: result.updated_at, bot_interactions_count: 2 }])
+  await whatsapp.recordIncomingWhatsApp(result.id, 'offline-provider-id', reply)
+  await whatsapp.logLeadActivity('919876543210', 'Requested Callback', original.project)
+  assert.deepEqual(tables.lead_activities.map(a => [a.lead_id, a.activity_type, a.details]), [
+    [original.id, 'Incoming WhatsApp message', reply],
+    [original.id, 'Requested Callback', original.project],
+  ])
+})
+
+test('WhatsApp enriches a missing profile name once without relabelling a returning contact as new', async () => {
+  const original = {
+    ...lead('bot', '9876543210'), name: 'WhatsApp User', source_page: 'WhatsApp Bot',
+    message: 'Unverified WhatsApp contact', status: 'contacted',
+  }
+  const { whatsapp, tables } = crmFixture([original])
+  for (const name of ['   ', 'WhatsApp User', ' Known name ', 'Later alias']) {
+    await whatsapp.upsertWhatsAppLead('919876543210', name, 'New message')
+  }
+  assert.deepEqual(tables.leads, [{
+    ...original, name: 'Known name', updated_at: tables.leads[0].updated_at, bot_interactions_count: 5,
+  }])
+})
+
 test('new WhatsApp leads store their full canonical international number', async () => {
   const fixture = crmFixture([])
   await fixture.whatsapp.upsertWhatsAppLead('971501234567', 'Offline fixture')

@@ -30,7 +30,7 @@ const getProject = cache(() => sanityFetch<ProjectData | null>({
 
 const title = 'Open Plots for Sale in Shabad | Collaborate County | Bhuwanta'
 const inr = new Intl.NumberFormat('en-IN')
-const description = `Collaborate County, Shabad: 296 open plots in an HMDA approved, TG RERA registered layout, 150 to 731 sq. yds, from ${COLLABORATE_PRICE_LABEL} per sq. yd. Book a site visit with Bhuwanta.`
+const description = `Compare 150, 167 and 200 sq. yd. plots at Collaborate County in Shabad from ${COLLABORATE_PRICE_LABEL} per sq. yd. Request a quote or a site visit with Bhuwanta.`
 
 export async function generateMetadata(): Promise<Metadata> {
   const project = await getProject()
@@ -56,7 +56,7 @@ const faqs = [
   ...COLLABORATE_FAQS,
   {
     question: 'Can I book a site visit with Bhuwanta?',
-    answer: 'Yes. Call Bhuwanta, message us on WhatsApp or request a callback. Share your preferred date and plot size to arrange a free visit to Collaborate County in Shabad.',
+    answer: 'Yes. Choose Book a site visit, pick a date and select morning or afternoon. Bhuwanta will call to confirm the time and meeting point for your free visit to Collaborate County in Shabad. Please wait for confirmation before travelling.',
   },
 ]
 
@@ -97,7 +97,7 @@ export default async function ShabadOpenPlotsPage() {
               Shabad open plots for sale <span className="block text-brand-gold">Collaborate County</span>
             </h1>
             <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/85 sm:text-base">
-              Residential plots from {COLLABORATE_COUNTY.minSqYds} to {COLLABORATE_COUNTY.maxSqYds} sq. yds.
+              Compare 150, 167 and 200 sq. yd. plots.
             </p>
             <div className="mt-3 mb-2 border-l-2 border-brand-gold pl-4 sm:mt-6 sm:mb-4">
               <p className="text-xl font-semibold sm:text-2xl">From {COLLABORATE_PRICE_LABEL} per sq. yd.</p>
@@ -161,9 +161,14 @@ export default async function ShabadOpenPlotsPage() {
           <p className="mt-4 text-sm leading-relaxed text-brand-muted">
             Ask Bhuwanta to confirm the plot number, facing, actual area and total price in writing.
           </p>
-          <a href="#book-visit" className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-brand-primary underline underline-offset-4">
-            Request a written quote <ArrowRight className="size-4" aria-hidden="true" />
-          </a>
+          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <a href="#site-visit" className="btn-solid inline-flex min-h-12 items-center gap-2 rounded-xl px-5">
+              <CalendarCheck className="size-5" aria-hidden="true" /> Book a site visit
+            </a>
+            <a href="#quote" className="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-primary underline underline-offset-4">
+              Request a written quote <ArrowRight className="size-4" aria-hidden="true" />
+            </a>
+          </div>
           {project?.images?.length ? (
             <ShabadMedia images={project.images} videoUrl={project.videoUrl} youtubeUrl={project.youtubeUrl} />
           ) : null}
@@ -202,7 +207,7 @@ export default async function ShabadOpenPlotsPage() {
         <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/85">
           Ask for plot numbers, facing, road width and a written quote. We can also help you apply to a bank for a plot loan. The bank decides approval.
         </p>
-        <a className="btn-solid mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl px-6" href="#book-visit">
+        <a className="btn-solid mt-5 inline-flex min-h-12 items-center gap-2 rounded-xl px-6" href="#quote">
           Check availability <ArrowRight className="size-4" aria-hidden="true" />
         </a>
       </section>

@@ -17,7 +17,7 @@ async function findLatestLeadByPhone(canonicalPhone: string) {
   const candidatePattern = `%${canonicalPhone.replace(/\D/g, '').slice(-10).split('').join('%')}%`
   const { data: candidates, error } = await supabase
     .from('leads')
-    .select('id, phone, bot_interactions_count')
+    .select('id, phone, name, bot_interactions_count')
     .ilike('phone', candidatePattern)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -41,29 +41,30 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
     const existingLead = await findLatestLeadByPhone(canonicalPhone)
 
     if (existingLead) {
-      // Increment interaction count and bump to top of CRM leads
-      const newCount = (existingLead.bot_interactions_count || 1) + 1
-      const now = new Date().toISOString()
-      
+      // The WhatsApp dashboard sorts by updated_at. Sales reports use created_at
+      // and the original message contains the enquiry and its ad attribution.
+      // recordIncomingWhatsApp keeps each follow-up in the activity timeline.
       const updatePayload: Record<string, string | number> = {
-        bot_interactions_count: newCount,
-        updated_at: now,
-        created_at: now, // Bump lead to the top of CRM leads list
+        bot_interactions_count: (existingLead.bot_interactions_count || 1) + 1,
+        updated_at: new Date().toISOString(),
       }
 
-      if (name && name !== 'WhatsApp User') {
-        updatePayload.name = name
+      const savedName = existingLead.name?.trim()
+      const profileName = typeof name === 'string' ? name.trim() : ''
+      if ((!savedName || savedName === 'WhatsApp User') && profileName && profileName !== 'WhatsApp User') {
+        updatePayload.name = profileName
       }
 
-      if (incomingMessage) {
-        updatePayload.message = `Latest WhatsApp message: "${incomingMessage}"`
-      }
-
-      await supabase
+      const { error } = await supabase
         .from('leads')
         .update(updatePayload)
         .eq('id', existingLead.id)
-        
+      if (error) {
+        // A failed activity counter must not prevent a buyer's callback request.
+        console.error('Could not refresh WhatsApp lead activity')
+        return existingLead
+      }
+
       // Lead already exists, return updated record
       return { ...existingLead, ...updatePayload }
     }
