@@ -2,6 +2,7 @@
 
 import MfaSettingsCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/MfaSettingsCard';
 import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
+import { AccountLinks } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/AccountLinks';
 import React, { useState } from 'react';
 import { Settings, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { changeOwnPasswordAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/settings/actions';
@@ -120,6 +121,8 @@ export default function SelfSettingsPage() {
           <MfaSettingsCard />
           <SidebarOrderCard />
         </div>
+
+        <AccountLinks />
       </div>
     </div>
   );

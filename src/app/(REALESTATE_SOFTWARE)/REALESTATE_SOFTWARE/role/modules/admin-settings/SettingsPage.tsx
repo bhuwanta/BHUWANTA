@@ -2,6 +2,7 @@
 
 import MfaSettingsCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/MfaSettingsCard';
 import { SidebarOrderCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/sidebar-order/SidebarOrder';
+import { AccountLinks } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/AccountLinks';
 import React, { useState } from 'react';
 import { ShieldAlert, ShieldCheck, PanelLeft, KeyRound, Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { resetPasswordByEmailAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/admin-settings/actions';
@@ -96,6 +97,8 @@ export default function SettingsPage() {
           onClick={() => setOpenPanel('sidebar')}
         />
       </div>
+
+      <AccountLinks />
 
       {openPanel && (
         <div

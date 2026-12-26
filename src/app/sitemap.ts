@@ -24,6 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/gallery`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${siteUrl}/blog`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${siteUrl}/policies`, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${siteUrl}/account-deletion`, changeFrequency: 'yearly', priority: 0.2 },
     // /thank-you is a noindex conversion utility page.
 
     { url: `${siteUrl}/why-bhuwanta`, changeFrequency: 'monthly', priority: 0.7 },

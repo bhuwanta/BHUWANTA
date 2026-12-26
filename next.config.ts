@@ -101,8 +101,11 @@ const nextConfig: NextConfig = {
       { source: '/projects/vian-valley', destination: '/projects/vian-vally', permanent: true },
       { source: '/projects/s-v-kanaka-maple-homes', destination: '/projects/sv-kanaka-maple-homes', permanent: true },
       {
+        // Also the Android app's start address (mobile/capacitor.config.json).
+        // /REALESTATE_SOFTWARE sends signed-in people to their own dashboard
+        // and everyone else to the login page.
         source: '/login',
-        destination: '/REALESTATE_SOFTWARE/login',
+        destination: '/REALESTATE_SOFTWARE',
         permanent: false,
       },
     ];

@@ -1,5 +1,6 @@
 'use client';
 
+import { saveTextFile } from '@/lib/native-app';
 import React, { useState, useEffect } from 'react';
 import { Percent, Loader2, Edit2, Check, X, AlertCircle, Trash2, Plus, Download, Search, ArrowUp, ArrowDown, ArrowUpDown, UserPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getCommissionRatesAction, updateCommissionRateAction, createCommissionRateAction, deleteCommissionRateAction, getSalesRoleOrderAction, createSalesRoleAction, renameSalesRoleAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
@@ -181,15 +182,9 @@ export default function CommissionRatesPage() {
       return [roleLabel(role), rate ? `${rate.percentage}%` : 'Not set', rate?.updatedBy || '', rate?.updatedAt || ''].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',');
     });
     const csv = [header, ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `commission-rates-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveTextFile(`commission-rates-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8;').catch(() =>
+      alert('Could not export the file. Please try again.')
+    );
   };
 
   const filteredRoles = searchQuery.trim()

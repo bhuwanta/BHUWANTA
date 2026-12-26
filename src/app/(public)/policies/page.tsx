@@ -1,4 +1,6 @@
 import { Metadata } from 'next'
+import Link from 'next/link'
+import { BdcpPrivacyText } from '@/components/legal/BdcpPrivacyText'
 import { Shield, FileText } from 'lucide-react'
 import { generatePageMetadata } from '@/lib/seo'
 import { JsonLd, buildBreadcrumbSchema } from '@/components/seo/JsonLd'
@@ -9,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function PoliciesPage() {
-  const lastUpdated = 'April 2026'
+  const lastUpdated = 'December 2026'
   const siteUrl = getSiteUrl()
   const breadcrumb = buildBreadcrumbSchema([
     { name: 'Home', url: siteUrl },
@@ -81,6 +83,12 @@ export default function PoliciesPage() {
               <div>
                 <h3 className="text-lg font-semibold text-brand-deep mb-2">5. Your Rights</h3>
                 <p>You may request access to, correction of, or deletion of your personal data at any time by contacting us.</p>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-semibold text-brand-deep mb-2">6. Bhuwanta Portal &amp; Android App</h3>
+                <BdcpPrivacyText />
+                <p className="mt-3">To have your account deleted, see <Link href="/account-deletion" className="font-semibold text-brand-accent underline">how to request account deletion</Link>.</p>
               </div>
             </div>
           </section>
