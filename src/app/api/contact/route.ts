@@ -5,6 +5,7 @@ import { contactRateLimiter } from '@/lib/redis'
 import { sendContactNotification, resend } from '@/lib/resend'
 import { client, autoresponderQuery, writeClient } from '@/lib/sanity'
 import { parseContactPhone } from '@/lib/phone-input'
+import { isShabadVisit, shabadVisitMessage } from '@/lib/shabad-visit'
 
 async function sendDynamicAutoresponder(toName: string, toEmail: string) {
   if (!resend) return
@@ -77,7 +78,20 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, email, phone, location, project, enquiryType, message, sourcePage, referredBy } = body
+    const { name, email, phone, location, project, enquiryType, sourcePage, referredBy, shabadVisit } = body
+    let message = body.message
+    if (shabadVisit !== undefined) {
+      if (typeof name !== 'string' || !name.trim() || typeof project !== 'string' || !project.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+        || location !== 'Shabad' || enquiryType !== 'Site Visit' || body.shabadVisitConsent !== true
+        || !isShabadVisit(shabadVisit)) {
+        return NextResponse.json(
+          { error: 'Check the Shabad visit date, preferred time and consent before submitting.' },
+          { status: 400 }
+        )
+      }
+      // The same validated request goes to both CRMs and the sales notification.
+      message = shabadVisitMessage(shabadVisit)
+    }
 
     const attribution = cleanAttribution(body.attribution)
     const campaign = campaignSource(attribution)
@@ -155,10 +169,10 @@ export async function POST(request: NextRequest) {
           status: 'new',
         })
 
-      let supabaseLead: any = null
-      let backupError: any = null
-      if (typeof (insertQuery as any)?.select === 'function') {
-        const res = await (insertQuery as any).select('id').single()
+      let supabaseLead: { id: string } | null = null
+      let backupError: unknown = null
+      if (typeof insertQuery?.select === 'function') {
+        const res = await insertQuery.select('id').single()
         supabaseLead = res.data
         backupError = res.error
       } else {

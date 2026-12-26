@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { after, test } from 'node:test'
 import { JSDOM } from 'jsdom'
@@ -7,7 +7,7 @@ import ts from 'typescript'
 
 const require = createRequire(import.meta.url)
 const dom = new JSDOM('<body></body>', {
-  url: 'https://example.test/shabad-open-plots?gclid=test-click#book-visit',
+  url: 'https://example.test/shabad-open-plots?gclid=test-click#quote',
 })
 globalThis.window = dom.window
 globalThis.document = dom.window.document
@@ -50,7 +50,12 @@ async function renderForm(t, { otp = false, responses = [{ leadId: 'saved-id' }]
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX,
     } })
     const exports = {}
-    const localRequire = id => mocks[id] ?? (id.startsWith('@/') ? load(id.slice(2) + '.ts') : require(id))
+    function localRequire(id) {
+      if (Object.hasOwn(mocks, id)) return mocks[id]
+      if (!id.startsWith('@/')) return require(id)
+      const tsPath = id.slice(2) + '.ts'
+      return load(existsSync(new URL('../src/' + tsPath, import.meta.url)) ? tsPath : tsPath + 'x')
+    }
     new Function('require', 'exports', outputText)(localRequire, exports)
     return exports
   }
@@ -87,6 +92,25 @@ test('Shabad honours consent, accepts silent +91 autofill and prevents a double 
   assert.deepEqual(conversions, ['saved-id'])
   assert.deepEqual(navigations, ['/thank-you'])
   assert.match(document.querySelector('[role="status"]').textContent, /received/)
+})
+
+test('the visit sitelink checks the date and period and saves only once on a double tap', async t => {
+  const original = window.location.href
+  dom.reconfigure({ url: original.replace('#quote', '#book-visit') })
+  t.after(() => dom.reconfigure({ url: original }))
+  const { input, submit, requests, conversions, navigations } = await renderForm(t)
+  await act(async () => input('agree').click())
+  await act(async () => submit())
+  assert.equal(requests.length, 0)
+  input('visitDate').value = input('visitDate').min
+  await act(async () => input('visitPeriod').click())
+  await act(async () => { submit(); submit() })
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].enquiryType, 'Site Visit')
+  assert.equal(requests[0].attribution.gclid, 'test-click')
+  assert.deepEqual(conversions, ['saved-id'])
+  assert.deepEqual(navigations, [])
+  assert.match(document.activeElement.textContent, /wait for our confirmation/i)
 })
 
 test('Shabad rejects invalid numbers in place and only counts a retry with a confirmed CRM ID', async t => {
