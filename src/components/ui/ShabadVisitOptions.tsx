@@ -16,10 +16,16 @@ export function ShabadVisitOptions({ visit, onChange, disabled, plot, previous }
   useEffect(() => {
     function readLink() {
       const { hash, search } = window.location
-      // The existing 3D layout opens #book-visit to ask for a specific plot price.
-      // The Google Ads visit sitelink uses the same hash without a plot number.
-      if (hash === '#book-visit') onChange(!parseShabadPlot(new URLSearchParams(search).get('plot')))
-      else if (hash === '#site-visit' || hash === '#quote' || !hash) onChange(hash === '#site-visit')
+      if (hash === '#book-visit') {
+        // The main price ad and the 3D layout use the same legacy anchor as
+        // the visit sitelink. Only the price ad includes this campaign tag.
+        // Read this link, not stored attribution from an earlier visit.
+        const query = new URLSearchParams(search)
+        const priceAd = query.get('utm_campaign') === 'collaborate_county_shabad_search'
+        onChange(!priceAd && !parseShabadPlot(query.get('plot')))
+      } else if (hash === '#site-visit' || hash === '#quote' || !hash) {
+        onChange(hash === '#site-visit')
+      }
     }
     readLink()
     window.addEventListener('hashchange', readLink)

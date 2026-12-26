@@ -94,6 +94,45 @@ test('Shabad honours consent, accepts silent +91 autofill and prevents a double 
   assert.match(document.querySelector('[role="status"]').textContent, /received/)
 })
 
+test('the tagged Shabad price ad opens a short quote and retains the click without requesting a visit', async t => {
+  const original = window.location.href
+  const tag = 'utm_source=google&utm_medium=cpc&utm_campaign=collaborate_county_shabad_search&utm_id=24665845156&utm_term=plots+in+shabad'
+  dom.reconfigure({ url: original.replace('#quote', '&' + tag + '#book-visit') })
+  t.after(() => dom.reconfigure({ url: original }))
+  const { input, submit, requests, conversions } = await renderForm(t)
+  assert.equal(document.querySelector('button[aria-pressed="true"]').textContent.trim(), 'Get a quote')
+  assert.equal(input('visitDate'), null)
+  assert.equal(input('visitPeriod'), null)
+  await act(async () => input('agree').click())
+  await act(async () => submit())
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].enquiryType, 'Pricing Details')
+  assert.equal(requests[0].shabadVisit, undefined)
+  assert.equal(requests[0].attribution.utm_id, '24665845156')
+  assert.equal(requests[0].attribution.utm_term, 'plots in shabad')
+  assert.equal(requests[0].attribution.gclid, 'test-click')
+  assert.deepEqual(conversions, ['saved-id'])
+})
+
+test('an explicit visit choice overrides the price ad without discarding campaign tags', async t => {
+  const original = window.location.href
+  const tagged = original.replace('#quote', '&utm_campaign=collaborate_county_shabad_search#book-visit')
+  dom.reconfigure({ url: tagged })
+  t.after(() => dom.reconfigure({ url: original }))
+  const { input, requests, conversions } = await renderForm(t)
+  const choose = async label => act(async () =>
+    [...document.querySelectorAll('button[aria-pressed]')].find(button => button.textContent.trim() === label).click()
+  )
+  await choose('Book a site visit')
+  assert.equal(window.location.href, tagged.replace('#book-visit', '#site-visit'))
+  assert.ok(input('visitDate').required)
+  await choose('Get a quote')
+  assert.equal(input('visitDate'), null)
+  assert.equal(window.location.href, tagged.replace('#book-visit', '#quote'))
+  assert.deepEqual(requests, [])
+  assert.deepEqual(conversions, [])
+})
+
 test('the visit sitelink checks the date and period and saves only once on a double tap', async t => {
   const original = window.location.href
   dom.reconfigure({ url: original.replace('#quote', '#book-visit') })
