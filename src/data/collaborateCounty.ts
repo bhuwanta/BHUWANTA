@@ -86,7 +86,7 @@ const c = COLLABORATE_COUNTY
 /** One sentence that names the project, the company and the key facts; reused wherever a summary is needed. */
 export const COLLABORATE_SUMMARY =
   `${c.name} is an HMDA approved, TG RERA registered open plot layout in ${c.locality}, ${c.district} district, ` +
-  `offered by Bhuwanta Developers: ${c.totalPlots} residential plots from ${c.minSqYds} to ${c.maxSqYds} sq. yds, ` +
+  `offered by Bhuwanta Developers. The layout has ${c.totalPlots} plots from ${c.minSqYds} to ${c.maxSqYds} sq. yds, ` +
   `from ${COLLABORATE_PRICE_LABEL} per sq. yd.`
 
 /** Price question for the project's own page; the Shabad page asks it about Shabad instead. */

@@ -32,7 +32,7 @@ export function projectVisitHref(pathname: string): string {
       ? `/projects/${canonicalProjectSlug(project[1])}#book-visit`
       : '#book-visit'
   }
-  return pathname === '/shabad-open-plots' ? '#book-visit' : '/#book-visit'
+  return pathname.replace(/\/$/, '') === '/shabad-open-plots' ? '#site-visit' : '/#book-visit'
 }
 
 /** Only the overview URL is canonicalised; CMS video routes retain their own slug. */

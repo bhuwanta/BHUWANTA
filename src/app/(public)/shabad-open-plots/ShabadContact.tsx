@@ -51,8 +51,10 @@ export function ShabadContact({ enquiryProject }: { enquiryProject: { name: stri
         </TrackedWhatsAppAnchor>
       </div>
       <div className="my-4 flex items-center gap-3 text-xs font-medium text-brand-muted">
-        <span className="h-px flex-1 bg-brand-border" /> Or request a callback <span className="h-px flex-1 bg-brand-border" />
+        <span className="h-px flex-1 bg-brand-border" /> Or leave your details <span className="h-px flex-1 bg-brand-border" />
       </div>
+      <span id="site-visit" className="block scroll-mt-28" />
+      <span id="quote" className="block scroll-mt-28" />
       <ContactForm
         projectsList={[enquiryProject]}
         locationNames={[enquiryProject.location]}

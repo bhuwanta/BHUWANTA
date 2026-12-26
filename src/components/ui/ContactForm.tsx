@@ -12,6 +12,8 @@ import { matchEnquiryProject } from '@/lib/project-links'
 import { getLeadAttribution } from '@/lib/lead-attribution'
 import { fireLeadConversion, trackEnquiryStep } from '@/lib/gtag'
 import { useOtpConfig } from '@/lib/hooks/useOtpConfig'
+import { ShabadVisitOptions } from '@/components/ui/ShabadVisitOptions'
+import { isShabadVisit, shabadVisitMessage, type ShabadVisit } from '@/lib/shabad-visit'
 import Link from 'next/link'
 
 declare global {
@@ -97,8 +99,11 @@ export function ContactForm({
   const [nameError, setNameError] = useState('')
   const [phoneError, setPhoneError] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [visitMode, setVisitMode] = useState(false)
+  const [requestedVisit, setRequestedVisit] = useState<ShabadVisit>()
   const directSavePending = useRef(false)
   const submitErrorRef = useRef<HTMLDivElement>(null)
+  const visitReceiptRef = useRef<HTMLDivElement>(null)
   const [phoneCountry, setPhoneCountry] = useState<EnquiryPhoneCountry>('IN')
   const [step, setStep] = useState<1 | 2>(1)
   const [otp, setOtp] = useState('')
@@ -110,6 +115,7 @@ export function ContactForm({
   const matchedLocation = selectedProject?.location
   const shabadCallback = compact && !allowInternationalPhone && matchedLocation === 'Shabad'
     && matchedProject.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+  const booking = shabadCallback && visitMode
   const plotRequest = shabadCallback && shabadPlot
     ? { message: `Please confirm the price and availability of Plot ${shabadPlot} at Collaborate County, Shabad.` }
     : {}
@@ -118,6 +124,11 @@ export function ContactForm({
     // On a small display the message can otherwise land above the keyboard.
     if (shabadCallback && error) submitErrorRef.current?.focus()
   }, [error, shabadCallback])
+
+  useEffect(() => {
+    // Replacing the long mobile form can put its receipt above the viewport.
+    if (confirmed && requestedVisit) visitReceiptRef.current?.focus()
+  }, [confirmed, requestedVisit])
 
   const [formData, setFormData] = useState({
     name: '',
@@ -241,13 +252,31 @@ export function ContactForm({
     }
   }
 
-  const finishSavedEnquiry = async (leadId: string) => {
+  const saveEnquiry = async (name: string, phone: string, visit?: ShabadVisit) => {
+    const viaWhatsApp = shabadCallback && new URLSearchParams(window.location.search).get('via') === 'whatsapp'
+    const action = visit ? 'Site Visit Request' : shabadCallback ? 'Quote Request' : 'Book Your Visit'
+    trackEnquiryStep('submission_started', 'contact')
+    const { leadId } = await submitContactLead({
+      ...(visit ? {
+        shabadVisit: visit,
+        shabadVisitConsent: formData.agree,
+        message: shabadVisitMessage(visit),
+      } : plotRequest),
+      attribution: getLeadAttribution(),
+      name,
+      phone,
+      location: formData.location,
+      project: formData.project,
+      enquiryType: visit || !compact ? 'Site Visit' : 'Pricing Details',
+      sourcePage: `Website - ${window.location.pathname} - ${action}${viaWhatsApp ? ' via WhatsApp' : ''}`,
+    })
     // Keep a confirmation visible while the tag processes and the next page loads.
     if (shabadCallback) setConfirmed(true)
     const processed = fireLeadConversion(leadId)
     if (leadId) trackEnquiryStep('submission_succeeded', 'contact')
     if (window.location.pathname.replace(/\/$/, '') === '/shabad-open-plots') await processed
-    router.push('/thank-you')
+    // Keep the date and the pending confirmation visible for visit requests.
+    if (!visit) router.push('/thank-you')
   }
 
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -277,7 +306,23 @@ export function ContactForm({
       phoneInput.focus()
       return
     }
+    let visit: ShabadVisit | undefined
+    if (booking) {
+      const fields = new window.FormData(e.currentTarget)
+      const size = fields.get('visitSize')
+      const candidate = {
+        date: fields.get('visitDate'), period: fields.get('visitPeriod'),
+        ...(shabadPlot ? { plot: shabadPlot } : size ? { size } : {}),
+      }
+      if (!isShabadVisit(candidate)) {
+        setError('Choose a date in the next 30 days and select morning or afternoon for your visit.')
+        return
+      }
+      visit = candidate
+    }
     if (shabadCallback) {
+      // Freeze the requested slot while the buyer verifies their number.
+      setRequestedVisit(visit)
       setFormData(prev => ({ ...prev, name, phone: mobile.storageValue }))
     }
 
@@ -287,19 +332,7 @@ export function ContactForm({
       setLoading(true)
       setError('')
       try {
-        trackEnquiryStep('submission_started', 'contact')
-        const data = await submitContactLead({
-          ...plotRequest,
-          attribution: getLeadAttribution(),
-          name,
-          phone: mobile.storageValue,
-          location: formData.location,
-          project: formData.project,
-          enquiryType: compact ? 'Pricing Details' : 'Site Visit',
-          sourcePage: `Website - ${typeof window !== 'undefined' ? window.location.pathname : ''} - Book Your Visit`,
-        })
-
-        await finishSavedEnquiry(data.leadId)
+        await saveEnquiry(name, mobile.storageValue, visit)
       } catch (err: unknown) {
         trackEnquiryStep('submission_failed', 'contact')
         console.error(err)
@@ -318,6 +351,11 @@ export function ContactForm({
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault()
     if (loading || !confirmationResult || otp.length !== 6 || !contactPhone) return
+    if (requestedVisit && !isShabadVisit(requestedVisit)) {
+      setStep(1)
+      setError('Please choose a new visit date. The day has changed in Shabad.')
+      return
+    }
     if (!otpRequestGateRef.current.tryStartVerification()) return
 
     setLoading(true)
@@ -331,21 +369,8 @@ export function ContactForm({
       if (newlyVerified) trackEnquiryStep('otp_verified', 'contact')
 
       // 2. If successful, save lead to database
-      trackEnquiryStep('submission_started', 'contact')
-      const data = await submitContactLead({
-        ...plotRequest,
-        attribution: getLeadAttribution(),
-        name: formData.name,
-        phone: contactPhone.storageValue,
-        location: formData.location,
-        project: formData.project,
-        enquiryType: compact ? 'Pricing Details' : 'Site Visit',
-        sourcePage: `Website - ${typeof window !== 'undefined' ? window.location.pathname : ''} - Book Your Visit`,
-      })
-
+      await saveEnquiry(formData.name, contactPhone.storageValue, requestedVisit)
       clearRecaptcha()
-
-      await finishSavedEnquiry(data.leadId)
     } catch (err: unknown) {
       trackEnquiryStep(verified ? 'submission_failed' : 'verification_failed', 'contact')
       console.error(err)
@@ -361,6 +386,15 @@ export function ContactForm({
   }
 
   if (confirmed) {
+    if (requestedVisit) {
+      return (
+        <div role="status" ref={visitReceiptRef} tabIndex={-1} className="scroll-mt-28 rounded-xl border border-brand-border bg-white p-4 text-brand-ink">
+          <p className="text-lg font-semibold">Site visit requested</p>
+          <p className="mt-2 text-sm">{shabadVisitMessage(requestedVisit)}</p>
+          <p className="mt-2 text-sm font-medium">Please wait for our confirmation call before travelling.</p>
+        </div>
+      )
+    }
     return (
       <div role="status" className="rounded-lg border border-brand-border bg-brand-paper p-4 text-brand-ink">
         <p className="font-semibold">Your callback request was received.</p>
@@ -393,6 +427,10 @@ export function ContactForm({
 
       {step === 1 ? (
         <form onSubmit={handleFormSubmit} onFocusCapture={trackStart} className="space-y-5">
+          {shabadCallback && (
+            <ShabadVisitOptions visit={booking} onChange={setVisitMode} disabled={loading}
+              plot={shabadPlot} previous={requestedVisit} />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="name" className="block text-sm font-medium text-brand-ink mb-1">
@@ -561,10 +599,10 @@ export function ContactForm({
                 ? sendingOtp
                   ? 'Sending code...'
                   : 'Verifying...'
-                : submittingLabel
+                : booking ? 'Sending visit request...' : submittingLabel
               : isOtpEnabled && resendSeconds > 0
                 ? `Request new code in ${resendSeconds}s`
-                : submitLabel}
+                : booking ? 'Request site visit' : submitLabel}
           </button>
         </form>
       ) : (

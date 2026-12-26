@@ -2,9 +2,12 @@ import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/eviden
 import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
-import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp } from '@/lib/whatsapp/crm'
+import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp, recordShabadInterest } from '@/lib/whatsapp/crm'
 import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
-import { COLLABORATE_COUNTY as county } from '@/data/collaborateCounty'
+import {
+  COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY as county,
+  COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD,
+} from '@/data/collaborateCounty'
 import { isProjectHidden } from '@/lib/project-visibility'
 import { sendContactNotification } from '@/lib/resend'
 import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
@@ -30,6 +33,35 @@ function shabadPrefill(text: string) {
   if (plot && greeting === shabadWhatsAppMessage(plot)) return { plot }
 }
 
+// Match the landing page's rounded size examples. A plot number is an
+// enquiry reference only and does not establish area, availability or price.
+function shabadPriceReply(plot?: string, size?: number) {
+  const visitUrl = new URL('https://bhuwanta.com/shabad-open-plots?via=whatsapp#site-visit')
+  if (plot) visitUrl.searchParams.set('plot', plot)
+  else if (size) visitUrl.searchParams.set('size', String(size))
+  const costs = COLLABORATE_COMMON_SIZES.filter(({ sqYds }) => !size || sqYds === size).map(({ sqYds }) =>
+    `${sqYds} sq yd  ₹${(sqYds * COLLABORATE_PRICE_PER_SQ_YD).toLocaleString('en-IN')}`
+  )
+  return [
+    `*${county.name}, ${county.locality}*`,
+    `Plots start at ${COLLABORATE_PRICE_LABEL} per sq yd.`,
+    '',
+    size ? '*Estimated land price*' : '*Estimated land prices*',
+    ...costs,
+    '',
+    'Registration and other charges are extra. Plot availability and final prices are subject to confirmation.',
+    '',
+    '*Request a site visit*',
+    visitUrl.href,
+    '',
+    ...(!plot && !size ? ['Which size would you like to check? Reply 150, 167 or 200.'] : []),
+    `Choose Request Callback for a written quote${plot ? ` for Plot ${plot}` : size ? ` for ${size} sq yd` : ''}.`,
+    '',
+    `TG RERA ${county.reraNumber}  ${county.reraPortalUrl}`,
+    `HMDA ${county.hmdaLpNumber}`,
+  ].join('\n')
+}
+
 async function activeCounty(area?: string) {
   if (!area || !isShabad(area)) return
   try {
@@ -42,12 +74,13 @@ async function activeCounty(area?: string) {
   }
 }
 
-async function notifyShabadCallback(phone: string, profile: unknown, plot?: string) {
+async function notifyShabadCallback(phone: string, profile: unknown, plot?: string, size?: number) {
   const name = typeof profile === 'string'
     ? profile.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
     : ''
   const validPlot = parseShabadPlot(plot ?? null)
-  const selected = validPlot ? ` Selected plot: ${validPlot}.` : ''
+  const validSize = COLLABORATE_COMMON_SIZES.find(item => item.sqYds === size)
+  const selected = validPlot ? ` Selected plot: ${validPlot}.` : validSize ? ` Preferred size: ${validSize.sqYds} sq yd.` : ''
   try {
     const sent = await sendContactNotification({
       name: name || 'WhatsApp User', phone: `+${phone}`, location: county.locality, project: county.name,
@@ -253,7 +286,7 @@ export async function POST(request: Request) {
 
         // 1. Get or Create Session
         // Keep an optional plot number only for the existing conversation TTL.
-        const session: WhatsAppSession & { shabadPlot?: string } = await getSession(senderPhone, profileName)
+        const session: WhatsAppSession & { shabadPlot?: string; shabadSize?: number } = await getSession(senderPhone, profileName)
 
         // --- Global Navigation Interceptors ---
         if (userInput === 'action_main_menu' || userInput === 'action_back_to_areas' || userInput === 'start_over') {
@@ -273,6 +306,7 @@ export async function POST(request: Request) {
         const direct = prefill ? await activeCounty(areas?.find(isShabad)) : undefined
         if (areas && !direct) {
           delete session.shabadPlot
+          delete session.shabadSize
           console.log('🔄 Starting greeting flow for', senderPhone)
           
           const leadResult = incomingLead
@@ -328,18 +362,37 @@ export async function POST(request: Request) {
 
           session.selectedArea = selectedArea
           delete session.shabadPlot
+          delete session.shabadSize
           session.step = 'AWAITING_PROJECT'
           await setSession(senderPhone, session)
           return new NextResponse('EVENT_RECEIVED', { status: 200 })
         }
 
+        // A typed size or price question belongs only to an active project conversation.
+        // It is neither a new project enquiry nor permission to call the buyer.
+        const priceQuestion = /^(?:price[s]?|pricing|cost|rate[s]?|price list|plot price|how much)(?: please)?[?.!]*$/i.test(userInput)
+        const sizeReply = !session.shabadPlot && userInput.match(/^(150|167|200)(?:\s*(?:sq\.?\s*yds?\.?|square yards?))?(?:\s+(?:price|cost|rate))?[?.!]*$/i)
+        const followUp = message.type === 'text' && session.step === 'AWAITING_ACTION'
+          && isCounty(session.selectedProject) && (priceQuestion || sizeReply)
+          ? await activeCounty(session.selectedArea) : undefined
+
         // 4. Handle Project Selection
-        if (direct || (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_'))) {
-          const selectedProjectName = direct?.project.name ?? userInput.replace('proj_', '')
-          if (direct) session.selectedArea = direct.area
-          else await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
-          session.shabadPlot = direct ? prefill?.plot : undefined
-          const projectDetails = direct?.project ?? await getProjectDetails(selectedProjectName)
+        if (direct || followUp || (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_'))) {
+          const selectedProjectName = direct?.project.name ?? followUp?.project.name ?? userInput.replace('proj_', '')
+          if (direct) {
+            session.selectedArea = direct.area
+            await recordShabadInterest(incomingLead.id, true)
+          } else if (!followUp) await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
+          if (!followUp) {
+            session.shabadPlot = direct ? prefill?.plot : undefined
+            delete session.shabadSize
+          } else if (sizeReply) {
+            session.shabadSize = Number(sizeReply[1])
+          }
+          const countySelection = direct ?? followUp ?? (isCounty(selectedProjectName)
+            && message.type === 'interactive' && message.interactive.type === 'list_reply'
+            ? await activeCounty(session.selectedArea) : undefined)
+          const projectDetails = countySelection?.project ?? await getProjectDetails(selectedProjectName)
           
           const options = [
             { id: `action_brochure_${selectedProjectName}`, title: "📄 Brochure" },
@@ -359,7 +412,9 @@ export async function POST(request: Request) {
           await sendListMenu(
             senderPhone,
             `Project Details`,
-            `You selected *${selectedProjectName}*.\n\nWhat would you like to do next?`,
+            countySelection?.project.name === selectedProjectName
+              ? shabadPriceReply(session.shabadPlot, session.shabadSize)
+              : `You selected *${selectedProjectName}*.\n\nWhat would you like to do next?`,
             "Select Option",
             options
           )
@@ -388,7 +443,10 @@ export async function POST(request: Request) {
             }
             await logLeadActivity(senderPhone, 'Requested Callback', projectName)
             if (shabadCallback && (await activeCounty(session.selectedArea))?.project.name === projectName) {
-              await notifyShabadCallback(senderPhone, profileName, session.shabadPlot)
+              await Promise.all([
+                notifyShabadCallback(senderPhone, profileName, session.shabadPlot, session.shabadSize),
+                recordShabadInterest(incomingLead.id, false),
+              ])
             }
             await sendTextMessage(senderPhone, "Thank you! A sales executive will contact you shortly regarding " + projectName + ".\n\nType 'Hi' anytime to start over.")
             await clearSession(senderPhone)

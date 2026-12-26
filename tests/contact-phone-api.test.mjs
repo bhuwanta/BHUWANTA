@@ -27,6 +27,7 @@ function loadSource(relativePath, mocks = {}) {
 }
 
 const { parseContactPhone, normalizeIndianPhoneInput, enquiryPhoneCountries } = loadSource('src/lib/phone-input.ts')
+const { shabadVisitBounds, isShabadVisit } = loadSource('src/lib/shabad-visit.ts')
 
 test('Indian number formats retain their existing national storage value', () => {
   for (const input of ['9876543210', '09876543210', '+91 98765 43210', '0091 98765 43210']) {
@@ -78,7 +79,7 @@ function contactApiFixture() {
       } }) }),
     },
   })
-  const submit = (phone, attribution) => POST({ json: async () => ({
+  const submit = (phone, attribution, fields = {}) => POST({ json: async () => ({
     name: 'Offline regression test',
     phone,
     project: 'ARUDRA EXOTICA EARTHSTAY VILLAS',
@@ -86,6 +87,7 @@ function contactApiFixture() {
     enquiryType: 'Pricing Details',
     sourcePage: 'Website - /projects/arudra - Book Your Visit',
     attribution,
+    ...fields,
   }) })
   return { calls, submit }
 }
@@ -125,4 +127,72 @@ test('invalid API phone values fail before any CRM write or notification', async
     assert.equal((await submit(phone)).status, 400)
   }
   assert.deepEqual(calls, { supabase: [], notifications: [] })
+})
+
+test('site visits use tomorrow through day 30 in India across midnight and year boundaries', () => {
+  assert.deepEqual(shabadVisitBounds(new Date('2026-12-31T18:29:59Z')), { min: '2027-01-01', max: '2027-01-30' })
+  assert.deepEqual(shabadVisitBounds(new Date('2026-12-31T18:30:00Z')), { min: '2027-01-02', max: '2027-01-31' })
+  const now = new Date('2027-02-11T00:00:00Z')
+  const check = (date, fields = {}) => isShabadVisit({ date, period: 'morning', ...fields }, now)
+  for (const date of ['2027-02-11', '2027-02-29', '2027-02-30', '2027-03-14', '2027-2-19', '2027-02-17T10:30Z']) {
+    assert.equal(check(date), false, date)
+  }
+  assert.ok(check('2027-02-12'))
+  assert.ok(check('2027-03-13', { period: 'afternoon', plot: '254' }))
+  assert.ok(isShabadVisit({ date: '2028-02-29', period: 'morning' }, new Date('2028-02-10T00:00:00Z')))
+})
+
+const visitFields = () => ({
+  location: 'Shabad', project: 'Collaborate County', enquiryType: 'Site Visit',
+  sourcePage: 'Website - /shabad-open-plots - Site Visit',
+  shabadVisitConsent: true,
+  shabadVisit: { date: shabadVisitBounds().max, period: 'afternoon', size: '167', plot: '150' },
+})
+
+test('site visit preferences and attribution reach both stores and sales as an unconfirmed request', async () => {
+  const { calls, submit } = contactApiFixture()
+  const attribution = { utm_id: '123456789', utm_source: 'google', utm_medium: 'cpc' }
+  const fields = visitFields()
+  const response = await submit('9876543210', attribution, { ...fields, message: 'Already confirmed' })
+  assert.equal(response.body.leadId, 'offline-saved-lead')
+  for (const records of Object.values(calls)) assert.equal(records.length, 1)
+  const lead = calls.supabase[0]
+  assert.equal(lead.enquiry_type, 'Site Visit')
+  assert.equal(lead.status, 'new')
+  assert.match(lead.source_page, /^Google Ads \| Website - \/shabad-open-plots/)
+  assert.match(lead.message, /"utm_id":"123456789"/)
+  assert.deepEqual(calls.sanity[0].attribution, attribution)
+  assert.equal(calls.notifications[0].enquiryType, 'Site Visit')
+  const preferred = new Date(fields.shabadVisit.date).toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric',
+  })
+  for (const text of [lead.message, calls.sanity[0].budget, calls.notifications[0].message]) {
+    assert.ok(text.includes(preferred))
+    assert.match(text, /afternoon \(IST\)/)
+    assert.match(text, /must confirm/i)
+    assert.match(text, /167 sq yd/)
+    assert.match(text, /Plot 150/)
+    assert.doesNotMatch(text, /Already confirmed/)
+  }
+  const minimal = { ...fields, project: 'COLLABORATE COUNTY', shabadVisit: { date: fields.shabadVisit.date, period: 'morning' } }
+  assert.equal((await submit('9876543210', undefined, minimal)).status, 200)
+  assert.match(calls.notifications[1].message, /morning \(IST\)/)
+  assert.doesNotMatch(calls.notifications[1].message, /undefined|Preferred size|Interested in Plot/)
+})
+
+test('reject malformed, out-of-scope or unconsented visits before CRM writes and notifications', async () => {
+  const { calls, submit } = contactApiFixture()
+  const valid = visitFields()
+  const badVisits = [null, [], 'tomorrow', {}, { date: 'yesterday' }, { period: 'anytime' },
+    { size: 150 }, { size: '731' }, { plot: '255' }, { plot: '39' }, { plot: 150 }, { plot: '40 and 41' }]
+  for (const fields of [
+    { shabadVisitConsent: false }, { shabadVisitConsent: 'true' }, { shabadVisitConsent: undefined },
+    { name: '   ' }, { name: 4 }, { location: 'Shadnagar' }, { project: 'ARUDRA' }, { project: 4 }, { enquiryType: 'Pricing Details' },
+    ...badVisits.map(v => ({ shabadVisit: v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0
+      ? { ...valid.shabadVisit, ...v } : v })),
+  ]) {
+    const result = await submit('9876543210', undefined, { ...valid, ...fields })
+    assert.equal(result.status, 400, JSON.stringify(fields))
+  }
+  assert.deepEqual(calls, { sanity: [], supabase: [], notifications: [] })
 })

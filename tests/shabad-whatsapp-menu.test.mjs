@@ -33,11 +33,27 @@ const project = { name: 'COLLABORATE COUNTY', googleMapsUrl: 'https://example.te
 const select = id => ({ type: 'interactive', interactive: { type: 'list_reply', list_reply: { id } } })
 const callback = select('action_callback_' + project.name)
 
+function checkPriceReply(message, plot) {
+  const { body, action } = message.interactive
+  assert.ok(body.text.length < 1024)
+  assert.match(body.text, /Collaborate County, Shabad/)
+  assert.match(body.text, /Plots start at ₹25,999 per sq yd/)
+  assert.match(body.text, /150 sq yd\s+₹38,99,850\n167 sq yd\s+₹43,41,833\n200 sq yd\s+₹51,99,800/)
+  assert.match(body.text, /Registration and other charges are extra/)
+  assert.match(body.text, /availability and final prices are subject to confirmation/)
+  assert.match(body.text, /Request a site visit/)
+  const visit = body.text.split('\n').find(line => line.startsWith('https://bhuwanta.com/'))
+  assert.equal(visit, 'https://bhuwanta.com/shabad-open-plots?via=whatsapp' + (plot ? '&plot=' + plot : '') + '#site-visit')
+  if (plot) assert.ok(body.text.includes('for Plot ' + plot + '.'))
+  assert.doesNotMatch(body.text, /Google Ads|website source|visit confirmed/i)
+  assert.ok(action.sections[0].rows.some(row => row.id === 'action_callback_' + project.name))
+}
+
 function bot() {
   const seen = new Set()
   const state = {
     areas: ['SHABAD', 'Shadnagar'], projects: [project], hidden: false,
-    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], legacy: [], errors: [],
+    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], legacy: [], errors: [], interest: [],
   }
   const { POST } = createRoute({
     'next/server': { NextResponse: Response },
@@ -61,6 +77,7 @@ function bot() {
     },
     '@/lib/whatsapp/crm': {
       upsertWhatsAppLead: async (_, __, text) => { state.input = text; return { id: 'test' } },
+      recordShabadInterest: async (id, direct) => state.interest.push([id, direct]),
       recordIncomingWhatsApp: async (_, id, details) => {
         if (seen.has(id)) return false
         seen.add(id)
@@ -103,11 +120,41 @@ test('exact Shabad prefills skip two menus and preserve original CRM evidence wi
     assert.ok(b.evidence.includes(greeting))
     assert.equal(b.messages.length, 1)
     assert.equal(b.messages[0].interactive.header.text, 'Project Details')
+    checkPriceReply(b.messages[0], greeting.match(/Selected plot: (\d+)/)?.[1])
     assert.equal(b.session.step, 'AWAITING_ACTION')
     assert.equal(b.session.selectedProject, project.name)
+    assert.deepEqual(b.interest, [['test', true]])
     assert.deepEqual(b.activities, ['Outgoing WhatsApp Message'])
     assert.deepEqual(b.alerts, [])
   }
+})
+
+test('a buyer can ask for a size in the current Shabad chat without consenting to a phone call', async () => {
+  const b = bot()
+  await b.send(site)
+  await b.send('price?')
+  checkPriceReply(b.messages[1])
+  await b.send('167 sq yd')
+  const reply = b.messages[2].interactive.body.text
+  assert.match(reply, /167 sq yd\s+₹43,41,833/)
+  assert.doesNotMatch(reply, /₹38,99,850|₹51,99,800/)
+  assert.ok(reply.includes('?via=whatsapp&size=167#site-visit'))
+  assert.deepEqual(b.interest, [['test', true]])
+  assert.equal(b.alerts.length, 0)
+  await b.send(callback)
+  assert.equal(b.alerts.length, 1)
+  assert.match(b.alerts[0].message, /Preferred size: 167 sq yd/)
+})
+
+test('a price follow-up cannot replace a plot reference or quote another project', async () => {
+  const b = bot()
+  await b.send(shabad.shabadWhatsAppMessage('150'))
+  await b.send('cost')
+  checkPriceReply(b.messages[1], '150')
+  b.session.selectedProject = 'Arudra'
+  await b.send('167')
+  assert.doesNotMatch(JSON.stringify(b.messages[2]), /₹|#site-visit/)
+  assert.deepEqual(b.alerts, [])
 })
 
 test('plain, negative, ambiguous and invalid greetings keep the original area menu', async () => {
@@ -117,6 +164,8 @@ test('plain, negative, ambiguous and invalid greetings keep the original area me
     const b = bot()
     await b.send(text)
     assert.equal(b.session.step, 'AWAITING_AREA', text)
+    assert.doesNotMatch(b.messages[0].interactive.body.text, /₹|#site-visit/)
+    assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
   }
 })
@@ -126,6 +175,7 @@ test('inactive, hidden, ambiguous and unavailable CMS entries fall back to norma
     const b = Object.assign(bot(), config)
     await b.send(site)
     assert.equal(b.session.step, 'AWAITING_AREA')
+    assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
   }
 })
@@ -150,6 +200,7 @@ test('only a fresh signed callback tap sends an internal email, once, with a saf
   assert.doesNotMatch(b.alerts[0].name, /[\r\n<>]/)
   assert.ok(b.alerts[0].name.length <= 80)
   assert.equal(b.activities.filter(a => a === 'Requested Callback').length, 1)
+  assert.deepEqual(b.interest, [['test', true], ['test', false]])
   assert.equal(b.session.step, 'INIT')
   assert.deepEqual(b.legacy, [])
 })
@@ -159,10 +210,42 @@ test('reselecting via the usual menus clears prior plot and keeps the same callb
   await b.send(shabad.shabadWhatsAppMessage('150'))
   await b.send(select('action_back_to_projects_SHABAD'))
   await b.send(select('proj_' + project.name))
-  assert.deepEqual(b.messages[0], b.messages[2])
+  checkPriceReply(b.messages[0], '150')
+  checkPriceReply(b.messages[2])
+  assert.deepEqual(b.messages[0].interactive.action, b.messages[2].interactive.action)
   await b.send(callback)
   assert.equal(b.alerts.length, 1)
   assert.doesNotMatch(b.alerts[0].message, /Selected plot/)
+})
+
+test('a fresh project selection shows prices just once and leaves sales alerts to the callback button', async () => {
+  const b = bot()
+  await b.send('Hi')
+  await b.send(select('area_SHABAD'))
+  const selection = select('proj_' + project.name)
+  await b.send(selection, 'select')
+  await b.send(selection, 'select')
+  assert.equal(b.messages.length, 3)
+  checkPriceReply(b.messages[2])
+  assert.deepEqual(b.alerts, [])
+  assert.deepEqual(b.legacy, [])
+})
+
+test('other projects, stale selections and typed command text never receive the Shabad price reply', async () => {
+  for (const config of [
+    { projects: [{ name: 'Arudra' }], selection: select('proj_Arudra') },
+    { hidden: true }, { projects: [] }, { projects: [project, project] },
+    { area: 'Other' }, { selection: 'proj_' + project.name },
+  ]) {
+    const b = Object.assign(bot(), config)
+    b.session = { step: 'AWAITING_PROJECT', selectedArea: config.area ?? 'SHABAD' }
+    await b.send(config.selection ?? select('proj_' + project.name))
+    assert.equal(b.messages.length, 1)
+    const body = b.messages[0].interactive.body.text
+    assert.match(body, /What would you like to do next/)
+    assert.doesNotMatch(body, /₹|#site-visit/)
+    assert.equal(b.alerts.length, 0)
+  }
 })
 
 test('hidden, mismatched and non-Shabad callbacks never issue a Shabad alert', async () => {
