@@ -2,18 +2,11 @@
   "appId": "com.bhuwanta.bdcp",
   "appName": "Bhuwanta",
   "webDir": "www",
-  "backgroundColor": "#00291e",
+  "backgroundColor": "#04301a",
   "appendUserAgent": "BhuwantaBDCPApp",
   "server": {
     "url": "https://bhuwanta.com/login",
     "errorPath": "offline.html",
     "allowNavigation": ["bhuwanta.com"]
-  },
-  "plugins": {
-    "SplashScreen": {
-      "launchAutoHide": true,
-      "launchShowDuration": 1500,
-      "backgroundColor": "#00291e"
-    }
   }
 }

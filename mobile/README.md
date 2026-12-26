@@ -15,6 +15,13 @@ npm run build:aab   # android/app/build/outputs/bundle/release/app-release.aab (
 
 Raise `versionCode` in `android/app/build.gradle` by 1 before every Play upload.
 
+## Logo
+
+The logo comes from the one uploaded in the CRM.
+
+- Login page, dashboard and opening screen: update on their own after an upload (`BrandLogo.java`; the opening screen shows the new logo from the next launch or the one after).
+- Home screen icon and Play Store icon: Android fixes these inside the app file. The build commands above rebuild them from the CRM logo (`npm run icons`), so a new logo needs a new Play release. The Play Store icon (`store-listing/icon-512.png`) is uploaded by hand in Play Console.
+
 ## Signing
 
 Release builds are signed with the key described in `~/bhuwanta-android-signing/signing.properties` (or the file named by `BDCP_SIGNING_FILE`). Keep that folder backed up and never commit it.

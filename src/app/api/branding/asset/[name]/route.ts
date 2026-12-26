@@ -93,6 +93,15 @@ export async function GET(
       ? await renderFallbackIco(branding.name)
       : await renderFallbackPng(target.fallbackSize, branding.name, { solid: target.solid })
     contentType = target.isIco ? 'image/vnd.microsoft.icon' : 'image/png'
+
+    // A logo is uploaded but couldn't be fetched just now. Without an ETag and
+    // uncached, browsers and the Android app don't keep the stand-in as the logo.
+    if (target.url) {
+      return new NextResponse(new Uint8Array(body), {
+        status: 200,
+        headers: { 'Content-Type': contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+      })
+    }
   }
 
   return new NextResponse(new Uint8Array(body), {

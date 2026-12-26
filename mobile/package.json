@@ -4,16 +4,16 @@
   "private": true,
   "description": "Android app shell for the BDCP portal (Capacitor). Kept separate from the website's dependencies.",
   "scripts": {
+    "icons": "node scripts/make-icons.cjs",
     "sync": "cap sync android",
-    "build:apk": "cap sync android && cd android && ./gradlew assembleRelease",
-    "build:aab": "cap sync android && cd android && ./gradlew bundleRelease"
+    "build:apk": "npm run icons && cap sync android && cd android && ./gradlew assembleRelease",
+    "build:aab": "npm run icons && cap sync android && cd android && ./gradlew bundleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/cli": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^9.0.0",
-    "@capacitor/share": "^9.0.3",
-    "@capacitor/splash-screen": "^9.0.3"
+    "@capacitor/share": "^9.0.3"
   }
 }
