@@ -52,10 +52,17 @@ export async function loginAction(email: string, password: string) {
     // Role-based login
     const { data: userData } = await supabaseAdmin
       .from('s_realestate_users')
-      .select('role')
+      .select('role, is_active')
       .eq('id', signInData.user.id)
       .single()
       
+    if (userData && userData.is_active === false) {
+      // Every page refuses a deactivated account, so without this the person
+      // just landed back on this form with no explanation.
+      await supabase.auth.signOut()
+      return { success: false, error: 'Your account is deactivated. Please contact your administrator.' }
+    }
+
     if (userData) {
       redirectPath = roleHomePath(userData.role)
 

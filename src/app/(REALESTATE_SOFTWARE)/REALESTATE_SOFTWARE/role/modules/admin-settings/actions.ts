@@ -3,7 +3,8 @@ import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWAR
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { isAdminPeer } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { isAdminPeer, canManageRoleDynamic, getSalesRoleOrder, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
 
 /**
@@ -55,11 +56,25 @@ export async function resetPasswordByEmailAction(email: string, newPassword: str
       .eq('id', matchedAuthUser.id)
       .maybeSingle()
 
-    // Company (role code `ceo`) sits above Governing Council: only IT
-    // (which manages that account) or the Company itself may reset its
-    // password. Same answer as an unknown email, so the lookup can't be
-    // used to discover the Company login.
-    if (profile?.role === 'ceo' && caller.role !== 'it' && caller.role !== 'ceo') {
+    // Whoever sets a password can sign in as that person, so this follows
+    // the same rules as editing a profile: only accounts the caller may
+    // manage, and for Governing Council only people in their own tree.
+    // Everyone may reset their own; Company may reset a Company login.
+    // No profile means a login that isn't part of this software (Auth is
+    // shared with the CRM) - never resettable from here. Every refusal
+    // reads like an unknown email, so this can't be used to discover logins.
+    const isSelf = matchedAuthUser.id === caller.id
+    let allowed = false
+    if (profile) {
+      const targetRole = profile.role as RealEstateRole
+      allowed = isSelf
+        || (caller.role === 'ceo' && targetRole === 'ceo')
+        || canManageRoleDynamic(caller.role, targetRole, await getSalesRoleOrder(supabaseAdmin))
+      if (allowed && !isSelf && caller.role === 'governing_council') {
+        allowed = (await getVisibleTreeIds(supabaseAdmin, caller)).includes(matchedAuthUser.id)
+      }
+    }
+    if (!allowed) {
       return { success: false, error: 'User with this Email not found. Please check and try again.' }
     }
 
@@ -70,6 +85,12 @@ export async function resetPasswordByEmailAction(email: string, newPassword: str
     if (updateError) {
       console.error('Error updating password:', updateError)
       return { success: false, error: updateError.message }
+    }
+
+    // Sign them out everywhere, so whoever knew the old password is out too.
+    if (!isSelf) {
+      const { error: revokeError } = await supabaseAdmin.rpc('s_revoke_user_sessions', { target: matchedAuthUser.id })
+      if (revokeError) console.error('Error revoking sessions after password reset:', revokeError)
     }
 
     const displayName = profile?.full_name || matchedAuthUser.email

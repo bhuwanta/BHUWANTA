@@ -1,7 +1,10 @@
 package com.bhuwanta.bdcp;
 
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -22,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        lockPhonesToPortrait(getResources().getConfiguration());
         EdgeToEdge.enable(this);
 
         getBridge().setWebViewClient(
@@ -63,6 +67,27 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             );
+    }
+
+    /** Android writes the login cookie to disk only now and then. Save it
+     *  whenever the app is left, so closing the app doesn't sign people out. */
+    @Override
+    public void onPause() {
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    /** Unfolding a foldable changes its screen size, so check again. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        lockPhonesToPortrait(newConfig);
+    }
+
+    /** Phones stay upright. Tablets (600dp and wider) may rotate. */
+    private void lockPhonesToPortrait(Configuration config) {
+        boolean isTablet = config.smallestScreenWidthDp >= 600;
+        setRequestedOrientation(isTablet ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     /** True for the public website and the CRM. This app is only the BDCP portal. */

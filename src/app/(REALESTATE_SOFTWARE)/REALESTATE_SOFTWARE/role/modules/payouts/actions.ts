@@ -440,12 +440,16 @@ export async function markPayoutCompletedAction(payoutId: string) {
     if (!payout) return { success: false, error: 'Payout not found.' }
     if (payout.payout_status === 'completed') return { success: false, error: 'Already marked completed.' }
 
-    const { error } = await supabaseAdmin
+    // Pinned to "not completed yet" so two clicks can't both succeed.
+    const { data: updated, error } = await supabaseAdmin
       .from('s_sales_payouts')
       .update({ payout_status: 'completed', processed_at: new Date().toISOString() })
       .eq('id', payoutId)
+      .neq('payout_status', 'completed')
+      .select('id')
 
     if (error) throw error
+    if (!updated || updated.length === 0) return { success: false, error: 'Already marked completed.' }
     return { success: true, message: 'Payout marked as paid.' }
   } catch (error: any) {
     console.error('Error marking payout completed:', error)

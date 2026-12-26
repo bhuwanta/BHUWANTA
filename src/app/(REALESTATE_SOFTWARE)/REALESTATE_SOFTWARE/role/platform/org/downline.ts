@@ -36,7 +36,8 @@ export async function getDownlineIds(supabaseAdmin: ServiceClient, rootId: strin
 export async function getVisibleTreeIds(supabaseAdmin: ServiceClient, caller: { id: string; role: string }): Promise<string[]> {
   const ids = new Set(await getDownlineIds(supabaseAdmin, caller.id))
   if (caller.role === 'governing_council') {
-    const { data: links } = await fetchAllRows(() => supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', caller.id))
+    const { data: links, error } = await fetchAllRows(() => supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', caller.id), 1000, 'director_id')
+    if (error) console.error('Error fetching Governing Council directors:', error)
     for (const l of links || []) {
       const directorId = (l as any).director_id as string
       if (!directorId || ids.has(directorId)) continue

@@ -54,7 +54,8 @@ export default function MultiSelectFilter({
     onChange(selected.includes(opt) ? selected.filter((o) => o !== opt) : [...selected, opt]);
   };
 
-  const buttonText = selected.length === 0 ? `All ${label}s` : selected.length === 1 ? selected[0] : `${selected.length} ${label}s`;
+  const plural = label.endsWith('s') ? label : `${label}s`;
+  const buttonText = selected.length === 0 ? `All ${plural}` : selected.length === 1 ? selected[0] : `${selected.length} ${plural}`;
   const filtered = query.trim() ? options.filter((o) => o.toLowerCase().includes(query.trim().toLowerCase())) : options;
 
   return (

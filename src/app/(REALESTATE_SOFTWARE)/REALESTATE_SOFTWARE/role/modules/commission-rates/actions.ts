@@ -159,7 +159,7 @@ export async function renameSalesRoleAction(roleCode: string, newLabel: string) 
 export async function getCommissionRatesAction() {
   try {
     const caller = await verifyCaller()
-    if (!caller) return { success: false, data: [], canSeeCompany: false }
+    if (!caller || caller.role === 'customer') return { success: false, data: [], canSeeCompany: false }
     const canSeeCompany = caller.role === 'ceo'
 
     const supabaseAdmin = createServiceClient()

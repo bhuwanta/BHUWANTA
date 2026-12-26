@@ -9,6 +9,7 @@ import { canCreateRoleDynamic, canManageRoleDynamic, canViewRole, isAdminPeer, i
 import { normalizePhone, validatePhone } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/phone-policy'
 import { getDownlineIds, getSubtreePendingSales, getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
+import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 import { getSetPasswordUrl } from '@/lib/site-url'
 
 export async function checkUserManagementModuleStatusAction(role: RealEstateRole) {
@@ -68,6 +69,15 @@ async function verifyOrReject() {
   return { ok: true as const, id: caller.id, role: caller.role };
 }
 
+/** Same as verifyOrReject, for the actions that change accounts: a sales
+ * tier also needs the User Management module switched on, so turning it off
+ * stops the action itself and not just the page. */
+async function verifyCanChangeUsers() {
+  const gate = await requirePageModule('user_management');
+  if (!gate.ok) return { ok: false as const, error: gate.error };
+  return { ok: true as const, id: gate.caller.id, role: gate.caller.role };
+}
+
 /** Full names are capped at 15 characters (trimmed), on create and edit. */
 const FULL_NAME_MAX = 15
 function validateFullName(name: string): string | null {
@@ -88,7 +98,7 @@ export async function createExecutiveAction(
   }
 ) {
   try {
-    const verified = await verifyOrReject();
+    const verified = await verifyCanChangeUsers();
     if (!verified.ok) return { success: false, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
 
@@ -436,7 +446,7 @@ export async function updateExecutiveAction(
   }
 ) {
   try {
-    const verified = await verifyOrReject();
+    const verified = await verifyCanChangeUsers();
     if (!verified.ok) return { success: false, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
 
@@ -456,13 +466,16 @@ export async function updateExecutiveAction(
     // bypass the singleton check in createExecutiveAction — nor turn the
     // Company account into another role and leave none behind.
     {
-      const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).single();
+      const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).maybeSingle();
+      // Auth logins are shared with the CRM. An id without a profile here is
+      // not this software's user, and its login must not be editable.
+      if (!existing) return { success: false, error: 'User not found.' };
       // The person's CURRENT role must be manageable too, not just the
       // role they're being changed to (e.g. the Company can't edit IT).
-      if (existing && !canManageRoleDynamic(callerRole, existing.role as RealEstateRole, rankOrder)) {
+      if (!canManageRoleDynamic(callerRole, existing.role as RealEstateRole, rankOrder)) {
         return { success: false, error: 'You cannot manage this profile.' };
       }
-      if (existing && (existing.role === 'ceo') !== (data.role === 'ceo')) {
+      if ((existing.role === 'ceo') !== (data.role === 'ceo')) {
         return { success: false, error: 'The Company role cannot be changed by editing. Create a Company account from Add User instead.' };
       }
     }
@@ -517,7 +530,7 @@ export async function updateExecutiveAction(
       .from('s_realestate_users')
       .update({
         full_name: data.fullName,
-        phone: data.phone,
+        phone,
         role: data.role,
       })
       .eq('id', id)
@@ -525,6 +538,12 @@ export async function updateExecutiveAction(
     if (profileError) {
       console.error('Error updating profile:', profileError)
       return { success: false, error: `Profile Update Error: ${profileError.message}` }
+    }
+
+    // A new password also ends the sessions opened with the old one.
+    if (data.password && id !== callerId) {
+      const { error: revokeError } = await supabaseAdmin.rpc('s_revoke_user_sessions', { target: id })
+      if (revokeError) console.error('Error revoking sessions after password change:', revokeError)
     }
 
     return { success: true, message: `Successfully updated ${data.role.replace('_', ' ')}` }
@@ -541,7 +560,7 @@ export async function toggleExecutiveStatusAction(
   _clientStatus: boolean
 ) {
   try {
-    const verified = await verifyOrReject();
+    const verified = await verifyCanChangeUsers();
     if (!verified.ok) return { success: false, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
 
@@ -632,7 +651,7 @@ export async function deleteExecutiveAction(
   id: string
 ) {
   try {
-    const verified = await verifyOrReject();
+    const verified = await verifyCanChangeUsers();
     if (!verified.ok) return { success: false, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
 

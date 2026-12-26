@@ -522,7 +522,7 @@ export async function createRegistrationAction(input: {
     if (!verified.ok) return { success: false, error: verified.error }
     const caller = verified.caller
 
-    if (!input.plotSizeSqyd || input.plotSizeSqyd <= 0) {
+    if (!Number.isFinite(input.plotSizeSqyd) || input.plotSizeSqyd < 1) {
       return { success: false, error: 'Enter a valid plot size.' }
     }
     // A new customer's phone is their login-matching key (see the
@@ -532,6 +532,8 @@ export async function createRegistrationAction(input: {
       input = { ...input, customerPhone: normalizePhone(input.customerPhone || '') }
       const phoneError = validatePhone(input.customerPhone!)
       if (phoneError) return { success: false, error: phoneError }
+      input = { ...input, customerName: input.customerName?.trim(), customerEmail: input.customerEmail?.trim() }
+      if ((input.customerName?.length || 0) > 60) return { success: false, error: 'Customer name can be at most 60 characters.' }
     }
     if (!input.existingCustomerId && (!input.customerName?.trim() || !input.customerPhone?.trim() || !input.customerEmail?.trim())) {
       return { success: false, error: 'Customer name, phone, and email are required.' }
@@ -734,11 +736,19 @@ export async function cancelRegistrationAction(registrationId: string) {
 
     const refundStatus = registration.payment_status === 'paid' ? 'pending' : 'not_applicable'
 
-    const { error } = await supabaseAdmin
+    // Pinned to the status just checked: if the customer pays or the sale is
+    // marked done at this moment, nothing is cancelled.
+    const { data: cancelled, error } = await supabaseAdmin
       .from('s_new_registrations')
       .update({ status: 'cancelled', cancelled_by: caller.id, cancelled_at: new Date().toISOString(), refund_status: refundStatus })
       .eq('id', registrationId)
+      .eq('status', 'pending_registration')
+      .eq('payment_status', registration.payment_status)
+      .select('id')
     if (error) throw error
+    if (!cancelled || cancelled.length === 0) {
+      return { success: false, error: 'This registration changed while you were cancelling — reload and try again.' }
+    }
 
     return {
       success: true,

@@ -15,6 +15,16 @@ const siteUrl = getSiteUrl();
 // reliably AND previously sent emails never break when old versioned storage files are deleted.
 const logoUrl = `https://bhuwanta.com/api/branding/asset/logo.png`;
 
+/** Names and emails are typed by people, so they must never be read as HTML. */
+function escapeHtml(value: string): string {
+  return (value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Shared branded shell every REALESTATE_SOFTWARE transactional email is
  * built on — one place to keep the logo, colors, and layout consistent
@@ -112,7 +122,7 @@ export async function sendSetupPasswordEmail(email: string, name: string, action
   try {
     const bodyHtml = `
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Account Created</p>
-      <h1 style="margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f1d33;">Welcome to Bhuwanta, ${name}!</h1>
+      <h1 style="margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f1d33;">Welcome to Bhuwanta, ${escapeHtml(name)}!</h1>
       <p style="margin:0 0 8px; font-size:15px; line-height:1.6; color:#5a6a82;">
         An account has been created for you on the Bhuwanta platform. Before you can sign in, set up a secure password of your own — it only takes a moment.
       </p>
@@ -156,13 +166,13 @@ export async function sendPasswordChangedEmail(email: string, name: string, newP
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Security</p>
       <h1 style="margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f1d33;">Your Password Was Changed</h1>
       <p style="margin:0 0 16px; font-size:15px; line-height:1.6; color:#5a6a82;">
-        ${name ? `Hi ${name}, ` : ''}an administrator reset your Bhuwanta account password for security reasons. Use these to sign in:
+        ${name ? `Hi ${escapeHtml(name)}, ` : ''}an administrator reset your Bhuwanta account password for security reasons. Use these to sign in:
       </p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7f8fa; border:1px solid #e8ecf2; border-radius:10px; margin:0 0 20px;">
         <tr>
           <td style="padding:16px 20px;">
-            <p style="margin:0 0 6px; font-size:14px; color:#5a6a82;">Email: <strong style="color:#0f1d33;">${email}</strong></p>
-            <p style="margin:0; font-size:14px; color:#5a6a82;">Password: <strong style="color:#0f1d33; font-family: 'Courier New', monospace;">${newPassword}</strong></p>
+            <p style="margin:0 0 6px; font-size:14px; color:#5a6a82;">Email: <strong style="color:#0f1d33;">${escapeHtml(email)}</strong></p>
+            <p style="margin:0; font-size:14px; color:#5a6a82;">Password: <strong style="color:#0f1d33; font-family: 'Courier New', monospace;">${escapeHtml(newPassword)}</strong></p>
           </td>
         </tr>
       </table>
@@ -200,7 +210,7 @@ export async function sendRecoveryEmail(email: string, actionLink: string) {
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Security</p>
       <h1 style="margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f1d33;">Reset Your Password</h1>
       <p style="margin:0 0 8px; font-size:15px; line-height:1.6; color:#5a6a82;">
-        We received a request to reset the password for the Bhuwanta account linked to <strong style="color:#0f1d33;">${email}</strong>. Click below to choose a new one.
+        We received a request to reset the password for the Bhuwanta account linked to <strong style="color:#0f1d33;">${escapeHtml(email)}</strong>. Click below to choose a new one.
       </p>
       ${renderButton('Reset Password', actionLink)}
       <p style="margin:0; font-size:13px; line-height:1.6; color:#a0abbb;">
