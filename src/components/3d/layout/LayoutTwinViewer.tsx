@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { shabadPlotHref } from '@/lib/shabad-plot'
 import dynamic from 'next/dynamic'
-import logoImg from '@/images/bhuwanta-logo-horizontal.png'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import {
   ArrowLeft,
   ChevronDown,
@@ -860,13 +860,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
           aria-label="Bhuwanta Developers — bhuwanta.com"
           className="pointer-events-auto absolute right-4 top-[max(1rem,env(safe-area-inset-top))] hidden items-center gap-2.5 rounded-2xl border border-amber-400/40 bg-slate-950/85 px-3 py-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl transition hover:border-amber-400/70 hover:bg-slate-950/95 desk:flex"
         >
-          <Image
-            src={logoImg}
+          <BrandLogo
             alt=""
-            width={36}
-            height={36}
+            size={36}
             priority
-            className="h-9 w-9 shrink-0 rounded-full object-contain ring-1 ring-amber-400/50"
+            className="ring-1 ring-amber-400/50"
           />
           <span className="leading-tight">
             <span className="block text-xs font-extrabold tracking-[0.14em] text-amber-300">BHUWANTA</span>
@@ -886,13 +884,11 @@ export function LayoutTwinViewer({ project, backHref = '/projects/vian-vally' }:
               aria-label="Bhuwanta Developers — bhuwanta.com"
               className="flex shrink-0 items-center gap-2 pr-1.5 desk:hidden"
             >
-              <Image
-                src={logoImg}
+              <BrandLogo
                 alt=""
-                width={28}
-                height={28}
+                size={28}
                 priority
-                className="h-7 w-7 shrink-0 rounded-full object-contain ring-1 ring-amber-400/50"
+                className="ring-1 ring-amber-400/50"
               />
               <span className="leading-tight">
                 <span className="block text-[11px] font-extrabold tracking-[0.12em] text-amber-300">BHUWANTA</span>

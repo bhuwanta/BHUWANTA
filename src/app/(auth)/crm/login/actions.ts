@@ -135,7 +135,7 @@ export async function resetPassword(formData: FormData) {
   const { Resend } = await import('resend')
   const resend = new Resend(process.env.RESEND_API_KEY)
   const fromEmail = process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com'
-  const logoUrl = `${siteUrl}/logo.png`
+  const logoUrl = 'https://bhuwanta.com/api/branding/asset/logo.png'
 
   try {
     const { error: resendError } = await resend.emails.send({

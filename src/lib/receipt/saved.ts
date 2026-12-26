@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
+import { getActiveLogoDataUrl, getPublicBranding } from '@/lib/branding-public'
+import { renderFallbackPng } from '@/lib/branding-server'
 import { buildReceiptPdf } from './pdf'
 
 /** A row of public.payment_receipts. */
@@ -27,21 +27,18 @@ export interface ReceiptRow {
 }
 
 export async function loadDefaultLogo(): Promise<string | null> {
+  const active = await getActiveLogoDataUrl({ preferSolid: true })
+  if (active) return active
   try {
-    const buf = await readFile(path.join(process.cwd(), 'public', 'logo-badge.png'))
-    return `data:image/png;base64,${buf.toString('base64')}`
+    const branding = await getPublicBranding()
+    const png = await renderFallbackPng(256, branding.name, { solid: true })
+    return `data:image/png;base64,${png.toString('base64')}`
   } catch {
-    try {
-      const res = await fetch('https://bhuwanta.com/logo-badge.png')
-      if (!res.ok) return null
-      return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
-/** Rebuilds a saved invoice's PDF from its record (default logo). */
+/** Rebuilds a saved invoice's PDF from its record using the active brand logo. */
 export async function pdfFromRow(r: ReceiptRow): Promise<{ pdf: Uint8Array; fileName: string; name: string }> {
   const name = `${r.first_name} ${r.surname}`
   const pdf = buildReceiptPdf({
@@ -51,6 +48,7 @@ export async function pdfFromRow(r: ReceiptRow): Promise<{ pdf: Uint8Array; file
     transactionRef: r.transaction_ref ?? '', notes: r.notes ?? '',
     issuedAt: new Date(`${r.invoice_date ?? String(r.created_at).slice(0, 10)}T12:00:00+05:30`),
     logoDataUrl: await loadDefaultLogo(),
+    customLogo: true,
   })
   return { pdf, fileName: `Bhuwanta-Invoice-${r.receipt_no}.pdf`, name }
 }

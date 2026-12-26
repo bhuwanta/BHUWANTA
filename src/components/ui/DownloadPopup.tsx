@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { X, Download } from 'lucide-react'
 import Image from 'next/image'
-import logoImg from '@/images/bhuwanta-logo-horizontal.png'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import type { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth'
 import { loadPhoneAuth } from '@/lib/firebase/phone-otp'
 import { createOtpVerificationSession } from '@/lib/firebase/otp-verification'
@@ -209,7 +209,7 @@ export function DownloadPopup({ isOpen, onClose, urls, projectName, documentType
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          <Image src={logoImg} alt="Bhuwanta Developers: Your Land. Your Legacy." className="h-16 w-auto object-contain" sizes="176px" />
+          <BrandLogo alt="Bhuwanta Developers: Your Land. Your Legacy." size={64} priority />
           <h2 className="download-popup-title">Download {documentType}</h2>
           <p className="text-white/80 text-xs sm:text-sm mt-1">{projectName}</p>
         </div>

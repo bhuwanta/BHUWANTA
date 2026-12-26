@@ -363,39 +363,6 @@ export const blogPostQuery = `*[_type == "blog" && slug.current == $slug][0]{
 }`
 
 
-export const siteSettingsQuery = `*[_type == "siteSettings"][0]{
-  siteName,
-  tagline,
-  logo,
-  favicon,
-  navLinks[]{ label, href },
-  ctaButtonText,
-  ctaButtonLink,
-  footerAddress,
-  footerAddressLabel,
-  googleMapsUrl,
-  footerEmail,
-  copyrightText,
-  metaTitleTemplate,
-  defaultMetaDescription,
-  defaultOgImage,
-  googleSiteVerification,
-  socialLinks,
-  googleAnalyticsId,
-  googleTagManagerId,
-  metaPixelId
-}`
-export const autoresponderQuery = `*[_type == "autoresponder"][0]{
-  fromName,
-  fromEmail,
-  subjectLine,
-  "logoUrl": logo.asset->url,
-  messageBody,
-  "attachmentUrl": attachmentFile.asset->url,
-  "attachmentFilename": attachmentFile.asset->originalFilename
-}
-`
-
 export const reviewsQuery = `*[_type == "reviews"][0]{
   pageHeading,
   "reviewVideos": reviewVideos[].asset->url,

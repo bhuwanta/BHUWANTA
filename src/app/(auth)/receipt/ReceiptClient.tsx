@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
-import Image from 'next/image'
+import { BrandLogo } from '@/components/branding/BrandLogo'
 import { ChevronDown, Send, CheckCircle2, XCircle, Loader2, Download, FileText, Mail, MessageCircle, RotateCcw } from 'lucide-react'
 import { generateReceipt, resendEmail, type ReceiptResult } from './actions'
 import { EMAIL_RE, LIMITS, PAYMENT_MODES, PAYMENT_TOWARDS, amountInWords, formatAmount, invoiceNumber, randomInvoiceTail } from '@/lib/receipt/format'
@@ -251,19 +251,11 @@ export default function ReceiptClient({ projects, today, initialTail, statuses =
             {/* Honeypot: hidden from people, filled by bots */}
             <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
-            {/* Logo, centred: the company logo from the CRM (Settings → Branding), else the Bhuwanta badge.
-                Both are circular emblems with their own gold ring, so no extra outer frame is added. */}
+            {/* Logo, centred: active circular logo from CRM Settings (or monogram fallback). */}
             <div className="flex flex-col items-center text-center">
-              {logoUrl ? (
-                <div className="h-24 w-24 overflow-hidden rounded-full sm:h-28 sm:w-28">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={logoUrl} alt="Bhuwanta Developers" className="h-full w-full object-cover" />
-                </div>
-              ) : (
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28">
-                  <Image src="/logo-badge.png" alt="Bhuwanta Developers" width={112} height={112} priority className="h-full w-full object-cover" />
-                </div>
-              )}
+              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full sm:h-28 sm:w-28">
+                <BrandLogo src={logoUrl || undefined} alt="Bhuwanta Developers" className="h-full w-full text-3xl" priority />
+              </div>
             </div>
 
             {/* Invoice date + number, first thing on the form */}

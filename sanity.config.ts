@@ -4,14 +4,12 @@ import { defineConfig } from 'sanity'
 import { structureTool } from 'sanity/structure'
 import { schemaTypes } from './sanity/schemaTypes'
 import {
-  CogIcon,
   DocumentsIcon,
   HomeIcon,
   UsersIcon,
   ProjectsIcon,
   ImagesIcon,
   CaseIcon,
-  EnvelopeIcon,
   EditIcon,
   BulbOutlineIcon,
 } from '@sanity/icons'
@@ -28,29 +26,6 @@ export default defineConfig({
         S.list()
           .title('Content Manager')
           .items([
-            // ===== GLOBAL SETTINGS =====
-            S.listItem()
-              .title('Site Settings')
-              .id('site-settings')
-              .icon(CogIcon)
-              .child(
-                S.document()
-                  .schemaType('siteSettings')
-                  .documentId('siteSettings')
-                  .title('Site Settings — Logo, SEO, Navigation, Footer')
-              ),
-            S.listItem()
-              .title('Autoresponder Settings')
-              .id('autoresponder-settings')
-              .icon(EnvelopeIcon)
-              .child(
-                S.document()
-                  .schemaType('autoresponder')
-                  .documentId('autoresponder')
-                  .title('Autoresponder — Email sent to new leads')
-              ),
-            S.divider(),
-
             // ===== WEBSITE PAGES =====
             S.listItem()
               .title('Website Pages')
@@ -120,18 +95,6 @@ export default defineConfig({
                           .title('Reviews Page — Customer Review Videos')
                       ),
                   ])
-              ),
-
-            S.divider(),
-
-            // ===== CRM (LEADS) =====
-            S.listItem()
-              .title('Leads & Inquiries')
-              .id('crm-leads')
-              .icon(UsersIcon)
-              .child(
-                S.documentTypeList('lead')
-                  .title('Form Submissions')
               ),
 
             S.divider(),

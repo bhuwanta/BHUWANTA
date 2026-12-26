@@ -3,55 +3,33 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { contactRateLimiter } from '@/lib/redis'
 import { sendContactNotification, resend } from '@/lib/resend'
-import { client, autoresponderQuery, writeClient } from '@/lib/sanity'
+import { AUTORESPONDER_CONFIG } from '@/lib/site-config'
 import { parseContactPhone } from '@/lib/phone-input'
 
 async function sendDynamicAutoresponder(toName: string, toEmail: string) {
   if (!resend) return
 
   try {
-    // Fetch settings from Sanity
-    const settings = await client.fetch(autoresponderQuery)
-    if (!settings) return
+    const { fromName, fromEmail, subjectLine, messageBody, logoUrl } = AUTORESPONDER_CONFIG
 
-    const { fromName, fromEmail, subjectLine, messageBody, logoUrl, attachmentUrl, attachmentFilename } = settings
-
-    // Construct highly professional HTML
     const html = `
       <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <img src="${logoUrl || 'https://bhuwanta.com/logo.png'}" alt="${fromName}" style="height: 76px; width: auto; display: block; margin-bottom: 24px;" />
+        <img src="${logoUrl}" alt="${fromName}" style="height: 76px; width: 76px; border-radius: 9999px; display: block; margin-bottom: 24px;" />
         <h2 style="color: #002935; font-size: 20px; font-weight: 600; margin-bottom: 16px;">Hello ${toName},</h2>
         <div style="color: #5a6a82; line-height: 1.6; font-size: 15px; white-space: pre-wrap;">${messageBody}</div>
         <br/>
         <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e8ecf2;">
           <p style="color: #002935; font-size: 14px; margin: 0;">Best regards,</p>
-          <p style="color: #B69A4E; font-weight: 600; font-size: 14px; margin: 4px 0 0 0;">${fromName || 'Bhuwanta Team'}</p>
+          <p style="color: #B69A4E; font-weight: 600; font-size: 14px; margin: 4px 0 0 0;">${fromName}</p>
         </div>
       </div>
     `
 
-    // Process optional PDF attachment directly from Sanity CDN
-    const attachments = []
-    if (attachmentUrl) {
-      try {
-        const pdfRes = await fetch(attachmentUrl)
-        const pdfBuffer = Buffer.from(await pdfRes.arrayBuffer())
-        attachments.push({
-          filename: attachmentFilename || 'Bhuwanta_Brochure.pdf',
-          content: pdfBuffer,
-        })
-      } catch (e) {
-        console.error('Failed to attach PDF buffer:', e)
-      }
-    }
-
-    // Send the email
     const { error } = await resend.emails.send({
-      from: `${fromName || 'Bhuwanta'} <${fromEmail || 'info@bhuwanta.com'}>`,
+      from: `${fromName} <${fromEmail}>`,
       to: toEmail,
-      subject: subjectLine || 'Thank you for contacting us',
+      subject: subjectLine,
       html,
-      attachments: attachments.length > 0 ? attachments : undefined
     })
 
     if (error) {
@@ -112,26 +90,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Insert into Sanity (Primary CRM)
+    // Save into Supabase CRM (sole lead store)
     let leadId = ''
-    try {
-      const savedLead = await writeClient.create({
-        _type: 'lead',
-        name,
-        email: email || '',
-        phone: savedPhone,
-        budget: budget || '',
-        sourcePage: attributedSource,
-        attribution,
-        referredBy: referredBy || '',
-        status: 'new',
-      })
-      leadId = savedLead._id
-    } catch (dbError) {
-      console.warn('Sanity insert failed (falling back to Supabase CRM):', dbError)
-    }
-
-    // Backup / Primary into Supabase (Guarantees lead retention)
     try {
       const supabase = createServiceClient()
       

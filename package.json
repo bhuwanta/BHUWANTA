@@ -48,6 +48,7 @@
     "recharts": "^3.9.1",
     "resend": "^6.12.0",
     "sanity": "^5.21.0",
+    "sharp": "^0.34.5",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0",
     "three": "^0.187.0",
@@ -63,6 +64,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.5.1",
     "jsdom": "29.1.1",
+    "playwright": "^1.66.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

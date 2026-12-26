@@ -6,18 +6,9 @@ import { Footer } from '@/components/layout/Footer'
 import { DynamicClientComponents } from '@/components/ui/DynamicClientComponents'
 import { JsonLd, buildWebSiteSchema, buildLocalBusinessSchema } from '@/components/seo/JsonLd'
 import Script from 'next/script'
-import { sanityFetch, siteSettingsQuery } from '@/lib/sanity'
 import { getSiteUrl } from '@/lib/site-url'
-
-interface PublicSiteSettings {
-  siteName?: string
-  footerAddress?: string
-  footerEmail?: string
-  googleAnalyticsId?: string
-  googleTagManagerId?: string
-  metaPixelId?: string
-  socialLinks?: { linkedin?: string; facebook?: string; instagram?: string; youtube?: string }
-}
+import { getPublicBranding } from '@/lib/branding-public'
+import { SITE_CONFIG } from '@/lib/site-config'
 
 export default async function PublicLayout({
   children,
@@ -25,39 +16,32 @@ export default async function PublicLayout({
   children: React.ReactNode
 }) {
   const siteUrl = getSiteUrl()
-
-  let settings: PublicSiteSettings | null = null
-  try {
-    settings = await sanityFetch<PublicSiteSettings | null>({ query: siteSettingsQuery, tags: ['siteSettings'] })
-  } catch { /* fallback */ }
+  const branding = await getPublicBranding()
 
   const websiteSchema = buildWebSiteSchema({
-    name: 'Bhuwanta',
+    name: branding.name || 'Bhuwanta',
     url: siteUrl,
   })
 
   const localBusinessSchema = buildLocalBusinessSchema({
     // Project listings reference this @id as their provider, tying each project to the company.
     id: `${siteUrl}/#organization`,
-    name: settings?.siteName || 'Bhuwanta Developers',
-    description: 'Hyderabad real estate company selling HMDA and DTCP approved, RERA registered open plots near Hyderabad, including Collaborate County in Shabad.',
+    name: branding.name || SITE_CONFIG.siteName,
+    description:
+      'Hyderabad real estate company selling HMDA and DTCP approved, RERA registered open plots near Hyderabad, including Collaborate County in Shabad.',
     type: 'RealEstateAgent',
-    streetAddress: settings?.footerAddress || 'Alluri Trade Center, Floor #5, Unit #406, KPHB, Near KPHB Metro Station',
+    streetAddress: SITE_CONFIG.schemaStreetAddress,
     city: 'Hyderabad',
     state: 'Telangana',
     postalCode: '500072',
     country: 'IN',
-    // No telephone: the business is contacted through WhatsApp and email, and
-    // publishing a number in structured data would surface one in search
-    // results even though the site never shows it.
-    // No email either: website graders flag any address in the page source (SEOptimer's "Email Privacy"),
-    // and search engines don't need it here. The footer shows it to visitors once the page has loaded.
     website: siteUrl,
+    logoUrl: branding.logoUrl || undefined,
     sameAsLinks: [
-      settings?.socialLinks?.linkedin || 'https://www.linkedin.com/in/bhuwanta-developer-043591405/',
-      settings?.socialLinks?.facebook || 'https://www.facebook.com/bhuwantadevelopers',
-      settings?.socialLinks?.instagram || 'https://www.instagram.com/bhuwanta_developers/',
-      settings?.socialLinks?.youtube || 'https://www.youtube.com/@BhuwantaDevelopers',
+      SITE_CONFIG.socialLinks.linkedin,
+      SITE_CONFIG.socialLinks.facebook,
+      SITE_CONFIG.socialLinks.instagram,
+      SITE_CONFIG.socialLinks.youtube,
     ],
     areaServed: [
       { type: 'State', name: 'Telangana' },
@@ -80,45 +64,34 @@ export default async function PublicLayout({
     <>
       <JsonLd data={[websiteSchema, localBusinessSchema]} />
 
-      {/* Google Analytics + Google Ads — one gtag.js loader shared by both
-          IDs, per Google's own guidance ("don't add more than one Google
-          tag" means don't load gtag.js twice, not that you can't config
-          multiple products through the same loader). */}
-      {(() => {
-        const gaId = settings?.googleAnalyticsId || 'G-98QJJZ5DCG';
-        const googleAdsId = 'AW-18301435119';
-        return (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
-              strategy="afterInteractive"
-            />
-            <Script id="google-analytics" strategy="afterInteractive">
-              {`
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){window.dataLayer.push(arguments);}
-                gtag('js', new Date());
-                gtag('config', '${gaId}');
-                gtag('config', '${googleAdsId}');
-              `}
-            </Script>
-          </>
-        );
-      })()}
+      {/* Google Analytics + Google Ads — one gtag.js loader shared by both IDs. */}
+      <Script
+        src={`https://www.googletagmanager.com/gtag/js?id=${SITE_CONFIG.googleAnalyticsId}`}
+        strategy="afterInteractive"
+      />
+      <Script id="google-analytics" strategy="afterInteractive">
+        {`
+          window.dataLayer = window.dataLayer || [];
+          function gtag(){window.dataLayer.push(arguments);}
+          gtag('js', new Date());
+          gtag('config', '${SITE_CONFIG.googleAnalyticsId}');
+          gtag('config', '${SITE_CONFIG.googleAdsId}');
+        `}
+      </Script>
 
-      {settings?.googleTagManagerId && (
+      {SITE_CONFIG.googleTagManagerId && (
         <Script id="google-tag-manager" strategy="lazyOnload">
           {`
             (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
             j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-            })(window,document,'script','dataLayer','${settings.googleTagManagerId}');
+            })(window,document,'script','dataLayer','${SITE_CONFIG.googleTagManagerId}');
           `}
         </Script>
       )}
 
-      {settings?.metaPixelId && (
+      {SITE_CONFIG.metaPixelId && (
         <Script id="meta-pixel" strategy="lazyOnload">
           {`
             !function(f,b,e,v,n,t,s)
@@ -129,7 +102,7 @@ export default async function PublicLayout({
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${settings.metaPixelId}');
+            fbq('init', '${SITE_CONFIG.metaPixelId}');
             fbq('track', 'PageView');
           `}
         </Script>

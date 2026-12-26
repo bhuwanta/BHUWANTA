@@ -11,9 +11,9 @@ const fromEmail = process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com';
 // never localhost, so a stray missing env var never leaks a dev URL into an
 // email a real person receives.
 const siteUrl = getSiteUrl();
-// The logo must always use the public production URL; otherwise email clients (Gmail, Outlook) 
-// will fail to load it when testing locally because they cannot resolve localhost.
-const logoUrl = `https://bhuwanta.com/logo.png`;
+// Always use the stable public production endpoint so email clients (Gmail, Outlook) resolve it
+// reliably AND previously sent emails never break when old versioned storage files are deleted.
+const logoUrl = `https://bhuwanta.com/api/branding/asset/logo.png`;
 
 /**
  * Shared branded shell every REALESTATE_SOFTWARE transactional email is
