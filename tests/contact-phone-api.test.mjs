@@ -149,7 +149,7 @@ const visitFields = () => ({
   shabadVisit: { date: shabadVisitBounds().max, period: 'afternoon', size: '167', plot: '150' },
 })
 
-test('site visit preferences and attribution reach both stores and sales as an unconfirmed request', async () => {
+test('site visit preferences and attribution reach Supabase and sales as an unconfirmed request', async () => {
   const { calls, submit } = contactApiFixture()
   const attribution = { utm_id: '123456789', utm_source: 'google', utm_medium: 'cpc' }
   const fields = visitFields()
@@ -161,12 +161,11 @@ test('site visit preferences and attribution reach both stores and sales as an u
   assert.equal(lead.status, 'new')
   assert.match(lead.source_page, /^Google Ads \| Website - \/shabad-open-plots/)
   assert.match(lead.message, /"utm_id":"123456789"/)
-  assert.deepEqual(calls.sanity[0].attribution, attribution)
   assert.equal(calls.notifications[0].enquiryType, 'Site Visit')
   const preferred = new Date(fields.shabadVisit.date).toLocaleDateString('en-IN', {
     timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric',
   })
-  for (const text of [lead.message, calls.sanity[0].budget, calls.notifications[0].message]) {
+  for (const text of [lead.message, calls.notifications[0].message]) {
     assert.ok(text.includes(preferred))
     assert.match(text, /afternoon \(IST\)/)
     assert.match(text, /must confirm/i)
@@ -194,5 +193,5 @@ test('reject malformed, out-of-scope or unconsented visits before CRM writes and
     const result = await submit('9876543210', undefined, { ...valid, ...fields })
     assert.equal(result.status, 400, JSON.stringify(fields))
   }
-  assert.deepEqual(calls, { sanity: [], supabase: [], notifications: [] })
+  assert.deepEqual(calls, { supabase: [], notifications: [] })
 })
