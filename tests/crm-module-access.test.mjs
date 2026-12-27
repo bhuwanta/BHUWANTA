@@ -118,10 +118,12 @@ test('lead actions follow Leads access, and only the Super Admin can delete', as
   assert.deepEqual(await run({ role: 'Super Admin' }), ['insert leads', 'update leads', 'update leads', 'delete leads', 'delete leads', 'insert meta_forms'])
 })
 
-test('WhatsApp chats are refused without WhatsApp access', async () => {
-  const run = own => { const p = person({ own }); return load(CRM + 'whatsapp/actions.ts', { '@/lib/supabase/server': p.server, '@/lib/auth/permissions': p.permissions }).getWhatsappLeadsWithActivity() }
-  assert.match((await run({ leads: 'edit' })).error, /permission/)
-  assert.equal((await run({ whatsapp: 'view' })).error, null)
+test('WhatsApp chats stay on Leads behind their own access; the separate page is gone', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  assert.ok(!nav.navigation.some(n => n.id === 'whatsapp'))
+  assert.match(read('src/' + CRM + 'leads/page.tsx'), /canViewWhatsapp=\{access\.whatsapp === 'view'/)
+  assert.match(read('src/' + CRM + 'modules/components/AccessControl.tsx'), /id: 'whatsapp'/)
+  assert.match(read('next.config.ts'), /source: '\/crm\/whatsapp', destination: '\/crm\/leads'/)
 })
 
 test('Modules opens for someone without Users access', async () => {

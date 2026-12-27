@@ -75,7 +75,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
           </div>
         )}
         {/* Collapse toggle, centered just above Dashboard */}
-        <div className="hidden md:flex pb-2 border-b border-[#e8ecf2]/80 justify-center">
+        <div className="hidden lg:flex pb-2 border-b border-[#e8ecf2]/80 justify-center">
           <button
             onClick={toggleCollapse}
             className={cn("flex h-7 items-center justify-center gap-1.5 rounded-lg border border-transparent text-xs font-semibold text-[#5a6a82] transition-colors hover:border-[#e8ecf2] hover:bg-[#f3f5f8] hover:text-[#0f1d33]", isCollapsed ? "w-8" : "px-3")}
@@ -107,7 +107,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
                 href={item.href}
                 onClick={() => onNavigate?.()}
                 className={cn(
-                  "group flex items-center rounded-lg text-sm font-medium transition-all duration-150",
+                  "group flex items-center rounded-lg text-sm font-medium transition-all duration-150 max-lg:min-h-11",
                   isActive
                     ? "bg-[#0f1d33] text-white shadow-sm ring-1 ring-inset ring-white/10"
                     : "text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#0f1d33]",

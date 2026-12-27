@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { 
   Users, 
   Phone, 
@@ -114,23 +114,31 @@ export default function DashboardClient() {
     return st ? `${st.color_bg} ${st.color_text} ${st.color_border || ''}` : 'bg-gray-50 text-gray-600 border-gray-100'
   }
 
+  // On phones and tablets the list is far below the cards: bring it into view, or a tap seems to do nothing
+  const listRef = useRef<HTMLDivElement>(null)
+  const showList = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+
   const handleCardClick = (id: string, title: string) => {
     if (selectedFilter?.id === id) {
       setSelectedFilter(null);
     } else {
       setSelectedFilter({ id, title });
       setCurrentPage(1);
+      showList();
     }
   }
 
   const handlePageChange = (newPage: number) => {
     if (newPage > 0 && newPage <= Math.ceil(tableCount / pageSize)) {
       setCurrentPage(newPage);
+      showList();
     }
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Dashboard Insights</h1>
         <p className="mt-2 text-sm text-[#5a6a82]">
@@ -190,12 +198,12 @@ export default function DashboardClient() {
       )}
 
       {selectedFilter && (
-        <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div ref={listRef} className="scroll-mt-20 rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="px-4 sm:px-6 py-4 border-b border-[#e8ecf2] bg-[#f8fafc] flex justify-between items-center">
             <h2 className="text-base sm:text-lg font-bold text-[#0f1d33]">{selectedFilter.title}</h2>
             <button 
               onClick={() => setSelectedFilter(null)} 
-              className="p-1 rounded-md text-[#5a6a82] hover:bg-[#e8ecf2] transition-colors"
+              className="crm-tap -my-2 p-1 rounded-md text-[#5a6a82] hover:bg-[#e8ecf2] transition-colors"
               aria-label="Close details"
             >
               <X className="h-5 w-5" />
@@ -203,7 +211,7 @@ export default function DashboardClient() {
           </div>
           
           {/* Desktop Table View */}
-          <div className="hidden sm:block overflow-auto max-h-[60vh]">
+          <div className="hidden lg:block overflow-auto max-h-[60vh]">
             <table className="w-full text-xs text-left relative">
               <thead className="bg-[#f7f8fa] text-[#5a6a82] sticky top-0 z-10">
                 <tr>
@@ -272,27 +280,27 @@ export default function DashboardClient() {
           </div>
 
           {/* Mobile Card View */}
-          <div className="sm:hidden divide-y divide-[#e8ecf2] max-h-[60vh] overflow-y-auto">
+          <div className="lg:hidden divide-y divide-[#e8ecf2]">
             {isTableLoading ? (
               <div className="p-8 text-center text-[#5a6a82] text-sm">Loading leads...</div>
             ) : tableLeads.length > 0 ? (
               tableLeads.map((lead, index) => (
                 <div key={lead.id} className="p-4 space-y-2 hover:bg-[#f8fafc] transition-colors">
-                  <div className="flex justify-between items-start">
-                    <div>
+                  <div className="flex justify-between items-start gap-3">
+                    <div className="min-w-0">
                       <div className="font-semibold text-sm text-[#0f1d33]">{lead.name}</div>
-                      <a href={`tel:${lead.phone}`} className="text-xs text-[#1e3a5f] font-medium flex items-center gap-1 mt-0.5 hover:underline">
-                        <Phone className="h-3 w-3 text-emerald-600" /> {lead.phone}
+                      <a href={`tel:${lead.phone}`} className="text-sm text-[#1e3a5f] font-medium inline-flex min-h-10 items-center gap-1.5 hover:underline">
+                        <Phone className="h-3.5 w-3.5 text-emerald-600" /> {lead.phone}
                       </a>
                     </div>
-                    <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass(lead.status)}`}
+                    <span className={`inline-flex shrink-0 px-2 py-0.5 rounded text-[11px] font-bold border ${statusBadgeClass(lead.status)}`}
                         >
                           {statusByKey[(lead.status || '').toLowerCase()]?.name || lead.status}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#5a6a82]">
-                    <span className="inline-flex items-center gap-1 bg-[#f3f5f8] px-2 py-0.5 rounded text-[10px] font-medium border border-[#e8ecf2] text-[#1e3a5f]">
+                    <span className="inline-flex items-center gap-1 bg-[#f3f5f8] px-2 py-0.5 rounded text-[11px] font-medium border border-[#e8ecf2] text-[#1e3a5f]">
                       {lead.source_page || 'Unknown'}
                     </span>
                     <span className="flex items-center gap-1 text-[11px]">
@@ -321,7 +329,7 @@ export default function DashboardClient() {
                 <button
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1 || isTableLoading}
-                  className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-black hover:bg-gray-50 disabled:opacity-50"
+                  className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 min-h-10 text-sm font-medium text-black hover:bg-gray-50 disabled:opacity-50"
                 >
                   Previous
                 </button>
@@ -331,7 +339,7 @@ export default function DashboardClient() {
                 <button
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage * pageSize >= tableCount || isTableLoading}
-                  className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-black hover:bg-gray-50 disabled:opacity-50"
+                  className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 min-h-10 text-sm font-medium text-black hover:bg-gray-50 disabled:opacity-50"
                 >
                   Next
                 </button>
@@ -391,16 +399,20 @@ function DashboardCard({
 }) {
   return (
     <div 
+      role="button"
+      tabIndex={0}
+      aria-pressed={!!isSelected}
       onClick={onClick}
-      className={`rounded-xl border ${isSelected ? 'border-[#1e3a5f] ring-1 ring-[#1e3a5f] shadow-md' : 'border-[#e8ecf2] hover:border-[#c4a55a]'} bg-white p-3.5 sm:p-5 md:p-6 shadow-sm cursor-pointer transition-all hover:shadow-md`}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
+      className={`rounded-xl border ${isSelected ? 'border-[#1e3a5f] ring-1 ring-[#1e3a5f] shadow-md' : 'border-[#e8ecf2] hover:border-[#c4a55a]'} bg-white p-3 sm:p-5 md:p-6 shadow-sm cursor-pointer transition-all hover:shadow-md`}
     >
-      <div className="flex flex-row items-center justify-between space-y-0 pb-1.5 sm:pb-2">
+      <div className="flex flex-row items-center justify-between space-y-0 pb-0.5 sm:pb-2">
         <h3 className={`text-xs sm:text-sm font-medium tracking-tight truncate ${isSelected ? 'text-[#1e3a5f]' : 'text-[#5a6a82]'}`}>{title}</h3>
         {icon}
       </div>
       <div>
         <div className="text-xl sm:text-2xl font-bold text-[#0f1d33]">{value}</div>
-        <p className="text-[11px] sm:text-xs text-[#5a6a82] mt-0.5 sm:mt-1 truncate">{description}</p>
+        <p className="hidden sm:block text-xs text-[#5a6a82] mt-1 truncate">{description}</p>
       </div>
     </div>
   );

@@ -88,9 +88,9 @@ export default function SidebarOrderCard() {
               <span className="text-xs font-semibold text-[#a0abbb] w-5 shrink-0">{idx + 1}</span>
               <span className="text-sm font-medium text-[#0f1d33] flex-1">{item.name}</span>
               <button type="button" onClick={() => move(idx, idx - 1)} disabled={idx === 0 || busy} title="Move up" aria-label={`Move ${item.name} up`}
-                className="p-1 rounded text-[#5a6a82] hover:bg-[#f3f5f8] disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
+                className="crm-tap p-1 rounded text-[#5a6a82] hover:bg-[#f3f5f8] disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
               <button type="button" onClick={() => move(idx, idx + 1)} disabled={idx === items.length - 1 || busy} title="Move down" aria-label={`Move ${item.name} down`}
-                className="p-1 rounded text-[#5a6a82] hover:bg-[#f3f5f8] disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
+                className="crm-tap p-1 rounded text-[#5a6a82] hover:bg-[#f3f5f8] disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
             </div>
           ))}
         </div>

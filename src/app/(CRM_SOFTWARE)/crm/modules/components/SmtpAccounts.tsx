@@ -79,7 +79,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
           <h2 className="flex items-center gap-2 text-lg font-bold text-[#0f1d33]"><AtSign className="h-5 w-5 text-[#c4a55a]" /> Email Sending Accounts (SMTP)</h2>
           <p className="mt-1 text-sm text-[#5a6a82]">Send Bulk Sender emails from your own addresses. Only you can set these up; anyone with Bulk Sender access can pick them under &quot;Send from&quot;.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 [&>button]:whitespace-nowrap">
           <button onClick={() => setShowHelp((v) => !v)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#e8ecf2] px-3 text-sm font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8]"><Info className="h-4 w-4" /> App Password help</button>
           <button onClick={openNew} disabled={!keyOk} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#0f1d33] px-3 text-sm font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-50"><Plus className="h-4 w-4" /> Add account</button>
         </div>
@@ -106,25 +106,25 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
           <p className="rounded-lg border border-dashed border-[#e8ecf2] p-4 text-center text-sm text-[#5a6a82]">No SMTP accounts yet. Bulk emails go through Resend.</p>
         ) : list.map((a) => (
           <div key={a.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e8ecf2] p-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-[#0f1d33]">{a.label}{a.label !== a.from_email && <span className="font-normal text-[#5a6a82]"> · {a.from_email}</span>}</p>
+            <div className="min-w-0 max-sm:basis-full sm:flex-1">
+              <p className="break-words text-sm font-semibold text-[#0f1d33] sm:truncate">{a.label}{a.label !== a.from_email && <span className="font-normal text-[#5a6a82] max-sm:block"><span className="max-sm:hidden"> · </span>{a.from_email}</span>}</p>
               <p className="text-xs text-[#5a6a82]">{a.host}:{a.port} · {a.remaining_today.toLocaleString('en-IN')} of {a.daily_limit.toLocaleString('en-IN')} left today</p>
               {a.last_error
-                ? <p className="mt-0.5 flex items-center gap-1 text-xs text-red-600"><AlertTriangle className="h-3 w-3" /> {a.last_error}</p>
+                ? <p className="mt-0.5 flex items-start gap-1 text-xs text-red-600"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> <span className="min-w-0 break-words">{a.last_error}</span></p>
                 : a.verified_at && <p className="mt-0.5 flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Working</p>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:mr-auto">
               <span className={`text-xs font-semibold ${a.is_active ? 'text-emerald-700' : 'text-[#8a99ad]'}`}>{a.is_active ? 'Active' : 'Off'}</span>
               <button type="button" role="switch" aria-checked={a.is_active} aria-label={`${a.is_active ? 'Turn off' : 'Turn on'} ${a.from_email}`} disabled={busyId === a.id} onClick={() => toggle(a)}
                 className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1e3a5f] disabled:cursor-not-allowed disabled:opacity-50 ${a.is_active ? 'bg-emerald-600' : 'bg-[#d1d5db]'}`}>
                 <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${a.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
             </div>
-            <button onClick={() => test(a)} disabled={busyId === a.id} title={`Send a test to ${testTo}`} className="rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-50" aria-label="Send test email">
+            <button onClick={() => test(a)} disabled={busyId === a.id} title={`Send a test to ${testTo}`} className="crm-tap rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-50" aria-label="Send test email">
               {busyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
-            <button onClick={() => openEdit(a)} className="rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8]" aria-label="Edit"><Edit2 className="h-4 w-4" /></button>
-            <button onClick={() => setConfirmDel(a)} disabled={busyId === a.id} className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={`Delete ${a.from_email}`}>
+            <button onClick={() => openEdit(a)} className="crm-tap rounded-lg p-2 text-[#1e3a5f] hover:bg-[#f3f5f8]" aria-label="Edit"><Edit2 className="h-4 w-4" /></button>
+            <button onClick={() => setConfirmDel(a)} disabled={busyId === a.id} className="crm-tap rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" aria-label={`Delete ${a.from_email}`}>
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
@@ -160,7 +160,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl lg:max-w-4xl lg:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-[#0f1d33]">{form.id ? 'Edit SMTP account' : 'Add SMTP account'}</h3>
-              <button onClick={() => !saving && setForm(null)} className="rounded p-1 hover:bg-[#f3f5f8]" aria-label="Close"><X className="h-4 w-4" /></button>
+              <button onClick={() => !saving && setForm(null)} className="crm-tap rounded p-1 hover:bg-[#f3f5f8]" aria-label="Close"><X className="h-4 w-4" /></button>
             </div>
             <div className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
               {/* Left: who the email comes from */}

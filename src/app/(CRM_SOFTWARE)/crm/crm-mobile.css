@@ -1,0 +1,18 @@
+/* Phones and tablets only (the menu is a drawer below 1024px). Desktop is not touched. */
+@media (max-width: 1023px) {
+  /* iPhones zoom the whole page when a text box smaller than 16px is tapped */
+  .crm-themed input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  .crm-themed select,
+  .crm-themed textarea { font-size: 16px; }
+
+  /* Boxes inside a bold label must not turn bold */
+  .crm-themed label :is(input, textarea) { font-weight: 400; }
+
+  /* A popup inside a spaced list gets that list's margin, which leaves a gap under it */
+  .crm-themed .fixed.inset-0 { margin: 0; }
+
+  .crm-themed input:is([type='checkbox'], [type='radio']):not(.sr-only, .peer) { width: 20px; height: 20px; flex-shrink: 0; }
+
+  /* Small icon buttons get a finger-sized area; the icon stays the same size */
+  .crm-themed .crm-tap { display: inline-flex; min-width: 40px; min-height: 40px; align-items: center; justify-content: center; }
+}

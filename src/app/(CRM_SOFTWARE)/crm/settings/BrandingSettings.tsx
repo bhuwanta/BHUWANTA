@@ -387,7 +387,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#5a6a80] hover:text-[#0f1d33] bg-[#f8fafc] hover:bg-[#edf2f7] rounded-lg border border-[#e2e8f0] transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 text-xs font-semibold text-[#5a6a80] hover:text-[#0f1d33] bg-[#f8fafc] hover:bg-[#edf2f7] rounded-lg border border-[#e2e8f0] transition-colors"
           >
             <RotateCcw size={13} />
             Reset
@@ -447,7 +447,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingLogo}
                 title="Upload PNG or JPEG logo (Max 5MB)"
-                className="px-3.5 py-1.5 text-xs font-semibold text-white rounded-lg shadow-xs hover:opacity-90 disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3.5 py-1.5 max-lg:min-h-10 text-xs font-semibold text-white rounded-lg shadow-xs hover:opacity-90 disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                 style={{ backgroundColor: currentHex }}
               >
                 {isUploadingLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
@@ -484,7 +484,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
               type="button"
               onClick={() => setShowPreviewModal(true)}
               title="Preview logo across Website, CRM, BDCP, favicons, and receipts"
-              className="px-3 py-1.5 text-xs font-semibold text-[#0f1d33] hover:text-black bg-white hover:bg-[#edf2f7] border border-[#d5dce6] rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+              className="px-3 py-1.5 max-lg:min-h-10 text-xs font-semibold text-[#0f1d33] hover:text-black bg-white hover:bg-[#edf2f7] border border-[#d5dce6] rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <Eye size={14} />
               Preview
@@ -523,11 +523,11 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
                 }
               }}
               placeholder="Enter your color code here (e.g. #C4A55A, gold, rgb(196, 165, 90))..."
-              className="w-full pl-10 pr-24 py-2 text-sm bg-[#f8fafc] border border-[#d5dce6] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f1d33] transition-all"
+              className="w-full pl-10 pr-24 py-2 max-lg:min-h-12 text-sm bg-[#f8fafc] border border-[#d5dce6] rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f1d33] transition-all"
             />
             <button
               type="submit"
-              className="absolute right-2 px-3 py-1 text-xs font-semibold text-white rounded-lg shadow-sm"
+              className="absolute right-2 px-3 py-1 max-lg:right-1.5 max-lg:min-h-9 text-xs font-semibold text-white rounded-lg shadow-sm"
               style={{ backgroundColor: currentHex }}
             >
               Apply
@@ -741,7 +741,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
               <button
                 type="button"
                 onClick={() => setShowPreviewModal(false)}
-                className="text-[#8a99ad] hover:text-[#0f1d33] p-1.5 rounded-lg hover:bg-[#f1f4f8] transition-colors"
+                className="crm-tap text-[#8a99ad] hover:text-[#0f1d33] p-1.5 rounded-lg hover:bg-[#f1f4f8] transition-colors"
               >
                 <X size={18} />
               </button>

@@ -32,7 +32,8 @@ Set `CALLER_SIGNING_FILE` to use another location. Without the file the release 
 ## Releasing an update
 
 1. Raise `versionCode` by 1 (and `versionName`) in `app/build.gradle.kts`.
-2. Build the release APK and install it on each phone over the old one. The pairing is kept.
+2. Build the release APK, copy it to `public/downloads/bhuwanta-caller.apk` and change the version in `src/lib/calls/app-download.ts`. **Download app** on the CRM's Leads page then gives the new one.
+3. Install it on each phone over the old one. The pairing is kept.
 
 ## Where things are
 

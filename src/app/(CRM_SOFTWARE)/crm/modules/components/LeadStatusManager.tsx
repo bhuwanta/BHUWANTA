@@ -277,7 +277,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
             </h2>
             <button
               onClick={() => setIsGuideOpen(true)}
-              className="text-[#5a6a82] hover:text-[#1e3a5f] p-1 rounded-md transition-colors"
+              className="crm-tap text-[#5a6a82] hover:text-[#1e3a5f] p-1 rounded-md transition-colors"
               title="View Architecture & Edge Cases Guide"
             >
               <HelpCircle className="w-4 h-4" />
@@ -298,7 +298,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
           </button>
           <button
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1e3a5f] hover:bg-[#152843] rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 max-lg:min-h-10 text-xs font-medium text-white bg-[#1e3a5f] hover:bg-[#152843] rounded-lg shadow-sm transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Status
@@ -308,12 +308,12 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
 
       {/* Statuses List Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+        <table className="w-full text-left border-collapse max-sm:[&_td]:px-3 max-sm:[&_th]:px-3">
           <thead>
             <tr className="bg-[#f8fafc] border-b border-[#e8ecf2] text-[11px] font-semibold text-[#5a6a82] uppercase tracking-wider">
-              <th className="py-3 px-4">Order</th>
+              <th className="hidden py-3 px-4 sm:table-cell">Order</th>
               <th className="py-3 px-4">Status & Badge</th>
-              <th className="py-3 px-4">Active Leads</th>
+              <th className="py-3 px-4"><span className="max-sm:hidden">Active </span>Leads</th>
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -327,7 +327,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
             ) : (
               paginatedStatuses.map((st) => (
                 <tr key={st.id} className="hover:bg-[#f8fafc] transition-colors">
-                  <td className="py-3 px-4 text-xs font-mono text-[#5a6a82]">
+                  <td className="hidden py-3 px-4 text-xs font-mono text-[#5a6a82] sm:table-cell">
                     #{st.sort_order}
                   </td>
                   <td className="py-3 px-4">
@@ -346,14 +346,14 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
                       (st.leads_count || 0) > 0 ? 'bg-[#f3f5f8] text-[#0f1d33]' : 'text-[#5a6a82]'
                     }`}>
                       <Users className="w-3.5 h-3.5 text-[#5a6a82]" />
-                      {st.leads_count || 0} leads
+                      <span>{st.leads_count || 0}<span className="max-sm:hidden"> leads</span></span>
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <button
                         onClick={() => openEditModal(st)}
-                        className="p-1.5 text-[#5a6a82] hover:text-[#1e3a5f] hover:bg-[#f3f5f8] rounded-md transition-colors"
+                        className="crm-tap p-1.5 text-[#5a6a82] hover:text-[#1e3a5f] hover:bg-[#f3f5f8] rounded-md transition-colors"
                         title="Edit Status"
                       >
                         <Edit2 className="w-4 h-4" />
@@ -366,7 +366,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
                               description: 'The "New" status is the intake default for incoming inquiries and cannot be deleted.'
                             })
                           }}
-                          className="p-1.5 text-gray-300 cursor-not-allowed rounded-md"
+                          className="crm-tap p-1.5 text-gray-300 cursor-not-allowed rounded-md"
                           title="System status cannot be deleted"
                         >
                           <Lock className="w-4 h-4" />
@@ -374,7 +374,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
                       ) : (
                         <button
                           onClick={() => initiateDelete(st)}
-                          className="p-1.5 text-[#5a6a82] hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                          className="crm-tap p-1.5 text-[#5a6a82] hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
                           title="Delete Status"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -472,7 +472,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
+                className="crm-tap text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -570,7 +570,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
               </div>
               <button
                 onClick={() => setDeletingStatus(null)}
-                className="text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
+                className="crm-tap text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -668,7 +668,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
               </div>
               <button
                 onClick={() => setIsGuideOpen(false)}
-                className="text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
+                className="crm-tap text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md"
               >
                 <X className="w-4 h-4" />
               </button>

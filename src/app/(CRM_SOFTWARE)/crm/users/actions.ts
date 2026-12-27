@@ -123,7 +123,7 @@ export async function addAdminUser(formData: FormData) {
 }
 
 export async function listAdminUsers() {
-  await requireCrmAction('users', 'view')
+  const caller = await requireCrmAction('users', 'view')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -162,6 +162,7 @@ export async function listAdminUsers() {
 
   return {
     success: true,
+    me: caller.id,
     users: (crmProfiles || []).map((p) => {
       const u = authById.get(p.id)
       return {
@@ -214,6 +215,42 @@ export async function changeAdminPassword(formData: FormData) {
   const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { password })
   if (error) return { error: error.message }
   return { success: true }
+}
+
+/**
+ * One new password for several users (Users → select → Set password). Same rules as changing one, and stricter:
+ * Super Admins and your own account are never changed in bulk, so a "select all" cannot lock the owners out.
+ */
+export async function changeAdminPasswords(ids: string[], password: string): Promise<{ error: string } | { error?: undefined; changed: string[]; failed: { id: string; error: string }[] }> {
+  let caller: CrmStaff
+  try { caller = await requireCrmAction('users', 'edit') } catch { return { error: 'You do not have permission to do this.' } }
+  const list = [...new Set(Array.isArray(ids) ? ids : [])]
+  if (!list.length) return { error: 'Select at least one user.' }
+  if (list.length > 200 || !list.every((id) => /^[0-9a-f-]{36}$/i.test(String(id)))) return { error: 'Something was not right with the selection. Refresh the page and try again.' }
+  if (typeof password !== 'string' || password.length < 8) return { error: 'Password must be at least 8 characters.' }
+  if (password.length > 72) return { error: 'Password can be at most 72 characters.' }
+
+  const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  )
+  const changed: string[] = [], failed: { id: string; error: string }[] = []
+  const change = async (id: string): Promise<string | null> => {
+    if (id === caller.id) return 'This is your own account.'
+    const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+    if ('error' in target) return target.error
+    if (target.role === 'Super Admin') return 'A Super Admin’s password is changed one at a time, with the key icon.'
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { password })
+    return error ? error.message : null
+  }
+  for (let i = 0; i < list.length; i += 5) {
+    await Promise.all(list.slice(i, i + 5).map(async (id) => {
+      const error = await change(id).catch(() => 'Could not be changed. Please try again.')
+      if (error) failed.push({ id, error }); else changed.push(id)
+    }))
+  }
+  return { changed, failed }
 }
 
 export async function toggleAdminStatus(id: string, disable: boolean) {

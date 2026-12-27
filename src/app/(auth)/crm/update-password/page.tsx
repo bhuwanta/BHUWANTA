@@ -87,7 +87,7 @@ export default function UpdatePasswordPage() {
   if (isUpdated) {
     return (
       <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 py-16">
-        <div role="status" className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8 text-center">
+        <div role="status" className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 sm:p-8 text-center">
           <div className="flex justify-center mb-6">
             <BrandLockup priority />
           </div>
@@ -106,7 +106,7 @@ export default function UpdatePasswordPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
-      <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8">
+      <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 sm:p-8">
         <div className="flex justify-center mb-6">
           <BrandLockup priority />
         </div>
@@ -148,12 +148,13 @@ export default function UpdatePasswordPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter new password"
-                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-10 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-11 text-[#0f1d33] text-base lg:text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5a6a82] hover:text-[#0f1d33]"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-[#5a6a82] hover:text-[#0f1d33]"
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -195,12 +196,13 @@ export default function UpdatePasswordPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Confirm your new password"
-                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-10 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-11 text-[#0f1d33] text-base lg:text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5a6a82] hover:text-[#0f1d33]"
+                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-[#5a6a82] hover:text-[#0f1d33]"
               >
                 {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -237,7 +239,7 @@ export default function UpdatePasswordPage() {
           <button
             type="submit"
             disabled={isPending || !isLengthValid || !hasUpperCase || !hasNumber || !hasSpecialChar || !passwordsMatch}
-            className="w-full gradient-gold text-white font-semibold rounded-lg py-2.5 shadow-lg shadow-[#c4a55a]/20 hover:scale-[1.02] transition-transform disabled:opacity-70 flex items-center justify-center gap-2 mt-4"
+            className="w-full gradient-gold text-white font-semibold rounded-lg min-h-[44px] py-2.5 shadow-lg shadow-[#c4a55a]/20 hover:scale-[1.02] transition-transform disabled:opacity-70 flex items-center justify-center gap-2 mt-4"
           >
             {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
             {isPending ? 'Updating...' : 'Update Password'}

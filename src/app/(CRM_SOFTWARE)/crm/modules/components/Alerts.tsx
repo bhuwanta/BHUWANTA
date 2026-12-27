@@ -381,7 +381,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto shrink-0 py-1">
+          <div className="flex items-center gap-2 max-sm:flex-wrap sm:overflow-x-auto shrink-0 py-1 max-lg:[&>button]:min-h-10">
             {/* Feature Guide Popup Modal Trigger */}
             <button
               type="button"
@@ -581,7 +581,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
         </div>
 
         {/* Desktop View: Wide Data Table (>= 768px) */}
-        <div className="hidden md:block overflow-x-auto rounded-xl border border-[#e8ecf2] shadow-2xs">
+        <div className="hidden lg:block overflow-x-auto rounded-xl border border-[#e8ecf2] shadow-2xs">
           <table className="w-full text-left text-xs text-[#0f1d33] min-w-[680px]">
             <thead className="bg-[#f8fafc] text-[#5a6a82] border-b border-[#e8ecf2] font-semibold">
               <tr>
@@ -765,7 +765,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
                             type="button"
                             disabled={Boolean(editingId) || Boolean(testingEmail) || Boolean(deletingId)}
                             onClick={() => handleStartEdit(recipient)}
-                            className="rounded-lg p-1.5 text-gray-400 hover:text-[#0f1d33] hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                            className="crm-tap rounded-lg p-1.5 text-gray-400 hover:text-[#0f1d33] hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
                             title="Edit Alert Preferences"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -803,8 +803,8 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
           </table>
         </div>
 
-        {/* Mobile View: Responsive Cards for Mobile Viewports (< 768px) */}
-        <div className="md:hidden space-y-3">
+        {/* Mobile View: Responsive Cards for Mobile Viewports (below 1024px) */}
+        <div className="lg:hidden space-y-3">
           {recipients.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#64748b] bg-white rounded-xl border border-[#e8ecf2]">
               No alert recipients configured. Click &ldquo;+ Add Alert Email&rdquo; above to set up your first recipient.
@@ -919,7 +919,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
                             type="button"
                             disabled={Boolean(editingId) || Boolean(testingEmail) || Boolean(deletingId)}
                             onClick={() => handleStartEdit(recipient)}
-                            className="rounded-lg p-2 text-gray-400 hover:text-[#0f1d33] hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-40"
+                            className="crm-tap rounded-lg p-2 text-gray-400 hover:text-[#0f1d33] hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-40"
                             title="Edit Alert Preferences"
                           >
                             <Edit2 className="w-4 h-4" />
@@ -928,7 +928,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
                             type="button"
                             disabled={Boolean(deletingId) || Boolean(testingEmail) || recipients.length <= 1}
                             onClick={() => handleDelete(recipient.id, recipient.email)}
-                            className={`rounded-lg p-2 transition-colors disabled:pointer-events-none ${
+                            className={`crm-tap rounded-lg p-2 transition-colors disabled:pointer-events-none ${
                               recipients.length <= 1
                                 ? 'text-gray-300 hover:text-gray-300 cursor-not-allowed'
                                 : 'text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer'
@@ -995,7 +995,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
                           ) : (
                             <Send className="w-3.5 h-3.5 text-amber-600" />
                           )}
-                          <span>Send Test Alert to {recipient.email}</span>
+                          <span>Send test alert</span>
                         </button>
                       </div>
                     </>
@@ -1052,7 +1052,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
                 <button
                   type="button"
                   onClick={() => setIsGuideModalOpen(false)}
-                  className="rounded-lg p-1.5 text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="crm-tap rounded-lg p-1.5 text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1303,7 +1303,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
               <button
                 type="button"
                 onClick={handleCloseAddModal}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-md transition-colors"
+                className="crm-tap text-gray-400 hover:text-gray-600 p-1 rounded-md transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>

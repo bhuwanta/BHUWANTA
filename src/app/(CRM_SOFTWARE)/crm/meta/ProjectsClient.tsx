@@ -501,7 +501,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by project name, client, or location..."
-            className="w-full pl-9 pr-8 py-2 text-xs bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg text-[#0f1d33] placeholder-[#5a6a82] focus:outline-none focus:border-[#0f1d33] transition-colors"
+            className="w-full pl-9 pr-8 py-2 max-lg:min-h-11 text-xs bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg text-[#0f1d33] placeholder-[#5a6a82] focus:outline-none focus:border-[#0f1d33] transition-colors"
           />
           {searchQuery && (
             <button
@@ -513,14 +513,14 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 sm:shrink-0">
           <div className="text-xs font-medium text-[#5a6a82] shrink-0">
             Showing <span className="font-bold text-[#0f1d33]">{filteredProjects.length}</span> of {projects.length} clients
           </div>
           {canEdit && (
           <a
             href="/api/auth/meta/connect"
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1877f2] hover:bg-[#1666d3] rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 max-lg:min-h-10 text-xs font-semibold text-white bg-[#1877f2] hover:bg-[#1666d3] rounded-lg transition-colors shadow-xs cursor-pointer shrink-0"
           >
             <Plus className="h-4 w-4" /> Connect to Meta
           </a>
@@ -675,7 +675,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           {canEdit && (
                           <button
                             onClick={() => handleOpenEdit(project)}
-                            className="p-1.5 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-md transition-colors cursor-pointer"
+                            className="crm-tap p-1.5 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-md transition-colors cursor-pointer"
                             title="Edit Project"
                           >
                             <Edit2 className="h-4 w-4" />
@@ -684,7 +684,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           {canEdit && (
                           <button
                             onClick={() => setDeletingId(project.id)}
-                            className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                            className="crm-tap p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
                             title="Delete Project"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -715,7 +715,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           <span className="text-[10px] font-bold text-[#8a99ad] font-mono bg-[#f1f5f9] px-1.5 py-0.5 rounded">
                             #{(projectPage - 1) * PROJECTS_PAGE_SIZE + idx + 1}
                           </span>
-                          <h4 className="font-bold text-[#0f1d33] text-sm sm:text-base truncate">
+                          <h4 className="break-words font-bold text-[#0f1d33] text-sm sm:text-base">
                             {project.name}
                           </h4>
                         </div>
@@ -728,7 +728,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         {canEdit && (
                         <button
                           onClick={() => handleOpenEdit(project)}
-                          className="p-2 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-lg transition-colors cursor-pointer"
+                          className="crm-tap p-2 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-lg transition-colors cursor-pointer"
                           title="Edit Project"
                           aria-label="Edit Project"
                         >
@@ -738,7 +738,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         {canEdit && (
                         <button
                           onClick={() => setDeletingId(project.id)}
-                          className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          className="crm-tap p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                           title="Delete Project"
                           aria-label="Delete Project"
                         >
@@ -765,7 +765,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                             <a
                               key={pIdx}
                               href={`tel:${ph}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f1d33] bg-white px-2 py-1 rounded-lg border border-[#e2e8f0] hover:border-[#0f1d33] active:bg-[#f1f5f9] transition-colors"
+                              className="inline-flex items-center gap-1.5 min-h-10 text-xs font-semibold text-[#0f1d33] bg-white px-3 py-1 rounded-lg border border-[#e2e8f0] hover:border-[#0f1d33] active:bg-[#f1f5f9] transition-colors"
                             >
                               <Phone className="h-3 w-3 text-emerald-600" />
                               <span>{ph}</span>
@@ -786,7 +786,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                             </span>
                             <button
                               onClick={() => handleOpenDiagnostics(project)}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-[#0f1d33] bg-[#f1f5f9] hover:bg-[#e2e8f0] px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-[#0f1d33] bg-[#f1f5f9] hover:bg-[#e2e8f0] px-3 min-h-10 rounded-lg transition-colors cursor-pointer"
                             >
                               <Activity className="w-3.5 h-3.5 text-[#5a6a82]" />
                               Diagnostics
@@ -825,7 +825,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           canEdit ? (
                           <button
                             onClick={() => handleOpenConnectModal(project)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1877f2]/10 text-[#1877f2] hover:bg-[#1877f2] hover:text-white transition-all cursor-pointer border border-[#1877f2]/20"
+                            className="inline-flex items-center gap-1.5 px-4 min-h-10 rounded-lg text-xs font-bold bg-[#1877f2]/10 text-[#1877f2] hover:bg-[#1877f2] hover:text-white transition-all cursor-pointer border border-[#1877f2]/20"
                           >
                             <LinkIcon className="w-3.5 h-3.5" />
                             Connect Meta
@@ -868,7 +868,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
               </div>
               <button
                 onClick={() => setConnectModalProject(null)}
-                className="p-1.5 text-[#8a99ad] hover:text-[#0f1d33] rounded-lg transition-colors cursor-pointer"
+                className="crm-tap p-1.5 text-[#8a99ad] hover:text-[#0f1d33] rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -980,7 +980,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
               </div>
               <button
                 onClick={() => setDiagnosticsProject(null)}
-                className="p-1.5 text-[#8a99ad] hover:text-[#0f1d33] rounded-lg transition-colors cursor-pointer"
+                className="crm-tap p-1.5 text-[#8a99ad] hover:text-[#0f1d33] rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1460,7 +1460,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md transition-colors cursor-pointer"
+                className="crm-tap text-[#5a6a82] hover:text-[#0f1d33] p-1 rounded-md transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1564,7 +1564,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         <button
                           type="button"
                           onClick={() => handleRemovePhone(idx)}
-                          className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors shrink-0 cursor-pointer"
+                          className="crm-tap p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors shrink-0 cursor-pointer"
                           title="Remove phone number"
                         >
                           <Trash2 className="h-4 w-4" />

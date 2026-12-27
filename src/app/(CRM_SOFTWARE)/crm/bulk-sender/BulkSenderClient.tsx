@@ -61,7 +61,11 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, source, status, reach])
-  const goPage = (p: number) => { setPage(p); load(p, { search, source, status, reach }) }
+  const listRef = useRef<HTMLDivElement>(null)
+  const goPage = (p: number) => {
+    setPage(p); load(p, { search, source, status, reach })
+    if (window.matchMedia('(max-width: 1023px)').matches) listRef.current?.scrollIntoView({ block: 'start' })
+  }
 
   const toggle = (l: BulkLead) => setSelected((prev) => { const m = new Map(prev); if (m.has(l.id)) m.delete(l.id); else m.set(l.id, l); return m })
   const pageAllSelected = leads.length > 0 && leads.every((l) => selected.has(l.id))
@@ -165,15 +169,15 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
 
       {/* Selection bar */}
       {canSend && (
-        <div className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${selected.size ? 'sticky top-16 md:top-2 z-20 border-[#1e3a5f]/30 bg-[#eef4ff] shadow-md' : 'border-[#e8ecf2] bg-white'}`}>
+        <div className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${selected.size ? 'sticky -top-2 lg:top-2 z-20 border-[#1e3a5f]/30 bg-[#eef4ff] shadow-md' : 'border-[#e8ecf2] bg-white'}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {selected.size > 0 && <span className="font-semibold text-[#0f1d33]">{selected.size} selected</span>}
             {count > leads.length && (
-              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#1e3a5f]/30 bg-white px-3 text-xs font-semibold text-[#1e3a5f] shadow-xs transition-colors hover:bg-[#eef4ff] cursor-pointer disabled:opacity-60">
+              <button type="button" onClick={selectAllMatching} disabled={selectingAll} className="inline-flex min-h-[36px] max-lg:min-h-10 items-center gap-1.5 rounded-lg border border-[#1e3a5f]/30 bg-white px-3 text-xs font-semibold text-[#1e3a5f] shadow-xs transition-colors hover:bg-[#eef4ff] cursor-pointer disabled:opacity-60">
                 {selectingAll && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Select all {count} matching
               </button>
             )}
-            {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="inline-flex min-h-[36px] items-center rounded-lg border border-[#e8ecf2] bg-white px-3 text-xs font-semibold text-[#5a6a82] transition-colors hover:bg-[#f3f5f8] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
+            {selected.size > 0 && <button type="button" onClick={() => setSelected(new Map())} className="inline-flex min-h-[36px] max-lg:min-h-10 items-center rounded-lg border border-[#e8ecf2] bg-white px-3 text-xs font-semibold text-[#5a6a82] transition-colors hover:bg-[#f3f5f8] hover:text-[#0f1d33] cursor-pointer">Clear</button>}
           </div>
           <div className={`grid gap-2 sm:flex ${canDelete ? 'grid-cols-2' : 'grid-cols-3'}`}>
             <button type="button" onClick={() => open(selectedList, 'sms')} title={SMS_DISABLED_MESSAGE} aria-disabled="true" className={`${sendBtn} justify-center border border-[#e8ecf2] bg-[#f3f5f8] text-[#8a99ad]`}><Smartphone className="h-4 w-4" /> SMS</button>
@@ -196,21 +200,21 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
         </div>
       </div>
 
-      <div className="relative rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
+      <div ref={listRef} className="relative scroll-mt-20 rounded-xl border border-[#e8ecf2] bg-white shadow-xs">
         {loading && <div className="absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse rounded-t-xl bg-[#1e3a5f]" />}
         {/* Search + filters live in the table section */}
-      <div className="flex flex-col gap-2 border-b border-[#e8ecf2] p-3 md:flex-row md:items-center md:gap-3 md:p-4">
-        <label className="relative block md:min-w-0 md:flex-1">
+      <div className="grid grid-cols-2 gap-2 border-b border-[#e8ecf2] p-3 lg:flex lg:items-center lg:gap-3 lg:p-4">
+        <label className="relative col-span-2 block lg:min-w-0 lg:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a99ad]" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, email or project"
             className="min-h-[44px] w-full rounded-lg border border-[#e8ecf2] bg-white pl-9 pr-9 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]" aria-label="Search leads" />
           {search && <button type="button" onClick={() => setSearch('')} className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[#8a99ad] hover:text-[#0f1d33] cursor-pointer" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
-        <CrmSelect className="md:w-44 md:shrink-0" value={source} onChange={setSource} ariaLabel="Filter by source"
+        <CrmSelect className="min-w-0 lg:w-44 lg:shrink-0" value={source} onChange={setSource} ariaLabel="Filter by source"
           options={[{ value: 'all', label: 'All sources' }, ...options.sources.map((x) => ({ value: x.key, label: x.name }))]} />
-        <CrmSelect className="md:w-44 md:shrink-0" value={status} onChange={setStatus} ariaLabel="Filter by status"
+        <CrmSelect className="min-w-0 lg:w-44 lg:shrink-0" value={status} onChange={setStatus} ariaLabel="Filter by status"
           options={[{ value: 'all', label: 'All statuses' }, ...options.statuses.map((x) => ({ value: x.key, label: x.name }))]} />
-        <CrmMultiSelect className="md:w-56 md:shrink-0" values={reach} onChange={(v) => setReach(v as ReachKind[])} placeholder="Any contact" ariaLabel="Filter by contact: has email, mobile for SMS, or WhatsApp"
+        <CrmMultiSelect className="col-span-2 lg:w-56 lg:shrink-0" values={reach} onChange={(v) => setReach(v as ReachKind[])} placeholder="Any contact" ariaLabel="Filter by contact: has email, mobile for SMS, or WhatsApp"
           options={[
             { value: 'email', label: 'Has email', hint: 'A real email address' },
             { value: 'sms', label: 'Has mobile (SMS)', hint: '10-digit mobile number' },
@@ -218,8 +222,8 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
           ]} />
       </div>
 
-        {/* Fixed-height area (about 10 leads): scrolls inside, header stays put */}
-        <div className="max-h-[560px] overflow-y-auto overscroll-contain rounded-b-xl" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
+        {/* Desktop: fixed-height area (about 10 leads) that scrolls inside, header stays put. Phones and tablets scroll the page. */}
+        <div className="rounded-b-xl lg:max-h-[560px] lg:overflow-y-auto lg:overscroll-contain" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
         {/* Wide screens: table that fits (fixed layout, no sideways scrolling) */}
         <table className="hidden w-full table-fixed text-left text-sm xl:table">
           <thead className="sticky top-0 z-10 border-b border-[#e8ecf2] bg-[#f3f5f8] text-xs font-semibold uppercase text-[#1e3a5f] shadow-[0_1px_0_#e8ecf2]">
@@ -276,21 +280,21 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
             <p className="p-8 text-center text-sm text-[#5a6a82]">No leads match these filters.</p>
           ) : leads.map((l, i) => (
             <div key={l.id} className={`flex gap-3 p-4 ${selected.has(l.id) ? 'bg-[#f4f8ff]' : ''}`}>
-              {canSend && <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l)} className="mt-1 h-5 w-5 shrink-0 rounded border-[#cbd5e1]" aria-label={`Select ${l.name || 'lead'}`} />}
+              {canSend && <label className="crm-tap -m-2.5 -mt-2 shrink-0 self-start"><input type="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l)} className="h-5 w-5 shrink-0 rounded border-[#cbd5e1]" aria-label={`Select ${l.name || 'lead'}`} /></label>}
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-[#0f1d33]">{l.name || '-'}</div>
+                    <div className="break-words font-semibold text-[#0f1d33]">{l.name || '-'}</div>
                     <div className="text-xs text-[#8a99ad]">#{(page - 1) * PAGE_SIZE + i + 1} · {dateOf(l).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' })}{(Number(l.enquiry_count) || 1) > 1 ? ` · Enquired ${l.enquiry_count}×` : ''}</div>
                   </div>
-                  <StatusBadge l={l} />
+                  <span className="max-w-[45%] shrink-0"><StatusBadge l={l} /></span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[#0f1d33]"><Mail className="h-3.5 w-3.5 shrink-0 text-[#8a99ad]" /> {realEmail(l.email) || 'No email'}</span>
+                  <span className="inline-flex max-w-full items-center gap-1 text-[#0f1d33]"><Mail className="h-3.5 w-3.5 shrink-0 text-[#8a99ad]" /> <span className="truncate">{realEmail(l.email) || 'No email'}</span></span>
                   <span className="inline-flex items-center gap-1 text-xs text-[#5a6a82]"><Phone className="h-3.5 w-3.5 text-[#8a99ad]" /> {l.phone || '-'}</span>
-                  <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-medium text-[#1e3a5f]">{sourceText(l)}</span>
+                  <span className="rounded-lg bg-[#f3f5f8] px-2 py-0.5 text-[11px] font-medium text-[#1e3a5f]">{sourceText(l)}</span>
                 </div>
-                {canSend && <div className="mt-2.5 flex flex-wrap gap-2">{rowActions(l, true)}</div>}
+                {canSend && <div className="mt-2.5 grid grid-cols-2 gap-2 [&>button]:justify-center sm:flex">{rowActions(l, true)}</div>}
               </div>
             </div>
           ))}

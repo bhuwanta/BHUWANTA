@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import BulkPasswordDialog from './components/BulkPasswordDialog'
 import { listAdminUsers, addAdminUser, deleteAdminUser, changeAdminPassword, toggleAdminStatus, editAdminUser, getRoles, addRole, deleteRole, deleteAndReassignRole, sendPasswordResetEmail } from './actions'
 import { Users, Loader2, Plus, Search, X, Eye, EyeOff, Shield, Trash2, Key, UserX, UserCheck, ChevronLeft, ChevronRight, Pencil, MailCheck, AlertTriangle } from 'lucide-react'
 
@@ -62,6 +63,19 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [passwordError, setPasswordError] = useState('')
   
+  // Users ticked to set one password for all of them
+  const [myId, setMyId] = useState('')
+  const [pickedIds, setPickedIds] = useState<string[]>([])
+  const [isBulkPasswordOpen, setIsBulkPasswordOpen] = useState(false)
+  /** Super Admins and your own account are changed one at a time (the server checks this too) */
+  const canPick = (u: AdminUser) => canEdit && u.role !== 'Super Admin' && u.id !== myId
+  const picked = users.filter((u) => pickedIds.includes(u.id) && canPick(u))
+  const pickable = filteredUsers.filter(canPick)
+  const allPicked = pickable.length > 0 && pickable.every((u) => pickedIds.includes(u.id))
+  const togglePick = (id: string) => setPickedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+  const toggleAll = () => setPickedIds((ids) => { const shown = pickable.map((u) => u.id); return allPicked ? ids.filter((id) => !shown.includes(id)) : [...new Set([...ids, ...shown])] })
+  const closeBulkPassword = useCallback(() => setIsBulkPasswordOpen(false), [])
+
   // Action State
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null)
 
@@ -182,6 +196,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
       if (result.error) {
         setFetchError(result.error)
       } else if (result.users) {
+        setMyId(result.me)
         setUsers(result.users)
         setFilteredUsers(result.users)
       }
@@ -434,7 +449,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           )
         })}
         {canEdit && (
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center gap-2 ml-auto max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:justify-center">
             <button
               onClick={() => {
                 setDeleteRoleError('')
@@ -459,7 +474,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
       </div>
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-[#e8ecf2] bg-white flex flex-col sm:flex-row gap-4 justify-between items-center">
+        <div className="p-4 border-b border-[#e8ecf2] bg-white flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between items-start sm:items-center">
           <div className="relative w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5a6a82]" />
             <input
@@ -475,7 +490,21 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           </div>
         </div>
 
-        <div className="hidden md:block overflow-x-auto">
+        {canEdit && pickable.length > 0 && (picked.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#e8ecf2] bg-[#f0f4f9] px-4 py-3">
+            <span role="status" className="mr-auto text-sm font-semibold text-[#0f1d33]">{picked.length} selected</span>
+            <button onClick={() => setPickedIds([])} className="rounded-lg px-3 py-2 text-sm font-medium text-[#5a6a82] hover:bg-white">Clear</button>
+            <button onClick={() => setIsBulkPasswordOpen(true)} className="inline-flex items-center justify-center rounded-lg bg-[#1e3a5f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0f1d33]">
+              <Key className="mr-2 h-4 w-4" /> Set password
+            </button>
+          </div>
+        ) : (
+          <label className="flex cursor-pointer items-center gap-2.5 border-b border-[#e8ecf2] px-4 py-3 text-sm font-medium text-[#5a6a82] lg:hidden">
+            <input type="checkbox" checked={false} onChange={toggleAll} className="h-4 w-4 accent-[#1e3a5f]" /> Select all to set a password
+          </label>
+        ))}
+
+        <div className="hidden lg:block overflow-x-auto">
           {isLoading ? (
             <div className="p-12 flex justify-center items-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#c4a55a]" />
@@ -488,6 +517,11 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
             <table className="w-full text-left text-sm">
               <thead className="bg-[#f7f8fa] border-b border-[#e8ecf2]">
                 <tr>
+                  {canEdit && (
+                    <th className="w-10 py-4 pl-6 pr-0">
+                      <input type="checkbox" aria-label="Select all users in this list" checked={allPicked} disabled={!pickable.length} onChange={toggleAll} className="h-4 w-4 cursor-pointer align-middle accent-[#1e3a5f] disabled:cursor-default disabled:opacity-40" />
+                    </th>
+                  )}
                   <th className="px-6 py-4 font-medium text-[#0f1d33] w-16">Sr.No</th>
                   <th className="px-6 py-4 font-medium text-[#0f1d33]">Email Address</th>
                   <th className="px-6 py-4 font-medium text-[#0f1d33]">Role</th>
@@ -502,13 +536,18 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
               <tbody className="divide-y divide-[#e8ecf2]">
                 {paginatedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-[#5a6a82]">
+                    <td colSpan={canEdit ? 8 : 6} className="px-6 py-8 text-center text-[#5a6a82]">
                       No users found matching your search.
                     </td>
                   </tr>
                 ) : (
                   paginatedUsers.map((user, index) => (
                     <tr key={user.id} className="hover:bg-[#f3f5f8] transition-colors group">
+                      {canEdit && (
+                        <td className="w-10 py-4 pl-6 pr-0">
+                          {canPick(user) && <input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-4 w-4 cursor-pointer align-middle accent-[#1e3a5f]" />}
+                        </td>
+                      )}
                       <td className="px-6 py-4 text-[#5a6a82]">
                         {startIndex + index + 1}
                       </td>
@@ -613,7 +652,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
         </div>
 
         {/* Mobile Card View */}
-        <div className="md:hidden">
+        <div className="lg:hidden">
           {isLoading ? (
             <div className="p-12 flex justify-center items-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#c4a55a]" />
@@ -631,35 +670,39 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
               ) : (
                 paginatedUsers.map((user, index) => (
                   <div key={`mobile-${user.id}`} className="p-4 flex flex-col gap-3 hover:bg-[#f3f5f8] transition-colors">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-full bg-[#e8ecf2] flex items-center justify-center flex-shrink-0">
+                    <div className="flex items-start gap-3 sm:items-center">
+                      {/* The same space with or without a checkbox, so every name and email starts on one line */}
+                      {canPick(user) ? <label className="crm-tap -m-2.5 shrink-0"><input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-5 w-5 shrink-0 accent-[#1e3a5f]" /></label> : canEdit && pickable.length > 0 && <span className="w-5 shrink-0" aria-hidden="true" />}
+                      <div className="h-10 w-10 rounded-full bg-[#e8ecf2] hidden sm:flex items-center justify-center flex-shrink-0">
                         <Shield className="h-5 w-5 text-[#1e3a5f]" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        {user.name && <div className="font-semibold text-[#0f1d33] text-base truncate">{user.name}</div>}
-                        <div className={`truncate ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email}</div>
-                      </div>
-                      <div>
-                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200 capitalize">
-                          {user.role || 'admin'}
-                        </span>
+                        {user.name && <div className="break-words font-semibold text-[#0f1d33] text-base">{user.name}</div>}
+                        {/* A very long email moves to a second line at the @, never in the middle of a word */}
+                        <div className={`[overflow-wrap:anywhere] ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email?.split('@')[0]}{user.email?.includes('@') && <><wbr />@{user.email.split('@').slice(1).join('@')}</>}</div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-sm ml-[3.25rem]">
-                      <div className="flex flex-col gap-0.5">
+                    <div className={`grid grid-cols-[1.4fr_1fr_1fr] gap-2 text-sm ${canEdit && pickable.length > 0 ? 'pl-8' : ''}`}>
+                      <div className="flex min-w-0 flex-col items-start gap-1">
+                        <span className="text-xs text-[#5a6a82]">Role</span>
+                        <span className="inline-flex max-w-full items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 border border-blue-200 capitalize">
+                          {user.role || 'admin'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
                         <span className="text-xs text-[#5a6a82]">Status</span>
                         {user.is_disabled ? (
-                          <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600 border border-red-200 w-fit">
+                          <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600 border border-red-200 w-fit">
                             Disabled
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600 border border-emerald-200 w-fit">
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600 border border-emerald-200 w-fit">
                             Active
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col gap-1">
                         <span className="text-xs text-[#5a6a82]">Last Sign In</span>
                         <span className="text-[#0f1d33] font-medium">
                           {user.last_sign_in_at ? (
@@ -675,12 +718,12 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                     </div>
 
                     {canEdit && (
-                      <div className="flex justify-end gap-2 mt-2 pt-3 border-t border-[#e8ecf2]">
+                      <div className="flex justify-end gap-1 pt-2 border-t border-[#e8ecf2]">
                         <button
                           onClick={() => handleToggleStatus(user.id, user.is_disabled || false)}
                           disabled={actionLoadingId === user.id}
                           title={user.is_disabled ? "Enable user" : "Disable user"}
-                          className={`p-1.5 rounded transition-all disabled:opacity-50 disabled:pointer-events-none ${
+                          className={`crm-tap p-1.5 rounded transition-all disabled:opacity-50 disabled:pointer-events-none ${
                             user.is_disabled 
                               ? "text-emerald-600 hover:bg-emerald-50" 
                               : "text-amber-600 hover:bg-amber-50"
@@ -695,7 +738,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           }}
                           disabled={actionLoadingId === user.id}
                           title="Edit user"
-                          className="p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -703,7 +746,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           onClick={() => openPasswordModal(user.id)}
                           disabled={actionLoadingId === user.id}
                           title="Change password"
-                          className="p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           <Key className="w-4 h-4" />
                         </button>
@@ -711,7 +754,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           onClick={() => handleDelete(user.id)}
                           disabled={actionLoadingId === user.id}
                           title="Delete user"
-                          className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           {actionLoadingId === user.id ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -1040,6 +1083,10 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
         </div>
       )}
 
+      {isBulkPasswordOpen && picked.length > 0 && (
+        <BulkPasswordDialog users={picked} onClose={closeBulkPassword} onDone={(changed) => setPickedIds((ids) => ids.filter((id) => !changed.includes(id)))} />
+      )}
+
       {/* Edit User Modal */}
       {isEditModalOpen && selectedUserToEdit && (
         <div 
@@ -1048,18 +1095,19 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
         >
           <div className="bg-white rounded-2xl w-full max-w-md overflow-visible shadow-xl border border-[#e8ecf2]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#e8ecf2] bg-[#f8fafc] rounded-t-2xl">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <div className="bg-[#e8ecf2] p-2 rounded-lg">
                   <Pencil className="w-5 h-5 text-[#1e3a5f]" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-lg font-bold text-[#0f1d33]">Edit User</h2>
-                  <p className="text-xs text-[#5a6a82]">Update {selectedUserToEdit.email}</p>
+                  <p className="break-all text-xs text-[#5a6a82]">Update {selectedUserToEdit.email}</p>
                 </div>
               </div>
               <button 
                 onClick={() => setIsEditModalOpen(false)}
-                className="text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33] rounded-lg p-2 transition-colors"
+                aria-label="Close"
+                className="crm-tap shrink-0 text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33] rounded-lg p-2 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
