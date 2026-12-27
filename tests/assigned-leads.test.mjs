@@ -33,7 +33,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
       { id: AUDIO_MINE, lead_id: MINE, phone_key: '+919876543210', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f1' },
       { id: AUDIO_THEIRS, lead_id: THEIRS, phone_key: '+919876500000', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f2' },
     ],
-    call_devices: [], lead_activities: [], call_recording_access_log: [], lead_agents: [],
+    call_devices: [], lead_activities: [], call_recording_access_log: [], lead_agents: [], lead_sources: [],
   }
   const writes = []; const rpc = []
   const client = (via) => ({
@@ -41,7 +41,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
       getUser: async () => ({ data: { user: { id: userId, email: '', app_metadata: {} } } }),
       admin: { getUserById: async (id) => ({ data: { user: { id, app_metadata: {} } } }) },
     },
-    rpc: async (name, args) => { rpc.push([name, args]); return { data: args.p_leads.length, error: null } },
+    rpc: async (name, args) => { rpc.push([name, args]); return { data: args.p_leads?.length ?? {}, error: null } },
     from(name) {
       const tests = []; let change = null; let kind = ''
       const q = {}
@@ -91,7 +91,8 @@ const form = () => { const f = new FormData(); f.set('name', 'X'); f.set('phone'
 test('a limited role never opens pages about everyone, whatever is ticked for the role or the person', async () => {
   const all = Object.fromEntries(['leads', 'bulk_sender', 'reports', 'meta', 'modules', 'users', 'recordings', 'dashboard'].map((m) => [m, 'edit']))
   const map = await crm(DIRECTOR, { directorPerms: all, own: [{ user_id: DIRECTOR, module_name: 'users', access_level: 'edit' }] }).permissions.getEffectivePermissions()
-  assert.deepEqual(['bulk_sender', 'reports', 'meta', 'modules', 'users'].map((m) => map[m]), Array(5).fill('none'))
+  assert.deepEqual(['bulk_sender', 'meta', 'modules', 'users'].map((m) => map[m]), Array(4).fill('none'))
+  assert.equal(map.reports, 'edit', 'Reports opens: it counts only their own leads')
   assert.equal(map.recordings, 'view')
   assert.equal(map.leads, 'edit')
   assert.equal((await crm(SELLER).permissions.getCrmStaff()).ownLeadsOnly, false)
@@ -157,6 +158,18 @@ test('only the Super Admin assigns, and the choice reaches the database as made'
   assert.equal(c.rpc.length, 1)
   assert.deepEqual((await c.assign.getAssignees()).map((p) => [p.name, p.seesAll, p.problem]), [['Asha', false, null], ['Tele', true, null]])
   assert.deepEqual(await c.assign.getLeadAssignments([MINE, THEIRS]), { [MINE]: ['Asha'], [THEIRS]: ['Tele'] })
+})
+
+test('Reports counts the director’s own leads, and every lead for everyone else', async () => {
+  const run = async (user, perms) => {
+    const c = crm(user, { directorPerms: perms })
+    if (user === SELLER) c.tables.role_permissions.push({ role_id: 'r-t', module_name: 'reports', access_level: 'view' })
+    const r = await c.load(CRM + 'reports/actions.ts').getLeadsReport('30d')
+    return { error: r.error, own: r.data?.ownLeadsOnly, user: c.rpc[0]?.[1].p_user }
+  }
+  assert.deepEqual(await run(DIRECTOR, { leads: 'edit', reports: 'view' }), { error: null, own: true, user: DIRECTOR })
+  assert.deepEqual(await run(DIRECTOR, { leads: 'edit' }), { error: 'Not authorized.', own: undefined, user: undefined })
+  for (const who of [SELLER, SUPER]) assert.deepEqual(await run(who), { error: null, own: false, user: undefined })
 })
 
 test('the database itself limits the browser, not only the screen', () => {

@@ -181,7 +181,7 @@ export default function ReportsClient({ initialReport, initialError }: { initial
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-[#0f1d33]">Reports & Analytics</h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#5a6a82]">Exact counts across all leads · India time (IST)</p>
+          <p className="mt-1 text-xs sm:text-sm text-[#5a6a82]">{report?.ownLeadsOnly ? 'Exact counts of the leads assigned to you' : 'Exact counts across all leads'} · India time (IST)</p>
         </div>
         <button
           onClick={() => load(range)}
