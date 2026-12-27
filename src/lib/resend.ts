@@ -1,4 +1,5 @@
 import { Resend } from 'resend'
+import { crmAccountEmail, crmSender } from '@/lib/emails/crm-account'
 
 export const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
@@ -39,11 +40,15 @@ export async function sendContactNotification(lead: {
     'bhuwanta9@gmail.com'
   ]))
 
+  const shabadEnquiry = lead.location === 'Shabad' && lead.project?.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+    && (lead.sourcePage?.includes('/shabad-open-plots') || lead.sourcePage === 'WhatsApp | Shabad')
+  const visitRequested = shabadEnquiry && lead.enquiryType === 'Site Visit'
+
   const { data, error } = await resend.emails.send({
     from: FROM_EMAIL,
     to: emailsToNotify,
     ...(lead.email ? { replyTo: lead.email } : {}),
-    subject: `New Lead: ${lead.name} — ${lead.project || 'General Inquiry'}`,
+    subject: `${visitRequested ? 'Site visit requested' : 'New Lead'}: ${lead.name} — ${lead.project || 'General Inquiry'}`,
     html: `
       <h2>New Lead from ${escapeHtml(lead.sourcePage || 'Website')}</h2>
       <table style="text-align: left; border-collapse: collapse; width: 100%;">
@@ -57,6 +62,11 @@ export async function sendContactNotification(lead: {
         <tr><td style="padding: 8px; font-weight: bold;">Source:</td><td style="padding: 8px;">${escapeHtml(lead.sourcePage || 'Website')}</td></tr>
         ${lead.referredBy ? `<tr><td style="padding: 8px; font-weight: bold;">Referred By:</td><td style="padding: 8px;">${escapeHtml(lead.referredBy)}</td></tr>` : ''}
       </table>
+      ${shabadEnquiry ? `<h3>Shabad sales follow-up</h3>
+        <p>When staffed, aim to reply within five minutes. Confirm the buyer’s preferred size, total budget including fees and purchase timeline.</p>
+        <p>Check availability before sharing a written quote with plot number, facing, area, road width, rate and itemised charges.</p>
+        <p>${visitRequested ? 'The requested visit is pending. Confirm a staffed time and send the meeting point before the buyer travels.' : 'If the buyer wants a visit, offer two staffed times and send the meeting point once agreed.'}
+        Record the agreed time, adviser and attendance in the CRM.</p>` : ''}
     `,
   })
 
@@ -106,23 +116,19 @@ export async function sendUserCredentials(to: string, name: string, role: string
   if (!resend) return null
 
   return resend.emails.send({
-    from: FROM_EMAIL,
+    from: crmSender(),
     to,
     subject: `Your Bhuwanta CRM ${role} Account Setup`,
-    html: `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Welcome to Bhuwanta CRM, ${name || 'User'}!</h2>
-        <p>An administrator has created a <strong>${role}</strong> account for you.</p>
-        
-        <p style="margin: 20px 0;">Please click the button below to set your password and access your account:</p>
-        <p><a href="${inviteLink}" style="display: inline-block; padding: 12px 24px; background-color: #c4a55a; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Set Password & Log In</a></p>
-
-        <p style="color: #5a6a82; font-size: 14px; margin-top: 30px;">
-          If the button doesn't work, you can copy and paste this link into your browser:<br/>
-          <a href="${inviteLink}" style="color: #c4a55a; word-break: break-all;">${inviteLink}</a>
-        </p>
-      </div>
-    `,
+    html: crmAccountEmail({
+      title: `Welcome, ${name || 'User'}!`,
+      paragraphs: [
+        `An administrator has created a **${role}** account for you in **Bhuwanta CRM**.`,
+        'Set your password, then log in with this email address and your new password.',
+      ],
+      button: 'Set My Password',
+      link: inviteLink,
+      note: 'The link works once, for 1 hour. If it has expired, ask your administrator for a new one.',
+    }),
   })
 }
 
@@ -131,25 +137,15 @@ export async function sendPasswordResetLink(to: string, resetLink: string) {
   if (!resend) return null
 
   return resend.emails.send({
-    from: FROM_EMAIL,
+    from: crmSender(),
     to,
-    subject: `Reset Your Bhuwanta CRM Password`,
-    html: `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2>Password Reset Request</h2>
-        <p>An administrator has requested a password reset for your CRM account.</p>
-        
-        <p style="margin: 20px 0;">Please click the button below to set a new password:</p>
-        <p><a href="${resetLink}" style="display: inline-block; padding: 12px 24px; background-color: #c4a55a; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Set New Password</a></p>
-
-        <p style="color: #5a6a82; font-size: 14px; margin-top: 30px;">
-          If the button doesn't work, you can copy and paste this link into your browser:<br/>
-          <a href="${resetLink}" style="color: #c4a55a; word-break: break-all;">${resetLink}</a>
-        </p>
-        <p style="color: #5a6a82; font-size: 12px; margin-top: 10px;">
-          If you did not request this, you can safely ignore this email.
-        </p>
-      </div>
-    `,
+    subject: 'Reset your Bhuwanta CRM Password',
+    html: crmAccountEmail({
+      title: 'Password Reset Request',
+      paragraphs: ['An administrator has requested a password reset for your **Bhuwanta CRM** account.'],
+      button: 'Reset My Password',
+      link: resetLink,
+      note: 'The link works once, for 1 hour. If you did not expect this, you can safely ignore this email. Your password will not be changed.',
+    }),
   })
 }

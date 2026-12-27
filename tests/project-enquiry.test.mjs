@@ -73,7 +73,7 @@ function sourceLoader(mocks = {}) {
   return loadSource
 }
 
-async function mountProjectPage(project, { otpEnabled = false, otpReject = false, tracking } = {}) {
+async function mountProjectPage(project, { otpEnabled = false, otpReject = false, saveReject = false, tracking } = {}) {
   const calls = { formProps: [], detailProps: [], leads: [], navigation: [], sms: [], verifications: [] }
   const cmsProject = {
     ...project,
@@ -110,6 +110,7 @@ async function mountProjectPage(project, { otpEnabled = false, otpReject = false
     },
     '@/lib/lead-submission': {
       submitContactLead: async data => {
+        if (saveReject) throw new Error('Offline save rejection')
         calls.leads.push(data)
         return { leadId: 'offline-regression-lead' }
       },
@@ -278,6 +279,154 @@ test('Shabad compact form submits a Collaborate County enquiry with the correct 
   assert.deepEqual(calls.navigation, ['/thank-you'])
 })
 
+const shabad = { name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots' }
+
+function setInput(name, value) {
+  const input = container.querySelector(`input[name="${name}"]`)
+  Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value)
+  input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+}
+
+for (const [query, otpEnabled] of [['#book-visit', false], ['?plot=150#site-visit', true]]) {
+  test(`Shabad visit via ${query} saves one unconfirmed request and tracks only the saved lead`, async () => {
+    const ids = []
+    const tracking = { fireLeadConversion: id => ids.push(id), trackEnquiryStep() {} }
+    const { calls } = await mountProjectPage({ ...shabad, query }, { otpEnabled, tracking })
+    assert.equal(container.querySelector('button[aria-pressed="true"]').textContent.trim(), 'Book a site visit')
+    assert.equal(container.querySelector('button[type="submit"]').textContent.trim(), 'Request site visit')
+    const date = container.querySelector('input[name="visitDate"]')
+    const { min, max } = sourceLoader()('src/lib/shabad-visit.ts').shabadVisitBounds()
+    assert.equal(date.type, 'date')
+    assert.equal(date.min, min)
+    assert.equal(date.max, max)
+    const size = container.querySelector('select[name="visitSize"]')
+    const fromPlot = query.includes('plot=')
+    assert.equal(Boolean(size), !fromPlot, 'A selected plot number must not double as a size')
+    await act(async () => {
+      setInput('visitDate', min)
+      container.querySelector('[name="visitPeriod"][value="afternoon"]').click()
+      if (size) {
+        size.value = '167'
+        size.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+      }
+    })
+    assert.deepEqual(ids, [])
+    await fillAndSubmit()
+    if (otpEnabled) {
+      assert.equal(calls.leads.length, 0)
+      assert.deepEqual(ids, [])
+      await act(async () => setInput('otp', '123456'))
+      await submitCurrentForm()
+      assert.deepEqual(calls.verifications, ['123456'])
+    }
+    assert.equal(calls.leads.length, 1)
+    const lead = calls.leads[0]
+    assert.equal(lead.project, shabad.name)
+    assert.equal(lead.location, 'Shabad')
+    assert.equal(lead.enquiryType, 'Site Visit')
+    assert.equal(lead.shabadVisitConsent, true)
+    assert.deepEqual(lead.shabadVisit, { date: min, period: 'afternoon', ...(fromPlot ? { plot: '150' } : { size: '167' }) })
+    assert.match(lead.message, fromPlot ? /Plot 150/ : /167 sq yd/)
+    assert.deepEqual(ids, ['offline-regression-lead'])
+    assert.deepEqual(calls.navigation, [])
+    const receipt = container.querySelector('[role="status"]').textContent
+    assert.equal(document.activeElement, container.querySelector('[role="status"]'))
+    assert.match(receipt, /site visit requested/i)
+    assert.match(receipt, /confirm/i)
+    assert.equal(container.querySelector('form'), null)
+  })
+}
+
+test('A failed Shabad visit save keeps the request editable and records no conversion', async t => {
+  const tracking = { fireLeadConversion: t.mock.fn(), trackEnquiryStep() {} }
+  const { calls } = await mountProjectPage({ ...shabad, query: '#site-visit' }, { saveReject: true, tracking })
+  t.mock.method(console, 'error', () => {})
+  const date = container.querySelector('[name="visitDate"]')
+  await act(async () => {
+    setInput('visitDate', date.max)
+    container.querySelector('[name="visitPeriod"][value="morning"]').click()
+  })
+  await fillAndSubmit()
+  assert.equal(tracking.fireLeadConversion.mock.callCount(), 0)
+  assert.deepEqual(calls.navigation, [])
+  assert.equal(container.querySelector('[role="status"]'), null)
+  assert.match(container.querySelector('[role="alert"]').textContent, /retry|try again/i)
+  assert.equal(container.querySelector('[name="visitDate"]').value, date.max)
+  assert.equal(container.querySelector('button[type="submit"]').disabled, false)
+})
+
+test('WhatsApp visit links carry a size preference and referral without replacing a saved ad source', async t => {
+  t.after(() => window.sessionStorage.clear())
+  dom.reconfigure({ url: 'https://example.test/shabad-open-plots?gclid=offline-source' })
+  sourceLoader()('src/lib/lead-attribution.ts').getLeadAttribution()
+  const { calls } = await mountProjectPage({ ...shabad, query: '?via=whatsapp&size=167#site-visit' })
+  assert.equal(container.querySelector('select[name="visitSize"]').value, '167')
+  await act(async () => {
+    setInput('visitDate', container.querySelector('[name="visitDate"]').min)
+    container.querySelector('[name="visitPeriod"][value="morning"]').click()
+  })
+  await fillAndSubmit()
+  assert.equal(calls.leads[0].shabadVisit.size, '167')
+  assert.equal(calls.leads[0].attribution.gclid, 'offline-source')
+  assert.match(calls.leads[0].sourcePage, /Site Visit Request via WhatsApp/)
+})
+
+test('Shabad visit requires consent, a valid date and a time preference before sending an OTP', async () => {
+  const { calls } = await mountProjectPage({ ...shabad, query: '#site-visit' }, { otpEnabled: true })
+  const form = container.querySelector('form')
+  const date = form.elements.namedItem('visitDate')
+  await act(async () => {
+    setInput('name', 'Offline visit test')
+    setInput('phone', '9000000000')
+    setInput('visitDate', date.min)
+    form.querySelector('[name="agree"]').click()
+  })
+  assert.equal(form.querySelector('[name="visitPeriod"]').validity.valueMissing, true)
+  await submitCurrentForm()
+  await act(async () => {
+    form.querySelector('[name="visitPeriod"][value="morning"]').click()
+    form.querySelector('[name="agree"]').click()
+  })
+  assert.equal(form.checkValidity(), false)
+  await submitCurrentForm()
+  await act(async () => {
+    form.querySelector('[name="agree"]').click()
+    setInput('visitDate', '2000-01-01')
+  })
+  assert.equal(date.validity.rangeUnderflow, true)
+  await submitCurrentForm()
+  assert.deepEqual(calls.sms, [])
+  assert.deepEqual(calls.leads, [])
+  assert.equal(container.querySelector('[role="status"]'), null)
+})
+
+test('Switching back to a Shabad quote clears visit requirements and preserves contact details', async () => {
+  const { calls } = await mountProjectPage({ ...shabad, query: '?utm_source=google#quote' })
+  const mode = label => [...container.querySelectorAll('button[aria-pressed]')].find(b => b.textContent.trim() === label)
+  assert.equal(mode('Get a quote').getAttribute('aria-pressed'), 'true')
+  await act(async () => {
+    setInput('name', 'Offline quote test')
+    setInput('phone', '9000000000')
+    mode('Book a site visit').click()
+  })
+  const date = container.querySelector('[name="visitDate"]')
+  assert.equal(date.required, true)
+  await act(async () => setInput('visitDate', date.max))
+  await act(async () => mode('Get a quote').click())
+  assert.equal(window.location.search, '?utm_source=google')
+  assert.equal(container.querySelector('[name="visitDate"]'), null)
+  await act(async () => container.querySelector('[name="agree"]').click())
+  assert.equal(container.querySelector('form').checkValidity(), true)
+  await submitCurrentForm()
+  assert.equal(calls.leads.length, 1)
+  assert.equal(calls.leads[0].name, 'Offline quote test')
+  assert.equal(calls.leads[0].enquiryType, 'Pricing Details')
+  assert.equal(calls.leads[0].shabadVisit, undefined)
+  assert.equal(calls.leads[0].shabadVisitConsent, undefined)
+  assert.deepEqual(calls.navigation, ['/thank-you'])
+})
+
 test('3D price links match the residential plots in the Collaborate County dataset only', () => {
   const { shabadPlotHref, parseShabadPlot } = sourceLoader()('src/lib/shabad-plot.ts')
   const { plots } = JSON.parse(readFileSync('public/data/layouts/collaborate-county.json', 'utf8'))
@@ -356,17 +505,25 @@ test('Shabad shows plot costs before registration and links the comparison to th
     name: 'COLLABORATE COUNTY', cmsSlug: 'collaborate-county', areaPage: 'shabad-open-plots',
   })
   const hero = container.querySelector('h1').closest('section')
-  assert.match(hero.querySelector('h1').textContent, /Shabad plots for sale.*Collaborate County/)
+  assert.match(hero.querySelector('h1').textContent, /Shabad open plots for sale.*Collaborate County/)
   assert.match(hero.textContent, /Ranga Reddy, Telangana/)
-  assert.match(hero.textContent, /150 to 731 sq. yds/)
+  assert.match(hero.textContent, /150, 167 and 200 sq\. yd/)
+  assert.doesNotMatch(hero.textContent, /Residential plots from 150 to 731/i)
   assert.match(hero.textContent, /From ₹25,999 per sq. yd./)
-  assert.ok(hero.querySelector('a[href="#plot-prices"]'))
+  const compare = hero.querySelector('a[href="#plot-prices"]')
+  assert.equal(hero.querySelectorAll('a[href="#plot-prices"]').length, 1)
+  assert.match(compare.textContent, /Compare prices by plot size/)
+  assert.ok(compare.compareDocumentPosition(hero.querySelector('#book-visit')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
+  assert.match(hero.textContent, /3 km from Shabad Mandal headquarters and 18 km from Shadnagar/)
   const prices = container.querySelector('#plot-prices')
   assert.match(prices.textContent, /Registration and other charges are extra/)
   assert.deepEqual([...prices.querySelectorAll('tbody tr')].map(row => [
     row.querySelector('th').textContent, row.lastElementChild.textContent,
   ]), [['150 sq. yds', '₹38,99,850'], ['167 sq. yds', '₹43,41,833'], ['200 sq. yds', '₹51,99,800']])
-  assert.ok(prices.querySelector('a[href="#book-visit"]'))
+  for (const hash of ['#quote', '#site-visit']) {
+    assert.ok(prices.querySelector(`a[href="${hash}"]`))
+    assert.ok(container.querySelector(hash))
+  }
   assert.equal(calls.leads.length, 0)
 })
 
@@ -607,7 +764,7 @@ test('site navigation keeps project and video visitors on the matching enquiry p
     )
   }
   assert.equal(projectVisitHref('/projects'), '/#book-visit')
-  assert.equal(projectVisitHref('/shabad-open-plots'), '#book-visit')
+  assert.equal(projectVisitHref('/shabad-open-plots'), '#site-visit')
   assert.equal(projectVisitHref('/blog/buying-plots'), '/#book-visit')
 })
 

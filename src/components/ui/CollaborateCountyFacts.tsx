@@ -24,8 +24,8 @@ export function CollaborateCountyFacts({
     { label: 'Starting price', value: `From ${COLLABORATE_PRICE_LABEL} per sq. yd.` },
     { label: 'HMDA layout approval', value: `L.P. No. ${c.hmdaLpNumber}` },
     { label: 'TG RERA registration', value: c.reraNumber },
-    { label: 'Total plots', value: `${c.totalPlots} residential plots` },
-    { label: 'Plot sizes', value: `${c.minSqYds} to ${c.maxSqYds} sq. yds` },
+    { label: 'Total plots', value: `${c.totalPlots} across the layout` },
+    { label: 'Common sizes', value: '150, 167 and 200 sq. yds' },
     { label: 'Roads', value: `${c.roadWidths} inside the layout, and a ${c.mainRoad}` },
     { label: 'Bank loans', value: 'Available' },
   ]

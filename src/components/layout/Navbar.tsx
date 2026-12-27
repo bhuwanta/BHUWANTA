@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { Menu, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BrandLockup } from './BrandLockup'
-import { projectVisitHref } from '@/lib/project-links'
+import { ProjectVisitLink } from '@/components/ui/ProjectVisitLink'
 
 const navLinks = [
   { href: '/', label: 'Home' },
@@ -23,7 +23,6 @@ export function Navbar() {
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const isOpen = menuPath === pathname
   const ctaText = 'Free Site Visit'
-  const ctaLink = projectVisitHref(pathname)
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -63,9 +62,9 @@ export function Navbar() {
             ))}
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link href={ctaLink} id="nav-cta" className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-3 text-sm whitespace-nowrap btn-outline">
+            <ProjectVisitLink id="nav-cta" className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-3 text-sm whitespace-nowrap btn-outline">
               {ctaText}
-            </Link>
+            </ProjectVisitLink>
             <Link href="/REALESTATE_SOFTWARE/login" id="nav-login" className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-3 text-sm whitespace-nowrap btn-outline">Login</Link>
             <button id="nav-mobile-toggle" type="button" aria-label={isOpen ? 'Close menu' : 'Open menu'} aria-expanded={isOpen} aria-controls="public-mobile-menu"
               className="xl:hidden inline-flex items-center justify-center w-12 h-12 text-brand-gold rounded-lg border border-white/20 hover:bg-white/10 shrink-0"
@@ -84,7 +83,7 @@ export function Navbar() {
                 {link.label}
               </Link>
             ))}
-            <Link href={ctaLink} onClick={() => setMenuPath(null)} className="mt-3 w-full px-4 py-3 text-center text-sm font-semibold rounded-lg btn-outline flex items-center justify-center">{ctaText}</Link>
+            <ProjectVisitLink onClick={() => setMenuPath(null)} className="mt-3 w-full px-4 py-3 text-center text-sm font-semibold rounded-lg btn-outline flex items-center justify-center">{ctaText}</ProjectVisitLink>
             <Link href="/REALESTATE_SOFTWARE/login" id="nav-mobile-login" onClick={() => setMenuPath(null)} className="mt-2 w-full px-4 py-3 text-center text-sm font-semibold rounded-lg btn-outline flex items-center justify-center">Login</Link>
           </div>
         </div>

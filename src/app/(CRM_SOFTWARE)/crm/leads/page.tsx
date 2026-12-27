@@ -2,7 +2,7 @@ import { getLeads } from './actions'
 import { getLeadStatuses } from '../modules/actions'
 import { getLeadSources } from '../modules/lead-sources-actions'
 import LeadsClient from './LeadsClient'
-import { requireAccess, getCrmStaff, checkAccess } from '@/lib/auth/permissions'
+import { requireAccess, getCrmStaff, getEffectivePermissions } from '@/lib/auth/permissions'
 
 export default async function LeadsPage() {
   await requireAccess('leads')
@@ -14,6 +14,7 @@ export default async function LeadsPage() {
   // user_metadata, so it must never decide what the page lets them do.
   const staff = await getCrmStaff()
   const userRole = staff?.role || 'Admin'
+  const access = await getEffectivePermissions()
 
   return (
     <div className="w-full">
@@ -23,7 +24,8 @@ export default async function LeadsPage() {
         userRole={userRole} 
         initialStatuses={leadStatuses || []}
         initialSources={leadSources || []}
-        canEditFollowUps={(await checkAccess('leads')) === 'edit'}
+        canEdit={access.leads === 'edit'}
+        canViewWhatsapp={access.whatsapp === 'view' || access.whatsapp === 'edit'}
       />
     </div>
   )

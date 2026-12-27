@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { whatsappSourceHint } from '@/lib/lead-attribution'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
+import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
 import { createClient } from '@supabase/supabase-js'
 
 // We use the service role key to bypass RLS for webhook operations
@@ -8,13 +9,15 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
+const botSource = 'WhatsApp Bot'
+const botSourceWithHint = 'WhatsApp Bot | Google Ads (website message hint)'
 
 async function findLatestLeadByPhone(canonicalPhone: string) {
   const candidateLimit = 500
   const candidatePattern = `%${canonicalPhone.replace(/\D/g, '').slice(-10).split('').join('%')}%`
   const { data: candidates, error } = await supabase
     .from('leads')
-    .select('id, phone, bot_interactions_count')
+    .select('id, phone, name, bot_interactions_count')
     .ilike('phone', candidatePattern)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -38,29 +41,30 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
     const existingLead = await findLatestLeadByPhone(canonicalPhone)
 
     if (existingLead) {
-      // Increment interaction count and bump to top of CRM leads
-      const newCount = (existingLead.bot_interactions_count || 1) + 1
-      const now = new Date().toISOString()
-      
-      const updatePayload: Record<string, any> = { 
-        bot_interactions_count: newCount,
-        updated_at: now,
-        created_at: now, // Bump lead to the top of CRM leads list
+      // The WhatsApp dashboard sorts by updated_at. Sales reports use created_at
+      // and the original message contains the enquiry and its ad attribution.
+      // recordIncomingWhatsApp keeps each follow-up in the activity timeline.
+      const updatePayload: Record<string, string | number> = {
+        bot_interactions_count: (existingLead.bot_interactions_count || 1) + 1,
+        updated_at: new Date().toISOString(),
       }
 
-      if (name && name !== 'WhatsApp User') {
-        updatePayload.name = name
+      const savedName = existingLead.name?.trim()
+      const profileName = typeof name === 'string' ? name.trim() : ''
+      if ((!savedName || savedName === 'WhatsApp User') && profileName && profileName !== 'WhatsApp User') {
+        updatePayload.name = profileName
       }
 
-      if (incomingMessage) {
-        updatePayload.message = `Latest WhatsApp message: "${incomingMessage}"`
-      }
-
-      await supabase
+      const { error } = await supabase
         .from('leads')
         .update(updatePayload)
         .eq('id', existingLead.id)
-        
+      if (error) {
+        // A failed activity counter must not prevent a buyer's callback request.
+        console.error('Could not refresh WhatsApp lead activity')
+        return existingLead
+      }
+
       // Lead already exists, return updated record
       return { ...existingLead, ...updatePayload }
     }
@@ -73,7 +77,7 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
         phone: canonicalPhone,
         email: `${phone}@whatsapp.lead`,
         message: 'Unverified WhatsApp contact — buying interest has not been confirmed.',
-        source_page: whatsappSourceHint(incomingMessage) ? 'WhatsApp Bot | Google Ads (website message hint)' : 'WhatsApp Bot',
+        source_page: whatsappSourceHint(incomingMessage) ? botSourceWithHint : botSource,
         status: 'new'
       })
       .select()
@@ -85,6 +89,30 @@ export async function upsertWhatsAppLead(phone: string, name: string, incomingMe
   } catch (error) {
     console.error('Error in upsertWhatsAppLead:', error)
     return null
+  }
+}
+
+// Only after a verified project prefill or callback. Keep the first project on
+// the lead, preserve sales edits, and never turn interest into a conversion.
+export async function recordShabadInterest(leadId: string, directEnquiry: boolean) {
+  try {
+    const project = COLLABORATE_COUNTY.sanityName
+    const update = supabase.from('leads')
+      .update({ project, location: COLLABORATE_COUNTY.locality })
+      .eq('id', leadId)
+      .in('source_page', [botSource, botSourceWithHint])
+      .is('project', null)
+      .is('location', null)
+    const results = await Promise.all([
+      update,
+      ...(directEnquiry ? [supabase.from('lead_activities').insert({
+        lead_id: leadId, activity_type: 'Project Enquiry', details: project,
+      })] : []),
+    ])
+    if (results.some(result => result.error)) console.error('Could not save all Shabad enquiry context')
+  } catch {
+    // Reporting failures must not prevent the menu or an authorised callback.
+    console.error('Could not save Shabad enquiry context')
   }
 }
 
@@ -115,14 +143,24 @@ export async function triggerSalesNotification(phone: string, project: string) {
 }
 
 /** Preserve evidence once per provider message; do not qualify the contact. */
-export async function recordIncomingWhatsApp(leadId: string, messageId: string, details: string): Promise<boolean> {
+export async function recordIncomingWhatsApp(leadId: string, messageId: string, details: string, activityType = 'Incoming WhatsApp message'): Promise<boolean> {
   const hash = createHash('sha256').update(`whatsapp:${messageId}`).digest('hex')
   const id = `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`
   const { error } = await supabase.from('lead_activities').insert({
-    id, lead_id: leadId, activity_type: 'Incoming WhatsApp message', details
+    id, lead_id: leadId, activity_type: activityType, details
   })
   // Provider retries must not create another copy of the evidence.
   if (error && error.code === '23505') return false
   if (error) throw new Error('Could not preserve incoming WhatsApp evidence')
   return true
+}
+
+/**
+ * A notice from WhatsApp itself (the person changed number or account). Kept on a lead we already have;
+ * it never creates a lead. Its own activity type keeps it from opening the free 24-hour reply window.
+ */
+export async function recordWhatsAppNotice(phone: string, messageId: string, details: string): Promise<void> {
+  const canonicalPhone = canonicalPhoneNumber(phone)
+  const lead = canonicalPhone ? await findLatestLeadByPhone(canonicalPhone) : null
+  if (lead) await recordIncomingWhatsApp(lead.id, messageId, details, 'WhatsApp Notice')
 }
