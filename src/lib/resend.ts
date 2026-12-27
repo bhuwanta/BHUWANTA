@@ -123,8 +123,8 @@ export async function sendUserCredentials(to: string, name: string, role: string
         <h2>Welcome to Bhuwanta CRM, ${name || 'User'}!</h2>
         <p>An administrator has created a <strong>${role}</strong> account for you.</p>
         
-        <p style="margin: 20px 0;">Please click the button below to set your password and access your account:</p>
-        <p><a href="${inviteLink}" style="display: inline-block; padding: 12px 24px; background-color: #c4a55a; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Set Password & Log In</a></p>
+        <p style="margin: 20px 0;">Please click the button below to set your password. Then log in with this email address and your new password. The link works once, for 1 hour.</p>
+        <p><a href="${inviteLink}" style="display: inline-block; padding: 12px 24px; background-color: #c4a55a; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Set Password</a></p>
 
         <p style="color: #5a6a82; font-size: 14px; margin-top: 30px;">
           If the button doesn't work, you can copy and paste this link into your browser:<br/>

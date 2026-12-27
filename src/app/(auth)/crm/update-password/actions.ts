@@ -30,6 +30,12 @@ export async function updatePassword(formData: FormData) {
     return { error: 'You must be logged in via a reset link to change your password. The link may have expired.' }
   }
 
+  // The browser may hold someone else's session (an admin opening a colleague's
+  // link). Only change the password of the account the link was opened for.
+  if (formData.get('userId') !== user.id) {
+    return { error: 'This page no longer matches the link you opened. Please open the link from your email again.' }
+  }
+
   // Update password
   const { error } = await supabase.auth.updateUser({
     password: password

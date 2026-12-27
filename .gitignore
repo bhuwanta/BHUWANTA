@@ -36,6 +36,7 @@
 !/tests/branding-assets.test.mjs
 !/tests/whatsapp-message-text.test.mjs
 !/tests/whatsapp-report-log.test.mjs
+!/tests/crm-invite-link.test.mjs
 
 # next.js
 /.next/
