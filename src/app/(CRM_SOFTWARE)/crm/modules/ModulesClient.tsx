@@ -29,6 +29,8 @@ import AccessControl from './components/AccessControl'
 import LeadStatusManager from './components/LeadStatusManager'
 import LeadSourceManager from './components/LeadSourceManager'
 import type { LeadSource } from './lead-sources-actions'
+import LeadAgentManager from './components/LeadAgentManager'
+import type { LeadAgent } from './lead-agents-actions'
 import Alerts from './components/Alerts'
 import MessageTemplates from './components/MessageTemplates'
 import SmtpAccounts from './components/SmtpAccounts'
@@ -44,13 +46,14 @@ interface ModulesClientProps {
   users: any[]
   initialLeadStatuses?: LeadStatus[]
   initialLeadSources?: LeadSource[]
+  initialLeadAgents?: LeadAgent[]
   initialTemplates?: MessageTemplate[]
   templatesConfigured?: boolean
   isSuperAdmin?: boolean
   adminEmail?: string
 }
 
-export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
+export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialLeadAgents = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
   const [otpEnabled, setOtpEnabled] = useState(initialOtpEnabled)
   const [isPending, startTransition] = useTransition()
   
@@ -444,6 +447,11 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       {/* Lead sources: drive the Leads page source filter + dropdown */}
       <div className="mb-6">
         <LeadSourceManager initialSources={initialLeadSources} />
+      </div>
+
+      {/* Agent names: the dropdown on the lead form at leads.bhuwanta.com */}
+      <div className="mb-6">
+        <LeadAgentManager initialAgents={initialLeadAgents} />
       </div>
 
       {/* Message templates: created here, reviewed by WhatsApp, used in the Bulk Sender */}

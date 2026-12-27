@@ -17,6 +17,7 @@ export async function getLeads(
   filters?: {
     searchQuery?: string,
     sources?: string[],
+    agent?: string,
     status?: string,
     statuses?: string[],
     startDate?: string,
@@ -39,7 +40,7 @@ export async function getLeads(
     const cleanSearch = filters.searchQuery.replace(/[,()"]/g, ' ').replace(/\s+/g, ' ').trim();
     if (cleanSearch) {
       const q = `%${cleanSearch}%`;
-      query = query.or(`name.ilike.${q},email.ilike.${q},phone.ilike.${q},project.ilike.${q}`);
+      query = query.or(`name.ilike.${q},email.ilike.${q},phone.ilike.${q},project.ilike.${q},referred_by.ilike.${q}`);
     }
   }
 
@@ -66,6 +67,9 @@ export async function getLeads(
     if (filters.sources.includes('whatsapp')) orParts.push('whatsapp_at.not.is.null')
     if (orParts.length) query = query.or(orParts.join(','))
   }
+
+  // Apply Agent (the name chosen on the lead form)
+  if (filters?.agent) query = query.eq('referred_by', filters.agent)
 
   // Apply Dates (Anchored explicitly to Indian Standard Time Asia/Kolkata +05:30)
   // Prevents UTC day-shift bugs on production Vercel servers where selecting e.g. 24th pulled in 25th early morning leads

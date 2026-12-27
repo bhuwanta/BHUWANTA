@@ -131,7 +131,7 @@ test('Modules opens for someone without Users access', async () => {
   const page = load(CRM + 'modules/page.tsx', {
     './ModulesClient': {}, '@/lib/otp-config': { getOtpDownloadEnabled: async () => true }, '@/lib/auth/permissions': p.permissions,
     './actions': { getReportRecipients: list, getWaRecipients: list, getLeadStatuses: list, getAlertRecipients: list },
-    './lead-sources-actions': { getLeadSources: list }, './templates-actions': { getMessageTemplates: list },
+    './lead-sources-actions': { getLeadSources: list }, './lead-agents-actions': { getLeadAgents: list }, './templates-actions': { getMessageTemplates: list },
     '../users/actions': { getRoles: usersOnly, listAdminUsers: usersOnly }, 'react/jsx-runtime': { jsx: () => null },
   })
   assert.equal(await landing(() => page.default()), 'opens')

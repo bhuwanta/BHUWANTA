@@ -19,6 +19,17 @@ export const contactRateLimiter = redis
     })
   : null
 
+// Agent lead form (leads.bhuwanta.com): higher than the contact form because a whole
+// office of agents can share one internet connection.
+export const agentLeadRateLimiter = redis
+  ? new Ratelimit({
+      redis,
+      limiter: Ratelimit.slidingWindow(60, '1 h'),
+      analytics: true,
+      prefix: 'ratelimit:agent-lead',
+    })
+  : null
+
 // Cache helpers
 export async function getCachedData<T>(
   key: string,

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
+import { STANDALONE_HOSTS } from '@/lib/standalone-hosts'
+import { getSiteUrl } from '@/lib/site-url'
 
 // Only the CRM, the real-estate software and the API need the Supabase
 // session: every auth rule in updateSession is for those paths. Running it for
@@ -9,6 +11,19 @@ const SESSION_PREFIXES = ['/crm', '/REALESTATE_SOFTWARE', '/api']
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // leads. and receipt.bhuwanta.com each open one page. Any other page opened there goes to the
+  // main website, so the site and the CRM never appear twice under a second address.
+  const page = STANDALONE_HOSTS[request.headers.get('host')?.toLowerCase().split(':')[0] ?? '']
+  if (page) {
+    if (pathname === '/') return NextResponse.rewrite(new URL(page + request.nextUrl.search, request.url))
+    if (pathname !== page && request.headers.get('accept')?.includes('text/html')) {
+      // Set the path on the main address instead of joining text: "//other.com" would otherwise leave our site.
+      const target = new URL(getSiteUrl())
+      target.pathname = pathname
+      target.search = request.nextUrl.search
+      return NextResponse.redirect(target)
+    }
+  }
   // Public branding assets (logos, favicons, apple touch icon) must never trigger a Supabase Auth round-trip.
   if (pathname.startsWith('/api/branding')) {
     return NextResponse.next()
