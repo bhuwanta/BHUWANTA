@@ -66,3 +66,21 @@ test('a password is changed only for the account the link was opened for', async
   assert.equal((await run()).changed, 0)
   assert.deepEqual(await run('super-admin'), { changed: 1, error: undefined })
 })
+
+test('account emails share one look and sender name, and names cannot inject HTML', async () => {
+  const env = { RESEND_API_KEY: 'x', RESEND_FROM_EMAIL: 'Info <info@example.test>' }
+  const sent = []
+  const mail = load('lib/resend', {
+    resend: { Resend: class { emails = { send: async m => { sent.push(m); return { error: null } } } } },
+    '@/lib/emails/crm-account': load('lib/emails/crm-account', {}, env),
+  }, env)
+  await mail.sendUserCredentials('a@example.test', '<b>Eve</b>', 'Telecaller', 'https://link.test/?a=1&type=recovery')
+  await mail.sendPasswordResetLink('a@example.test', 'https://link.test/')
+  for (const m of sent) {
+    assert.equal(m.from, 'Bhuwanta CRM <info@example.test>')
+    assert.match(m.html, /background-color: #0f1d33[\s\S]*logo\.png[\s\S]*background-color: #c4a55a/)
+  }
+  assert.ok(sent[0].html.includes('&lt;b&gt;Eve') && !sent[0].html.includes('<b>Eve'))
+  assert.ok(sent[0].html.includes('href="https://link.test/?a=1&amp;type=recovery"'))
+  assert.match(sent[0].html, /<strong[^>]*>Telecaller<\/strong>/)
+})
