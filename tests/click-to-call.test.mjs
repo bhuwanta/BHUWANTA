@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import QRCode from 'qrcode'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -502,4 +503,16 @@ test('everyone sees only their own phone: one paired again with another login le
   c.access.user = 'boss'
   assert.equal((await c.actions.getMyPhone()).id, second.row.id)
   assert.equal(other.row.revoked_at, null, 'other phones are left alone')
+})
+
+// --- Download app ------------------------------------------------------------------------------
+test('Download app gives the version that was last built', async () => {
+  const read = (p) => readFileSync(resolve(root, p), 'utf8')
+  const version = /versionName = "([\d.]+)"/.exec(read('mobile-caller/app/build.gradle.kts'))[1]
+  const app = read('src/lib/calls/app-download.ts')
+  assert.ok(app.includes(`version: '${version}'`) && app.includes(`Bhuwanta-Caller-${version}.apk`), 'copy the new APK to public/downloads and change app-download.ts')
+  assert.equal(readFileSync(resolve(root, 'public/downloads/bhuwanta-caller.apk')).subarray(0, 2).toString(), 'PK')
+  const qr = await QRCode.toString('https://bhuwanta.com/downloads/bhuwanta-caller.apk', { type: 'svg', margin: 1, color: { dark: '#0f1d33', light: '#ffffff' } })
+  const drawing = (svg) => svg.slice(svg.indexOf('<svg')).trim()
+  assert.equal(drawing(read('public/downloads/bhuwanta-caller-qr.svg')), drawing(qr), 'the QR code must open the download')
 })

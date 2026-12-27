@@ -11,6 +11,7 @@ import FollowUpDialog from '@/components/FollowUpDialog'
 import CallDialog from '@/components/calls/CallDialog'
 import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
 import MyPhone from '@/components/calls/MyPhone'
+import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
@@ -749,6 +750,7 @@ export default function LeadsClient({
           )}
 
           {canEdit && <MyPhone open={isPhoneOpen} onOpen={() => setIsPhoneOpen(true)} onClose={() => setIsPhoneOpen(false)} />}
+          {canEdit && <DownloadApp />}
 
           {canEditDetails && (
             <button

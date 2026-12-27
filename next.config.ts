@@ -72,6 +72,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // The staff calling app: opened as an Android app on phones, always the newest one, not for search engines
+        source: '/downloads/bhuwanta-caller.apk',
+        headers: [
+          { key: 'Content-Type', value: 'application/vnd.android.package-archive' },
+          { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
       ...['/shabad-open-plots', '/projects/arudra'].map((source) => ({
         // Tag Assistant needs its opener connection on these public test pages.
         // Keep strict isolation for normal visits and all authenticated routes.
