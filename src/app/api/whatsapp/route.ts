@@ -441,7 +441,7 @@ export async function POST(request: Request) {
             `Project Details`,
             countySelection?.project.name === selectedProjectName
               ? shabadPriceReply(session.shabadPlot, session.shabadSize) + (direct ? POLICY_LINE : '')
-              : `You selected *${displayProjectName(selectedProjectName)}*.\n\nWhat would you like to do next?`,
+              : `You selected *${displayProjectName(selectedProjectName)}*.\n\nPlease tap the *Select Option* button below to choose an option.`,
             "Select Option",
             options
           )

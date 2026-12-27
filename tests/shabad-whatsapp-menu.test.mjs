@@ -255,9 +255,9 @@ test('a fresh project selection shows prices just once and leaves sales alerts t
 
 test('other projects, stale selections and typed command text never receive the Shabad price reply', async () => {
   for (const [config, expected] of [
-    [{ selection: select('proj_' + arudra.name) }, /What would you like to do next/],
-    [{ hidden: true }, /What would you like to do next/], [{ projects: [project, project] }, /What would you like to do next/],
-    [{ projects: [{ ...project, area: 'Other' }] }, /What would you like to do next/],
+    [{ selection: select('proj_' + arudra.name) }, /tap the \*Select Option\* button below/],
+    [{ hidden: true }, /tap the \*Select Option\* button below/], [{ projects: [project, project] }, /tap the \*Select Option\* button below/],
+    [{ projects: [{ ...project, area: 'Other' }] }, /tap the \*Select Option\* button below/],
     [{ projects: [arudra] }, /isn't available right now[^]*choose another project/],
     [{ selection: 'proj_' + project.name }, /type 'Hi' anytime/],
   ]) {
