@@ -1,23 +1,37 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { MessageCircle, Download, PhoneCall, X, Clock, ShieldAlert } from 'lucide-react'
+import { MessageCircle, Download, PhoneCall, X, Clock } from 'lucide-react'
 import { getWhatsappLeadsWithActivity } from './actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
+import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
 
-export default function WhatsappDashboardClient({ 
+type WhatsAppActivity = { activity_type: string; details: string; created_at: string }
+type WhatsAppLead = {
+  id: string
+  name: string
+  phone: string
+  bot_interactions_count: number
+  updated_at: string
+  lead_activities: WhatsAppActivity[]
+}
+
+function isDirectShabad(activity: WhatsAppActivity) {
+  return activity.activity_type === 'Project Enquiry' && activity.details === COLLABORATE_COUNTY.sanityName
+}
+
+export default function WhatsappDashboardClient({
   initialLeads, 
   totalCount = 0, 
   initialAnalytics,
-  userRole 
 }: { 
-  initialLeads: any[], 
+  initialLeads: WhatsAppLead[],
   totalCount?: number, 
   initialAnalytics?: { totalLeads: number, totalInteractions: number, totalCallbacks: number },
   userRole: string 
 }) {
   const [leads, setLeads] = useState(initialLeads)
-  const [selectedLead, setSelectedLead] = useState<any | null>(null)
+  const [selectedLead, setSelectedLead] = useState<WhatsAppLead | null>(null)
   
   const [currentPage, setCurrentPage] = useState(1)
   const [totalLeadsCount, setTotalLeadsCount] = useState(totalCount || initialLeads.length)
@@ -89,15 +103,17 @@ export default function WhatsappDashboardClient({
       
       // Get all downloaded items
       const downloads = activities
-        .filter((a: any) => a.activity_type.includes('Downloaded'))
-        .map((a: any) => ({ type: a.activity_type, project: a.details }))
+        .filter(a => a.activity_type.includes('Downloaded'))
+        .map(a => ({ type: a.activity_type, project: a.details }))
 
       // Check for callback
-      const requestedCallback = activities.some((a: any) => a.activity_type === 'Requested Callback')
+      const requestedCallback = activities.some(a => a.activity_type === 'Requested Callback')
 
-      // Get latest area and project
-      const latestArea = activities.slice().reverse().find((a: any) => a.activity_type === 'Area Selected')?.details || '-'
-      const latestProject = activities.slice().reverse().find((a: any) => a.activity_type === 'Project Selected')?.details || '-'
+      // A project-specific message skips the area and project menus.
+      const recent = activities.slice().reverse()
+      const area = recent.find(a => a.activity_type === 'Area Selected' || isDirectShabad(a))
+      const latestArea = area && isDirectShabad(area) ? COLLABORATE_COUNTY.locality : area?.details || '-'
+      const latestProject = recent.find(a => a.activity_type === 'Project Selected' || isDirectShabad(a))?.details || '-'
 
       // Last active
       const lastActive = activities.length > 0 ? activities[activities.length - 1].created_at : lead.updated_at
@@ -215,7 +231,7 @@ export default function WhatsappDashboardClient({
                       <td className="px-3 py-2">
                         {lead.downloads.length > 0 ? (
                           <div className="flex flex-col gap-1.5">
-                            {lead.downloads.slice(0, 2).map((d: any, idx: number) => (
+                            {lead.downloads.slice(0, 2).map((d, idx) => (
                               <div key={idx} className="flex items-center gap-1.5 text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded max-w-[220px]" title={`${d.type.replace('Downloaded ', '')} (${d.project})`}>
                                 <Download className="h-3 w-3 flex-shrink-0" />
                                 <span className="truncate">{d.type.replace('Downloaded ', '')} ({d.project})</span>
@@ -314,7 +330,7 @@ export default function WhatsappDashboardClient({
                     <span className="text-xs text-[#5a6a82]">Downloads</span>
                     {lead.downloads.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
-                        {lead.downloads.map((d: any, idx: number) => (
+                        {lead.downloads.map((d, idx) => (
                           <div key={idx} className="flex items-center gap-1 text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100 max-w-full">
                             <Download className="h-3 w-3 flex-shrink-0" />
                             <span className="truncate">{d.type.replace('Downloaded ', '')} ({d.project})</span>

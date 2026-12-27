@@ -39,11 +39,15 @@ export async function sendContactNotification(lead: {
     'bhuwanta9@gmail.com'
   ]))
 
+  const shabadEnquiry = lead.location === 'Shabad' && lead.project?.trim().toUpperCase().startsWith('COLLABORATE COUNTY')
+    && (lead.sourcePage?.includes('/shabad-open-plots') || lead.sourcePage === 'WhatsApp | Shabad')
+  const visitRequested = shabadEnquiry && lead.enquiryType === 'Site Visit'
+
   const { data, error } = await resend.emails.send({
     from: FROM_EMAIL,
     to: emailsToNotify,
     ...(lead.email ? { replyTo: lead.email } : {}),
-    subject: `New Lead: ${lead.name} — ${lead.project || 'General Inquiry'}`,
+    subject: `${visitRequested ? 'Site visit requested' : 'New Lead'}: ${lead.name} — ${lead.project || 'General Inquiry'}`,
     html: `
       <h2>New Lead from ${escapeHtml(lead.sourcePage || 'Website')}</h2>
       <table style="text-align: left; border-collapse: collapse; width: 100%;">
@@ -57,6 +61,11 @@ export async function sendContactNotification(lead: {
         <tr><td style="padding: 8px; font-weight: bold;">Source:</td><td style="padding: 8px;">${escapeHtml(lead.sourcePage || 'Website')}</td></tr>
         ${lead.referredBy ? `<tr><td style="padding: 8px; font-weight: bold;">Referred By:</td><td style="padding: 8px;">${escapeHtml(lead.referredBy)}</td></tr>` : ''}
       </table>
+      ${shabadEnquiry ? `<h3>Shabad sales follow-up</h3>
+        <p>When staffed, aim to reply within five minutes. Confirm the buyer’s preferred size, total budget including fees and purchase timeline.</p>
+        <p>Check availability before sharing a written quote with plot number, facing, area, road width, rate and itemised charges.</p>
+        <p>${visitRequested ? 'The requested visit is pending. Confirm a staffed time and send the meeting point before the buyer travels.' : 'If the buyer wants a visit, offer two staffed times and send the meeting point once agreed.'}
+        Record the agreed time, adviser and attendance in the CRM.</p>` : ''}
     `,
   })
 

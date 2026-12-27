@@ -50,6 +50,7 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
       const query = {
         select() { return query },
         eq(column, value) { filters.push(row => row[column] === value); return query },
+        is(column, value) { filters.push(row => row[column] === value); return query },
         in(column, values) { filters.push(row => values.includes(row[column])); return query },
         ilike(column, pattern) {
           assert.match(pattern, /^[%\d]+$/, 'Candidate queries must contain only digits and wildcards')
@@ -110,6 +111,27 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
 
 const lead = (id, phone, created_at = '2026-10-20T00:00:00.000Z') => ({
   id, phone, created_at, name: 'Offline fixture', status: 'new', bot_interactions_count: 1,
+})
+
+test('Shabad context only fills blank WhatsApp leads and never changes qualification or attribution', async () => {
+  const blank = { project: null, location: null, status: 'new', source_page: 'WhatsApp Bot' }
+  const originals = [
+    { ...blank, id: 'a' },
+    { ...blank, id: 'b', source_page: 'WhatsApp Bot | Google Ads (website message hint)' },
+    { ...blank, id: 'c', project: 'Arudra' },
+    { ...blank, id: 'd', location: 'Kothur' },
+    { ...blank, id: 'e', source_page: '/contact' },
+    { ...blank, id: 'f' },
+  ]
+  const { whatsapp, tables } = crmFixture(originals)
+  await whatsapp.recordShabadInterest('a', true)
+  for (const id of ['b', 'c', 'd', 'e']) await whatsapp.recordShabadInterest(id, false)
+  assert.deepEqual(tables.leads, originals.map((row, i) =>
+    i < 2 ? { ...row, project: 'COLLABORATE COUNTY', location: 'Shabad' } : row))
+  assert.equal(tables.lead_activities.length, 1)
+  assert.equal(tables.lead_activities[0].lead_id, 'a')
+  assert.equal(tables.lead_activities[0].activity_type, 'Project Enquiry')
+  assert.equal(tables.lead_activities[0].details, 'COLLABORATE COUNTY')
 })
 
 test('phone aliases preserve the country and support E.164, WhatsApp and legacy Indian formats', () => {
@@ -180,6 +202,41 @@ test('WhatsApp reuses the latest formatted enquiry and attaches activity without
   await fixture.whatsapp.logLeadActivity('971501234567', 'Offline activity', 'Offline details')
   assert.equal(fixture.tables.lead_activities.length, 1)
   assert.equal(fixture.tables.lead_activities[0].lead_id, 'newer')
+})
+
+test('a WhatsApp callback keeps the original website visit and its first-touch attribution', async () => {
+  const original = {
+    ...lead('web-visit', '+919876543210'),
+    name: 'Buyer on enquiry', project: 'COLLABORATE COUNTY', location: 'Shabad',
+    source_page: '/shabad-open-plots', enquiry_type: 'Site Visit', status: 'qualified',
+    message: 'Visit requested for Saturday, 167 sq yd. Google Ads campaign: offline-fixture.',
+  }
+  const { whatsapp, tables } = crmFixture([original])
+  const reply = 'action_callback_COLLABORATE COUNTY'
+  const result = await whatsapp.upsertWhatsAppLead('919876543210', 'Different profile name', reply)
+  assert.equal(result.id, original.id)
+  assert.ok(Number.isFinite(Date.parse(result.updated_at)))
+  assert.deepEqual(tables.leads, [{ ...original, updated_at: result.updated_at, bot_interactions_count: 2 }])
+  await whatsapp.recordIncomingWhatsApp(result.id, 'offline-provider-id', reply)
+  await whatsapp.logLeadActivity('919876543210', 'Requested Callback', original.project)
+  assert.deepEqual(tables.lead_activities.map(a => [a.lead_id, a.activity_type, a.details]), [
+    [original.id, 'Incoming WhatsApp message', reply],
+    [original.id, 'Requested Callback', original.project],
+  ])
+})
+
+test('WhatsApp enriches a missing profile name once without relabelling a returning contact as new', async () => {
+  const original = {
+    ...lead('bot', '9876543210'), name: 'WhatsApp User', source_page: 'WhatsApp Bot',
+    message: 'Unverified WhatsApp contact', status: 'contacted',
+  }
+  const { whatsapp, tables } = crmFixture([original])
+  for (const name of ['   ', 'WhatsApp User', ' Known name ', 'Later alias']) {
+    await whatsapp.upsertWhatsAppLead('919876543210', name, 'New message')
+  }
+  assert.deepEqual(tables.leads, [{
+    ...original, name: 'Known name', updated_at: tables.leads[0].updated_at, bot_interactions_count: 5,
+  }])
 })
 
 test('new WhatsApp leads store their full canonical international number', async () => {

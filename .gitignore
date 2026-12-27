@@ -34,6 +34,8 @@
 !/tests/image-display.test.mjs
 !/tests/branding-core.test.mjs
 !/tests/branding-assets.test.mjs
+!/tests/whatsapp-message-text.test.mjs
+!/tests/whatsapp-report-log.test.mjs
 
 # next.js
 /.next/
@@ -41,6 +43,21 @@
 
 # production
 /build
+
+# Android app (mobile/): installed packages, build output and signing files only.
+# The app's source is tracked on its own branch, so never ignore the whole folder.
+/mobile/node_modules/
+/mobile/android/.gradle/
+/mobile/android/**/build/
+/mobile/android/capacitor-cordova-android-plugins/
+/mobile/android/app/src/main/assets/
+/mobile/android/app/src/main/res/xml/config.xml
+/mobile/android/local.properties
+/mobile/**/*.keystore
+/mobile/**/*.jks
+/mobile/**/keystore.properties
+/mobile/**/*.apk
+/mobile/**/*.aab
 
 # misc
 .DS_Store
