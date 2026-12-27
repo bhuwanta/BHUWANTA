@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, Play } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -13,7 +13,8 @@ import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
 import MyPhone from '@/components/calls/MyPhone'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
-import { isFollowUpActivity } from '@/lib/lead-follow-up'
+import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
+import { activeLabel } from '@/lib/lead-activity'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
 import { normalizeIndianPhoneInput } from '@/lib/phone-input'
@@ -226,8 +227,8 @@ export default function LeadsClient({
   const isExportingCsvRef = useRef(false)
   
   // Sort State
-  type SortField = 'created_at' | 'name' | 'phone' | 'source_page' | 'status'
-  const [sortField, setSortField] = useState<SortField>('created_at')
+  type SortField = 'last_active_at' | 'name' | 'phone' | 'source_page' | 'status'
+  const [sortField, setSortField] = useState<SortField>('last_active_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
   useEffect(() => {
@@ -300,8 +301,8 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
-  // The message (WhatsApp History) icon in Actions appears on every lead that came from WhatsApp, with or without a source filter
-  const hasWhatsappHistory = (lead: any) => /whatsapp/i.test(lead.source_page || '')
+  // The message (WhatsApp History) icon in Actions appears on every lead with a WhatsApp chat, whatever its source
+  const hasWhatsappHistory = (lead: any) => !!lead.whatsapp_at || /whatsapp/i.test(lead.source_page || '')
 
   // Call counts for the leads on screen. Ids only, so a status change does not load them again.
   const leadIdsOnScreen = leads.map((l: any) => l.id).join(',')
@@ -557,9 +558,11 @@ export default function LeadsClient({
 
     // Compare complete identities, including historically formatted phone values.
     setLeads(prevLeads => prevLeads.map(l => {
-      if (l.id === id) return { ...l, status: newStatus }
+      // A new status also answers a waiting callback request (the database does the same).
+      const changed = { ...l, status: newStatus, callback_requested_at: (l.status || 'new') === newStatus ? l.callback_requested_at : null }
+      if (l.id === id) return changed
       if (canonicalPhone && canonicalPhoneNumber(l.phone || '') === canonicalPhone) {
-        return { ...l, status: newStatus }
+        return changed
       }
       return l
     }))
@@ -990,8 +993,8 @@ export default function LeadsClient({
                   />
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium w-16 text-[#1e3a5f]">Sr. No</th>
-                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('created_at')}>
-                  <div className="flex items-center">Date <SortIcon field="created_at" /></div>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('last_active_at')}>
+                  <div className="flex items-center">Date <SortIcon field="last_active_at" /></div>
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
                   <div className="flex items-center">Name <SortIcon field="name" /></div>
@@ -1041,6 +1044,7 @@ export default function LeadsClient({
                           minute: '2-digit'
                         })}
                       </div>
+                      {activeLabel(lead) && <div className="mt-0.5 text-xs font-semibold text-emerald-700">{activeLabel(lead)}</div>}
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
@@ -1096,6 +1100,11 @@ export default function LeadsClient({
                         )}
                       </select>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {lead.callback_requested_at && (
+                          <span title={`Asked for a callback on ${formatFollowUpShort(lead.callback_requested_at)}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
+                            <PhoneIncoming className="h-3.5 w-3.5 shrink-0" /> Callback requested
+                          </span>
+                        )}
                         {callButton(lead, 'sm')}
                         <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} />
                       </div>
@@ -1166,6 +1175,7 @@ export default function LeadsClient({
                       <div className="font-semibold text-[#0f1d33] text-base">{lead.name}</div>
                       <div className="text-sm text-[#5a6a82] mt-0.5">
                         {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
+                        {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
                       </div>
                     </div>
                   </div>
@@ -1221,6 +1231,11 @@ export default function LeadsClient({
                     )}
                   </select>
 
+                  {lead.callback_requested_at && (
+                    <span title={`Asked for a callback on ${formatFollowUpShort(lead.callback_requested_at)}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
+                      <PhoneIncoming className="h-3.5 w-3.5 shrink-0" /> Callback requested
+                    </span>
+                  )}
                   {callButton(lead, 'md')}
                   <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 

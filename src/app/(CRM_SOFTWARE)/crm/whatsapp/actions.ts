@@ -3,20 +3,22 @@
 import { createClient } from '@/lib/supabase/server'
 import { requireCrmAction } from '@/lib/auth/permissions'
 
+const FROM_WHATSAPP = 'source_page.ilike.%whatsapp%,whatsapp_at.not.is.null'
+
 export async function getWhatsappLeadsWithActivity(page: number = 1, limit: number = 50) {
   try { await requireCrmAction('whatsapp') } catch { return { data: [], count: 0, error: 'You do not have permission to view this.' } }
   const supabase = await createClient()
   const from = (page - 1) * limit
   const to = from + limit - 1
   
-  // Fetch leads where source_page contains whatsapp, and join their activities
+  // Everyone from WhatsApp, and everyone else who has written to us there, with their activities
   const { data, error, count } = await supabase
     .from('leads')
     .select(`
       *,
       lead_activities (*)
     `, { count: 'exact' })
-    .ilike('source_page', '%whatsapp%')
+    .or(FROM_WHATSAPP)
     .order('updated_at', { ascending: false })
     .range(from, to)
 
@@ -49,7 +51,7 @@ export async function getWhatsappAnalytics() {
       id,
       lead_activities ( activity_type )
     `, { count: 'exact' })
-    .ilike('source_page', '%whatsapp%')
+    .or(FROM_WHATSAPP)
 
   if (!data) return { totalLeads: 0, totalInteractions: 0, totalCallbacks: 0 }
 

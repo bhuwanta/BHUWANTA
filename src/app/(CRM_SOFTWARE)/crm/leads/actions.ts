@@ -62,6 +62,8 @@ export async function getLeads(
     filters.sources.forEach(k => { if (!known.has(k)) terms.push(k) })  // fallback: legacy keys
     terms.forEach(t => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) orParts.push(`source_page.ilike.%${c}%`) })
     if (filters.sources.includes('unassigned')) orParts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
+    // Someone who first came from the website and later wrote on WhatsApp belongs here too.
+    if (filters.sources.includes('whatsapp')) orParts.push('whatsapp_at.not.is.null')
     if (orParts.length) query = query.or(orParts.join(','))
   }
 
@@ -83,7 +85,8 @@ export async function getLeads(
   }
 
   // Apply Sorting
-  const sortField = filters?.sortField || 'created_at';
+  // Latest activity first, so a returning customer is not buried under the day their lead was created
+  const sortField = filters?.sortField || 'last_active_at';
   const ascending = filters?.sortOrder === 'asc';
   query = query.order(sortField, { ascending });
 
