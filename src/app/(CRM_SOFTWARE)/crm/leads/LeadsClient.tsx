@@ -25,8 +25,8 @@ import { useRef } from 'react'
 import { toast } from 'sonner'
 import ExportLeadsModal from './components/ExportLeadsModal'
 
-/** Who sent the lead: the agent on the lead form, or "Referred by" from the website form. */
-const referredLabel = (lead: any) => `${lead.source_page === AGENT_LEAD_SOURCE ? 'Agent' : 'Referred by'}: ${lead.referred_by}`
+/** Whose lead it is: an agent from the list or the lead form, or "Referred by" typed on the website form. */
+const referredLabel = (lead: any, agentNames: string[]) => `${lead.source_page === AGENT_LEAD_SOURCE || agentNames.includes(lead.referred_by) ? 'Agent' : 'Referred by'}: ${lead.referred_by}`
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -113,6 +113,7 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
+  agents = [],
   agentNames = [],
   canEdit = false,
   canViewWhatsapp = false,
@@ -133,7 +134,9 @@ export default function LeadsClient({
   canManageRecordings?: boolean
   userId?: string
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
-  /** Agents to choose from in the Agent filter */
+  /** Agents a lead can be given to */
+  agents?: string[]
+  /** Agents to choose from in the Agent filter: also removed ones who still have leads */
   agentNames?: string[]
 }) {
   const router = useRouter()
@@ -153,6 +156,7 @@ export default function LeadsClient({
   const [formStatus, setFormStatus] = useState('new')
   const [formSource, setFormSource] = useState('Unassigned')
   const [formNotes, setFormNotes] = useState('')
+  const [formAgent, setFormAgent] = useState('')
   useEffect(() => { getLeadFormOptions().then(setFormOptions).catch(() => {}) }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -295,7 +299,7 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
-    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormStatus('new'); setFormSource('Unassigned')
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormStatus('new'); setFormSource('Unassigned')
     setError('')
     setIsModalOpen(true)
   }
@@ -303,7 +307,9 @@ export default function LeadsClient({
   const openEditModal = (lead: any) => {
     setEditingLead(lead)
     setFormLocation(lead.location || ''); setFormProject(lead.project || ''); setFormStatus(lead.status || 'new'); setFormSource(lead.source_page || 'Unassigned')
-    setFormPhone(normalizeIndianPhoneInput(String(lead.phone || '')).slice(-10)); setFormNotes(lead.message || '')
+    // A number from another country keeps its whole code; cutting it to 10 digits would break it
+    const phone = String(lead.phone || '').trim()
+    setFormPhone(/^\+(?!91)/.test(phone) ? `+${phone.replace(/\D/g, '')}` : normalizeIndianPhoneInput(phone).slice(-10)); setFormNotes(lead.message || ''); setFormAgent(lead.referred_by || '')
     setError('')
     setIsModalOpen(true)
   }
@@ -1088,7 +1094,7 @@ export default function LeadsClient({
                           </span>
                         )}
                       </div>
-                      {lead.referred_by && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{referredLabel(lead)}</div>}
+                      {lead.referred_by && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{referredLabel(lead, agentNames)}</div>}
                     </td>
                     <td className="px-3 py-2">
                       <div className="text-[#0f1d33] whitespace-nowrap">{lead.phone || '-'}</div>
@@ -1211,7 +1217,7 @@ export default function LeadsClient({
                         {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                         {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
                       </div>
-                      {lead.referred_by && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{referredLabel(lead)}</div>}
+                      {lead.referred_by && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{referredLabel(lead, agentNames)}</div>}
                     </div>
                   </div>
                   {lead.bot_interactions_count > 1 && (
@@ -1559,28 +1565,31 @@ export default function LeadsClient({
                   />
                 </div>
                 <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-[#0f1d33] mb-1">Email *</label>
+                  <label htmlFor="email" className="block text-sm font-medium text-[#0f1d33] mb-1">Email</label>
                   <input
                     type="email"
                     name="email"
                     id="email"
-                    required
                     defaultValue={editingLead?.email}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="phone" className="mb-1 flex items-center justify-between text-sm font-medium text-[#0f1d33]">Phone <span className="text-xs font-normal text-[#8a99ad]">{formPhone.length}/10</span></label>
+                  <label htmlFor="phone" className="mb-1 flex items-center justify-between text-sm font-medium text-[#0f1d33]">Phone <span className="text-xs font-normal text-[#8a99ad]">{formPhone.startsWith('+') ? 'With country code' : `${formPhone.length}/10`}</span></label>
                   <input
                     type="tel"
                     name="phone"
                     id="phone"
-                    inputMode="numeric"
-                    maxLength={10}
-                    pattern="[0-9]{10}"
-                    title="Enter a 10-digit mobile number"
+                    inputMode="tel"
+                    maxLength={20}
+                    pattern="[0-9]{10}|\+[0-9]{8,15}"
+                    title="Enter a 10-digit mobile number, or + and the country code for other countries"
                     value={formPhone}
-                    onChange={(e) => setFormPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '')
+                      if (!e.target.value.trim().startsWith('+')) setFormPhone(digits.slice(0, 10))
+                      else setFormPhone(/^91\d{10}$/.test(digits) ? digits.slice(2) : `+${digits.slice(0, 15)}`)
+                    }}
                     className="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f]"
                   />
                 </div>
@@ -1603,6 +1612,11 @@ export default function LeadsClient({
                   <label htmlFor="project" className="block text-sm font-medium text-[#0f1d33] mb-1">Project</label>
                   <CrmSelect name="project" ariaLabel="Project" placeholder="Select project" value={formProject} onChange={setFormProject} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
                     options={[{ value: '', label: 'Select project' }, ...(formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) ? [{ value: formProject, label: formProject }] : []), ...formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => ({ value: p.name, label: p.name }))]} />
+                </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="agent" className="block text-sm font-medium text-[#0f1d33] mb-1">Agent</label>
+                  <CrmSelect name="agent" ariaLabel="Agent" value={formAgent} onChange={setFormAgent} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={[{ value: '', label: 'Not assigned' }, ...(formAgent && !agents.includes(formAgent) ? [{ value: formAgent, label: formAgent }] : []), ...agents.map((n) => ({ value: n, label: n }))]} />
                 </div>
                               </div>
               

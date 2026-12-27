@@ -107,6 +107,17 @@ export async function getLeads(
   return { data, count: count || 0 }
 }
 
+/** An agent can be anyone on the list (Modules → Agent Names), or whoever the lead already has. */
+async function agentAllowed(name: string, leadId?: string): Promise<boolean> {
+  if (!name) return true
+  const db = createServiceClient()
+  const { data: listed } = await db.from('lead_agents').select('id').eq('name', name).is('removed_at', null).limit(1)
+  if (listed?.length) return true
+  if (!leadId) return false
+  const { data: lead } = await db.from('leads').select('referred_by').eq('id', leadId).maybeSingle()
+  return lead?.referred_by === name
+}
+
 export async function createLead(formData: FormData) {
   const no = await refused('leads', 'edit')
   if (no) return { error: no }
@@ -124,15 +135,18 @@ export async function createLead(formData: FormData) {
   const enquiry_type = formData.get('enquiry_type') as string
   const downloaded_item = formData.get('downloaded_item') as string
 
-  if (!name || !email) {
-    return { error: 'Name and Email are required' }
+  // Leads from the agent form, WhatsApp and the website often have no email
+  if (!name || (!email && !phone)) {
+    return { error: 'Enter a name, and a phone number or an email.' }
   }
+  const agent = String(formData.get('agent') || '')
+  if (!(await agentAllowed(agent))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
 
   const { data, error } = await supabase
     .from('leads')
     .insert([{
       name,
-      email,
+      email: email || '',
       phone: phone || null,
       message: message || '',
       property_interest: property_interest || null,
@@ -141,7 +155,8 @@ export async function createLead(formData: FormData) {
       location: location || null,
       project: project || null,
       enquiry_type: enquiry_type || null,
-      downloaded_item: downloaded_item || null
+      downloaded_item: downloaded_item || null,
+      referred_by: agent || null
     }])
     .select()
 
@@ -170,15 +185,18 @@ export async function updateLead(id: string, formData: FormData) {
   const enquiry_type = formData.get('enquiry_type') as string
   const downloaded_item = formData.get('downloaded_item') as string
 
-  if (!name || !email) {
-    return { error: 'Name and Email are required' }
+  // Leads from the agent form, WhatsApp and the website often have no email
+  if (!name || (!email && !phone)) {
+    return { error: 'Enter a name, and a phone number or an email.' }
   }
+  const agent = String(formData.get('agent') || '')
+  if (!(await agentAllowed(agent, id))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
 
   const { data, error } = await supabase
     .from('leads')
     .update({
       name,
-      email,
+      email: email || '',
       phone: phone || null,
       message: message || '',
       ...(formData.has('property_interest') ? { property_interest: property_interest || null } : {}),
@@ -188,6 +206,7 @@ export async function updateLead(id: string, formData: FormData) {
       project: project || null,
       ...(formData.has('enquiry_type') ? { enquiry_type: enquiry_type || null } : {}),
       ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
+      ...(formData.has('agent') ? { referred_by: agent || null } : {}),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)

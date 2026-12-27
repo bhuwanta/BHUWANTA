@@ -29,13 +29,13 @@ export default function LeadAgentManager({ initialAgents }: { initialAgents: Lea
     e.preventDefault()
     const clean = name.trim()
     if (busy || !clean) return
-    if (await run(() => createLeadAgent(clean), `Added “${clean}”. The name now shows on the lead form.`)) setName('')
+    if (await run(() => createLeadAgent(clean), `Added “${clean}”. The name now shows on the lead form and in Edit Lead.`)) setName('')
   }
 
   async function remove(a: LeadAgent) {
     if (busy) return
-    if (!window.confirm(`Remove "${a.name}" from the lead form? Leads they already sent keep the name.`)) return
-    await run(() => deleteLeadAgent(a.id), `Removed “${a.name}” from the lead form.`)
+    if (!window.confirm(`Remove "${a.name}" from the agent list? Their leads keep the name.`)) return
+    await run(() => deleteLeadAgent(a.id), `Removed “${a.name}” from the list.`)
   }
 
   return (
@@ -46,7 +46,7 @@ export default function LeadAgentManager({ initialAgents }: { initialAgents: Lea
           <h2 className="text-lg font-medium text-[#0f1d33]">Agent Names</h2>
         </div>
         <p className="mt-1 text-sm text-[#5a6a82]">
-          These names show in the Agent name dropdown on the lead form at leads.bhuwanta.com. Removing a name doesn’t change the leads that agent already sent.
+          These names show on the lead form at leads.bhuwanta.com and in the Edit Lead popup. Removing a name doesn’t change the leads that agent already has.
         </p>
       </div>
       <div className="px-6 py-5 space-y-4">
