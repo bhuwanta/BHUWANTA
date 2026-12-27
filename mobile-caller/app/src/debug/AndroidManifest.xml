@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test builds may talk to a computer on the same network. The released app is https only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true">
+        <receiver android:name=".TestSignalReceiver" android:exported="true" />
+    </application>
+</manifest>

@@ -17,6 +17,9 @@ const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'bhuwanta_verify_2026'
 const ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID
 
+// Shown once, in the first message of a chat.
+const POLICY_LINE = '\n\nBy chatting with us you agree to our privacy policy: https://bhuwanta.com/policies'
+
 // Only the complete website and ad prefills imply a project choice. Never infer
 // consent to a callback from a greeting, attribution tag or project keyword.
 const shabadGreetings = [
@@ -337,7 +340,7 @@ export async function POST(request: Request) {
           await sendListMenu(
             senderPhone, 
             "Bhuwanta Projects", 
-            "👋 Welcome to Bhuwanta Projects.\n\nPlease choose the area you're interested in.",
+            `👋 Welcome to Bhuwanta Projects.\n\nPlease choose the area you're interested in.${POLICY_LINE}`,
             "Select Area",
             options
           )
@@ -423,7 +426,7 @@ export async function POST(request: Request) {
             senderPhone,
             `Project Details`,
             countySelection?.project.name === selectedProjectName
-              ? shabadPriceReply(session.shabadPlot, session.shabadSize)
+              ? shabadPriceReply(session.shabadPlot, session.shabadSize) + (direct ? POLICY_LINE : '')
               : `You selected *${selectedProjectName}*.\n\nWhat would you like to do next?`,
             "Select Option",
             options

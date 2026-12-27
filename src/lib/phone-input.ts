@@ -59,6 +59,19 @@ export function canonicalPhoneNumber(value: string): string | null {
   return phone?.isValid() && !phone.ext ? String(phone.number) : null
 }
 
+/**
+ * The number a company phone may dial for a lead, or null. Lead numbers come from public forms, so
+ * dial codes such as **21*...# (call forwarding), premium numbers and other countries are refused.
+ */
+export function dialablePhoneNumber(value: string): string | null {
+  const canonical = canonicalPhoneNumber(value)
+  if (!canonical) return null
+  const phone = parsePhoneNumberFromString(canonical, { extract: false })
+  const type = phone?.getType()
+  if (type !== 'MOBILE' && type !== 'FIXED_LINE' && type !== 'FIXED_LINE_OR_MOBILE') return null
+  return enquiryPhoneCountries.some(({ country }) => country === phone?.country) ? canonical : null
+}
+
 /** Exact database aliases, never a suffix match that can join different countries. */
 export function phoneNumberStorageVariants(value: string): string[] {
   const canonical = canonicalPhoneNumber(value)

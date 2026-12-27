@@ -63,7 +63,9 @@ test('every module opens at View and Edit, and is refused at No Access, whatever
     const canEdit = await p.permissions.requireCrmAction(id, 'edit').then(() => true, () => false)
     assert.equal(canEdit, level === 'edit', `${id} ${level} edit`)
     const menu = nav.visibleNavigation(await p.permissions.getEffectivePermissions()).map(n => n.id)
-    assert.deepEqual(menu, level === 'none' ? [] : [id])
+    // Call Recordings at View plays from the Leads page; its own menu needs Edit.
+    const { needs } = nav.navigation.find(n => n.id === id)
+    assert.deepEqual(menu, level === 'none' || (needs === 'edit' && level === 'view') ? [] : [id])
   }
 })
 

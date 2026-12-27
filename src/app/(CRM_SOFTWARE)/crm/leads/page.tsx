@@ -26,6 +26,9 @@ export default async function LeadsPage() {
         initialSources={leadSources || []}
         canEdit={access.leads === 'edit'}
         canViewWhatsapp={access.whatsapp === 'view' || access.whatsapp === 'edit'}
+        canListen={access.recordings === 'view' || access.recordings === 'edit'}
+        canManageRecordings={access.recordings === 'edit'}
+        userId={staff?.id || ''}
       />
     </div>
   )

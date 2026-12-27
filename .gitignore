@@ -16,6 +16,7 @@
 !/tests/project-enquiry.test.mjs
 !/tests/contact-phone-api.test.mjs
 !/tests/crm-phone-matching.test.mjs
+!/tests/click-to-call.test.mjs
 !/tests/document-download.test.mjs
 !/tests/lead-attribution.test.mjs
 !/tests/report-token.test.mjs

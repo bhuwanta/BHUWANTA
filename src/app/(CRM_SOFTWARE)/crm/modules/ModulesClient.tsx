@@ -32,6 +32,7 @@ import type { LeadSource } from './lead-sources-actions'
 import Alerts from './components/Alerts'
 import MessageTemplates from './components/MessageTemplates'
 import SmtpAccounts from './components/SmtpAccounts'
+import CallRecording from './components/CallRecording'
 import type { MessageTemplate } from './templates-actions'
 
 interface ModulesClientProps {
@@ -454,6 +455,13 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       {isSuperAdmin && (
         <div className="mb-6">
           <SmtpAccounts adminEmail={adminEmail} />
+        </div>
+      )}
+
+      {/* Click to call: the Google Drive account that keeps recordings, and the paired phones */}
+      {isSuperAdmin && (
+        <div className="mb-6">
+          <CallRecording />
         </div>
       )}
 
