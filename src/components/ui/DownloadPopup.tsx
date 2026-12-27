@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { X, Download } from 'lucide-react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { BrandLogo } from '@/components/branding/BrandLogo'
 import type { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth'
 import { loadPhoneAuth } from '@/lib/firebase/phone-otp'
@@ -349,6 +350,11 @@ export function DownloadPopup({ isOpen, onClose, urls, projectName, documentType
                 </button>
                 <p className="text-xs text-center text-brand-deep/40 mt-3 font-medium">
                   Your information is kept 100% confidential.
+                </p>
+                <p className="text-xs text-center text-brand-deep/60 mt-2">
+                  By continuing you agree to our{' '}
+                  <Link href="/policies" target="_blank" className="underline">Terms &amp; Privacy Policy</Link>{' '}
+                  and to being contacted about your enquiry.
                 </p>
               </div>
             </form>

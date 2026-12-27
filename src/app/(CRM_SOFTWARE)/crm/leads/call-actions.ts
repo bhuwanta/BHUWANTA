@@ -1,0 +1,160 @@
+'use server'
+
+import QRCode from 'qrcode'
+import { createServiceClient } from '@/lib/supabase/server'
+import { requireCrmAction } from '@/lib/auth/permissions'
+import { dialablePhoneNumber } from '@/lib/phone-input'
+import { phoneMatchKey } from '@/lib/lead-phone'
+import { getSiteUrl } from '@/lib/site-url'
+import { pushConfigured, sendDialSignal } from '@/lib/fcm'
+import { hashSecret, isUuid, newPairingCode, PAIRING_MINUTES } from '@/lib/calls/phone'
+import { callPhoneKey, expireRequests, staffName } from '@/lib/calls/server'
+import {
+  CALL_NOTE_MAX, CALL_VIEW_COLUMNS, DIAL_SECONDS, formatAgo, isCallResult, isPhoneConnected, phoneProblems, toCallView, type CallView,
+} from '@/lib/calls/shared'
+
+const NO = 'You do not have permission to do this.'
+const MAX_CALLS_PER_MINUTE = 6
+/** Someone else called this person this recently: ask before calling again. */
+const RECENT_CALL_MINUTES = 30
+
+export interface MyPhone { paired: boolean; connected: boolean; model: string; lastSeen: string | null; problems: string[] }
+
+export async function getMyPhone(): Promise<MyPhone | null> {
+  let staff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return null }
+  const { data } = await createServiceClient().from('call_devices').select('model, last_seen_at, push_token, health').eq('user_id', staff.id).is('revoked_at', null).maybeSingle()
+  if (!data) return { paired: false, connected: false, model: '', lastSeen: null, problems: [] }
+  return {
+    paired: true, connected: isPhoneConnected(data.last_seen_at), model: data.model, lastSeen: data.last_seen_at,
+    problems: phoneProblems(data.health, !!data.push_token),
+  }
+}
+
+/** A QR code for this person's own phone. Making a new one cancels the last one. */
+export async function createPairingCode(): Promise<{ code: string; qr: string; expiresAt: string } | { error: string }> {
+  let staff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return { error: NO } }
+  if (!pushConfigured()) return { error: 'Phone calling is not set up on the server yet. Ask the Super Admin to add the Firebase keys.' }
+  const db = createServiceClient()
+  const code = newPairingCode()
+  const expiresAt = new Date(Date.now() + PAIRING_MINUTES * 60_000).toISOString()
+  await db.from('call_pairing_codes').delete().eq('user_id', staff.id).is('used_at', null)
+  const { error } = await db.from('call_pairing_codes').insert({ code_hash: hashSecret(code), user_id: staff.id, expires_at: expiresAt })
+  if (error) return { error: 'Could not make a code. Please try again.' }
+  const qr = await QRCode.toDataURL(`bhuwantacaller://pair?${new URLSearchParams({ s: getSiteUrl(), c: code })}`, { margin: 1, width: 320 })
+  return { code, qr, expiresAt }
+}
+
+export type StartCallResult =
+  | { ok: true; callId: string; number: string }
+  | { ok: false; error: string; needsPhone?: boolean; recent?: boolean }
+
+/**
+ * Tells this person's own phone to call this lead. The browser sends a lead id, never a number,
+ * and the number is checked here, so a lead made from a public form cannot hide a dial code.
+ */
+export async function startCall(leadId: string, callAnyway = false): Promise<StartCallResult> {
+  let staff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return { ok: false, error: NO } }
+  if (!isUuid(leadId)) return { ok: false, error: 'Lead not found.' }
+  const db = createServiceClient()
+  // Read together: someone is waiting for the phone to ring.
+  const [{ data: lead }, { data: phone }, callerName] = await Promise.all([
+    db.from('leads').select('id, phone').eq('id', leadId).maybeSingle(),
+    db.from('call_devices').select('id, push_token').eq('user_id', staff.id).is('revoked_at', null).maybeSingle(),
+    staffName(db, staff.id),
+  ])
+  if (!lead) return { ok: false, error: 'Lead not found.' }
+  const number = dialablePhoneNumber(lead.phone || '')
+  if (!number) return { ok: false, error: 'This lead has no valid phone number.' }
+
+  if (!phone) return { ok: false, needsPhone: true, error: 'No phone is paired with your login yet.' }
+  if (!phone.push_token) return { ok: false, needsPhone: true, error: 'Finish the setup in the Bhuwanta Caller app on your phone.' }
+
+  await expireRequests(db, { deviceId: phone.id })
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString()
+  const { data: lately } = await db.from('lead_calls').select('status, requested_at').eq('user_id', staff.id).eq('source', 'crm').gte('requested_at', since(60_000))
+  if ((lately || []).length >= MAX_CALLS_PER_MINUTE) return { ok: false, error: 'Too many calls in one minute. Please wait a moment.' }
+  if ((lately || []).some((c: any) => c.status === 'dialing' && c.requested_at >= since(10_000))) return { ok: false, error: 'Your phone is already dialling.' }
+
+  if (!callAnyway) {
+    const { data: other } = await db.from('lead_calls').select('user_name, requested_at').eq('phone_key', callPhoneKey(number)).neq('user_id', staff.id)
+      .in('status', ['requested', 'dialing', 'ended']).gte('requested_at', since(RECENT_CALL_MINUTES * 60_000)).order('requested_at', { ascending: false }).limit(1)
+    if (other?.[0]) return { ok: false, recent: true, error: `${other[0].user_name || 'Someone else'} called this person ${formatAgo(other[0].requested_at)}.` }
+  }
+
+  const { data: call, error } = await db.from('lead_calls').insert({
+    lead_id: lead.id, phone_key: callPhoneKey(number), user_id: staff.id, user_name: callerName, device_id: phone.id,
+    direction: 'outgoing', source: 'crm', status: 'requested', expires_at: new Date(Date.now() + DIAL_SECONDS * 1000).toISOString(),
+  }).select('id').maybeSingle()
+  if (error?.code === '23505') return { ok: false, error: 'Your phone is already dialling.' }
+  if (error || !call) return { ok: false, error: 'Could not start the call. Please try again.' }
+
+  const sent = await sendDialSignal(phone.push_token, call.id)
+  if (!sent.ok) {
+    await db.from('lead_calls').update({ status: 'failed', fail_reason: 'signal' }).eq('id', call.id).eq('status', 'requested')
+    if (sent.gone) await db.from('call_devices').update({ push_token: null }).eq('id', phone.id)
+    return { ok: false, needsPhone: sent.gone, error: sent.gone ? 'The app was removed from your phone. Install it and pair again.' : 'The signal to your phone could not be sent. Please try again.' }
+  }
+  return { ok: true, callId: call.id, number }
+}
+
+/** Result and notes. People edit their own calls; Call Recordings → Edit can correct anyone's. */
+export async function saveCallNote(callId: string, input: { result: string; note: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const manager = await requireCrmAction('recordings', 'edit').catch(() => null)
+  const staff = manager ?? await requireCrmAction('leads', 'edit').catch(() => null)
+  if (!staff) return { ok: false, error: NO }
+  if (!isUuid(callId)) return { ok: false, error: 'Call not found.' }
+  if (!isCallResult(input?.result)) return { ok: false, error: 'Please choose a result.' }
+  let q = createServiceClient().from('lead_calls')
+    .update({ result: input.result, note: String(input.note || '').trim().slice(0, CALL_NOTE_MAX) || null, noted_at: new Date().toISOString() }).eq('id', callId)
+  if (!manager) q = q.eq('user_id', staff.id)
+  const { data, error } = await q.select('id')
+  if (error) return { ok: false, error: 'Could not save. Please try again.' }
+  return data?.length ? { ok: true } : { ok: false, error: 'You can only add notes to your own calls.' }
+}
+
+export interface LeadCallSummary { calls: number; recordings: number; needsNote: boolean }
+
+/** Call counts for the leads on screen, found by phone number so duplicate leads share them. */
+export async function getCallSummaries(leadIds: string[]): Promise<Record<string, LeadCallSummary>> {
+  let staff
+  try { staff = await requireCrmAction('leads', 'view') } catch { return {} }
+  const ids = (Array.isArray(leadIds) ? leadIds : []).filter(isUuid).slice(0, 100)
+  if (!ids.length) return {}
+  const db = createServiceClient()
+  const { data: leads } = await db.from('leads').select('id, phone').in('id', ids)
+  const keyOf = new Map<string, string>((leads || []).map((l: any) => [l.id, phoneMatchKey(l.phone)]))
+  const keys = [...new Set([...keyOf.values()].filter(Boolean))]
+  const cols = 'id, lead_id, phone_key, user_id, result, duration_seconds, recording_status'
+  const [byKey, byLead] = await Promise.all([
+    keys.length ? db.from('lead_calls').select(cols).in('phone_key', keys).in('status', ['dialing', 'ended']).limit(5000) : { data: [] },
+    db.from('lead_calls').select(cols).in('lead_id', ids).in('status', ['dialing', 'ended']).limit(5000),
+  ])
+  const calls = [...new Map([...(byKey.data || []), ...(byLead.data || [])].map((c: any) => [c.id, c])).values()]
+  const out: Record<string, LeadCallSummary> = {}
+  for (const id of ids) {
+    const key = keyOf.get(id)
+    const mine = calls.filter((c: any) => c.lead_id === id || (key && c.phone_key === key))
+    if (mine.length) out[id] = {
+      calls: mine.length, recordings: mine.filter((c: any) => c.recording_status === 'saved').length,
+      needsNote: mine.some((c: any) => c.user_id === staff.id && !c.result && c.duration_seconds > 0),
+    }
+  }
+  return out
+}
+
+/** Every call with this lead, newest first. */
+export async function getLeadCalls(leadId: string): Promise<{ data: CallView[]; error?: string }> {
+  try { await requireCrmAction('leads', 'view') } catch { return { data: [], error: NO } }
+  if (!isUuid(leadId)) return { data: [], error: 'Lead not found.' }
+  const db = createServiceClient()
+  const { data: lead } = await db.from('leads').select('phone').eq('id', leadId).maybeSingle()
+  if (!lead) return { data: [], error: 'Lead not found.' }
+  const key = phoneMatchKey(lead.phone)
+  const { data, error } = await db.from('lead_calls').select(CALL_VIEW_COLUMNS).in('status', ['dialing', 'ended'])
+    .or(key ? `lead_id.eq.${leadId},phone_key.eq."${key}"` : `lead_id.eq.${leadId}`).order('requested_at', { ascending: false }).limit(200)
+  if (error) return { data: [], error: 'Could not load the calls.' }
+  return { data: (data || []).map(toCallView) }
+}

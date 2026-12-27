@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bhuwanta Caller</string>
+    <color name="navy">#0F1D33</color>
+    <color name="deep">#002935</color>
+    <color name="gold">#C4A55A</color>
+    <color name="muted">#5A6A82</color>
+    <color name="line">#E8ECF2</color>
+    <color name="ok">#047857</color>
+    <color name="warn">#C2410C</color>
+    <color name="page">#F7F8FA</color>
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/navy</item>
+        <item name="colorAccent">@color/navy</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

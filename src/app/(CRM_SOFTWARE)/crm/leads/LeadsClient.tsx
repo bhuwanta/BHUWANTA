@@ -1,13 +1,17 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, Play } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
+import CallDialog from '@/components/calls/CallDialog'
+import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
+import MyPhone from '@/components/calls/MyPhone'
+import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { isFollowUpActivity } from '@/lib/lead-follow-up'
 import CrmSelect from '@/components/ui/CrmSelect'
@@ -105,7 +109,10 @@ export default function LeadsClient({
   initialStatuses = [],
   initialSources = [],
   canEdit = false,
-  canViewWhatsapp = false
+  canViewWhatsapp = false,
+  canListen = false,
+  canManageRecordings = false,
+  userId = ''
 }: { 
   initialLeads: any[]
   totalCount?: number
@@ -114,6 +121,11 @@ export default function LeadsClient({
   /** Leads → Edit Access: add, edit, change status and follow ups. Deleting stays Super Admin only. */
   canEdit?: boolean
   canViewWhatsapp?: boolean
+  /** Call Recordings → View: play recordings here */
+  canListen?: boolean
+  /** Call Recordings → Edit: also download and delete them */
+  canManageRecordings?: boolean
+  userId?: string
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
@@ -179,6 +191,11 @@ export default function LeadsClient({
   const [whatsappLead, setWhatsappLead] = useState<any | null>(null)
   // Follow ups are separate from status: the Follow up button opens this popup
   const [followUpLead, setFollowUpLead] = useState<any | null>(null)
+  // Click to call: the call popup, the call history popup and the "My phone" popup
+  const [callLead, setCallLead] = useState<any | null>(null)
+  const [callsLead, setCallsLead] = useState<any | null>(null)
+  const [isPhoneOpen, setIsPhoneOpen] = useState(false)
+  const [callSummaries, setCallSummaries] = useState<Record<string, LeadCallSummary>>({})
   const [whatsappActivities, setWhatsappActivities] = useState<any[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -286,7 +303,52 @@ export default function LeadsClient({
   // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
   const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
 
-  const showActions = canEdit || (canViewWhatsapp && selectedSources.includes('whatsapp'))
+  // Call counts for the leads on screen. Ids only, so a status change does not load them again.
+  const leadIdsOnScreen = leads.map((l: any) => l.id).join(',')
+  const loadCallSummaries = useCallback(async () => {
+    if (!leadIdsOnScreen) { setCallSummaries({}); return }
+    try { setCallSummaries(await getCallSummaries(leadIdsOnScreen.split(','))) } catch { /* the list still works without counts */ }
+  }, [leadIdsOnScreen])
+  useEffect(() => { loadCallSummaries() }, [loadCallSummaries])
+
+  const applyFollowUp = (leadId: string, state: { follow_up_at: string | null; follow_up_note: string | null }) =>
+    setLeads((current) => current.map((l: any) => (l.id === leadId ? { ...l, ...state } : l)))
+  const closeCall = useCallback(() => { setCallLead(null); loadCallSummaries() }, [loadCallSummaries])
+  const closeCalls = useCallback(() => setCallsLead(null), [])
+  const callsLeadId = callsLead?.id
+  const loadLeadCalls = useCallback(() => getLeadCalls(callsLeadId), [callsLeadId])
+
+  const callButton = (lead: any, size: 'sm' | 'md') => canEdit && (
+    <button
+      type="button"
+      onClick={() => setCallLead(lead)}
+      disabled={!canonicalPhoneNumber(lead.phone || '')}
+      title={canonicalPhoneNumber(lead.phone || '') ? 'Call from your phone' : 'No valid phone number'}
+      className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 ${size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'}`}
+    >
+      <Phone className="h-3.5 w-3.5 shrink-0" /> Call
+    </button>
+  )
+
+  /** "Play (3)" for people who may listen, "Calls (3)" for everyone else. Orange = a call of mine has no note yet. */
+  const callsButton = (lead: any, size: 'sm' | 'md') => {
+    const s = callSummaries[lead.id]
+    if (!s) return null
+    const play = canListen && s.recordings > 0
+    return (
+      <button
+        type="button"
+        onClick={() => setCallsLead(lead)}
+        title={s.needsNote ? 'Add a note to your call' : play ? 'Play recordings' : 'Call history'}
+        className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border text-xs font-semibold transition-colors ${size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'} ${s.needsNote ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-[#d6e0ee] bg-[#f3f6fb] text-[#1e3a5f] hover:bg-[#e8ecf2]'}`}
+      >
+        {play ? <Play className="h-3.5 w-3.5 shrink-0" /> : <Phone className="h-3.5 w-3.5 shrink-0" />}
+        {s.needsNote ? 'Add note' : play ? `Play (${s.recordings})` : `Calls (${s.calls})`}
+      </button>
+    )
+  }
+
+  const showActions = canEdit || canListen || (canViewWhatsapp && selectedSources.includes('whatsapp'))
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
@@ -594,6 +656,8 @@ export default function LeadsClient({
               Delete Selected ({selectedLeadIds.length})
             </button>
           )}
+
+          {canEdit && <MyPhone open={isPhoneOpen} onOpen={() => setIsPhoneOpen(true)} onClose={() => setIsPhoneOpen(false)} />}
 
           {canEdit && (
             <button
@@ -1026,13 +1090,15 @@ export default function LeadsClient({
                           </>
                         )}
                       </select>
-                      <div className="mt-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {callButton(lead, 'sm')}
                         <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} />
                       </div>
                     </td>
                     {showActions && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
+                          {callsButton(lead, 'sm')}
                           {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
@@ -1067,7 +1133,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={showActions ? 7 : 6} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={showActions ? 8 : 7} className="px-6 py-8 text-center text-[#5a6a82]">
                     No leads found.
                   </td>
                 </tr>
@@ -1125,7 +1191,7 @@ export default function LeadsClient({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between ml-7 mt-2 pt-3 border-t border-[#e8ecf2]">
+                <div className="flex flex-wrap items-center justify-between gap-2 ml-7 mt-2 pt-3 border-t border-[#e8ecf2]">
                   <select
                     value={lead.status || 'new'}
                     disabled={!canEdit}
@@ -1150,10 +1216,12 @@ export default function LeadsClient({
                     )}
                   </select>
 
+                  {callButton(lead, 'md')}
                   <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 
                   {showActions && (
                     <div className="flex items-center space-x-2">
+                      {callsButton(lead, 'md')}
                       {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
@@ -1565,6 +1633,28 @@ export default function LeadsClient({
           canEdit={canEdit}
           onClose={() => setFollowUpLead(null)}
           onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
+        />
+      )}
+      {callLead && (
+        <CallDialog
+          lead={callLead}
+          onClose={closeCall}
+          onPairPhone={() => { setCallLead(null); setIsPhoneOpen(true) }}
+          onFollowUp={(state) => applyFollowUp(callLead.id, state)}
+        />
+      )}
+      {callsLead && (
+        <CallHistoryDialog
+          title={canListen ? 'Calls and recordings' : 'Calls'}
+          subtitle={[callsLead.name, callsLead.phone].filter(Boolean).join(' · ')}
+          leadId={callsLead.id}
+          load={loadLeadCalls}
+          canPlay={canListen}
+          canManage={canManageRecordings}
+          userId={canEdit ? userId : null}
+          onClose={closeCalls}
+          onChanged={loadCallSummaries}
+          onFollowUp={(state) => applyFollowUp(callsLead.id, state)}
         />
       )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}

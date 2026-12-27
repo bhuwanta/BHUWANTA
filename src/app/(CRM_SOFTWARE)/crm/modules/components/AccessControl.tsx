@@ -4,13 +4,14 @@ import { useState, useEffect } from 'react'
 import { Shield, User, Save, Loader2, Info, ChevronDown, Search, Check } from 'lucide-react'
 import { getRolePermissions, updateRolePermissions, getUserPermissions, updateUserPermissions, AccessLevel, RolePermission, UserPermission } from '../actions'
 
-const CRM_MODULES = [
+const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'leads', label: 'Leads' },
   { id: 'whatsapp', label: 'WhatsApp Leads' },
   { id: 'projects', label: 'Projects' },
   { id: 'reports', label: 'Reports' },
   { id: 'receipts', label: 'Receipts' },
+  { id: 'recordings', label: 'Call Recordings', hint: 'View: play recordings on the Leads page. Edit: also the Recordings menu, download and delete.' },
   { id: 'meta', label: 'Meta' },
   { id: 'bulk_sender', label: 'Bulk Sender' },
   { id: 'modules', label: 'Modules' },
@@ -307,7 +308,10 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                   <tr key={mod.id} className="hover:bg-[#f8fafc]/50 transition-colors">
                     <td className="px-3 sm:px-6 py-3 sm:py-4 font-medium text-[#0f1d33]">
                       <div className="flex items-center justify-between">
-                        <span>{mod.label}</span>
+                        <span>
+                          {mod.label}
+                          {mod.hint && <span className="mt-0.5 block max-w-[260px] text-[11px] font-normal text-[#5a6a82]">{mod.hint}</span>}
+                        </span>
                       </div>
                     </td>
 

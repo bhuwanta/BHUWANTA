@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function PoliciesPage() {
-  const lastUpdated = 'April 2026'
+  const lastUpdated = 'December 2026'
   const siteUrl = getSiteUrl()
   const breadcrumb = buildBreadcrumbSchema([
     { name: 'Home', url: siteUrl },
@@ -60,7 +60,7 @@ export default function PoliciesPage() {
             <div className="space-y-6 text-sm text-brand-muted leading-relaxed">
               <div>
                 <h3 className="text-lg font-semibold text-brand-deep mb-2">1. Information We Collect</h3>
-                <p>We collect only the information you voluntarily provide through our contact forms: your name, email, phone number, and message. We do not collect data without your knowledge.</p>
+                <p>We collect the information you give us through our website forms, WhatsApp, and our enquiry forms on platforms such as Facebook and Instagram: your name, email, phone number, and message. We also keep a record of calls between you and our team, as explained under Call Recording below.</p>
               </div>
 
               <div>
@@ -69,17 +69,22 @@ export default function PoliciesPage() {
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-brand-deep mb-2">3. Data Protection</h3>
+                <h3 className="text-lg font-semibold text-brand-deep mb-2">3. Call Recording</h3>
+                <p>Calls between you and our team, whether made or received by us, may be recorded for quality, training and record-keeping. Recordings are stored securely, heard only by authorised staff, and deleted after 90 days. You may ask us to delete a recording by contacting us.</p>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-semibold text-brand-deep mb-2">4. Data Protection</h3>
                 <p>We use industry-standard security measures to protect your personal information from unauthorised access, alteration, or disclosure.</p>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-brand-deep mb-2">4. Cookies</h3>
+                <h3 className="text-lg font-semibold text-brand-deep mb-2">5. Cookies</h3>
                 <p>This website may use cookies to improve your browsing experience. You can disable cookies through your browser settings at any time.</p>
               </div>
 
               <div>
-                <h3 className="text-lg font-semibold text-brand-deep mb-2">5. Your Rights</h3>
+                <h3 className="text-lg font-semibold text-brand-deep mb-2">6. Your Rights</h3>
                 <p>You may request access to, correction of, or deletion of your personal data at any time by contacting us.</p>
               </div>
             </div>

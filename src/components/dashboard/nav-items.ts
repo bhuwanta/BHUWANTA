@@ -1,9 +1,13 @@
 import {
   LayoutDashboard, Users, Building2, LineChart, SlidersHorizontal, Shield,
-  MessageCircle, Settings, ReceiptText, Megaphone, Send, type LucideIcon,
+  MessageCircle, Settings, ReceiptText, Megaphone, Send, PhoneCall, type LucideIcon,
 } from "lucide-react";
 
-export interface NavItem { id: string; name: string; href: string; icon: LucideIcon }
+export interface NavItem {
+  id: string; name: string; href: string; icon: LucideIcon
+  /** Set when View access works somewhere else and only Edit opens this page. */
+  needs?: 'edit'
+}
 
 /** Default CRM sidebar order. Shared by the Sidebar and Settings → Sidebar order. */
 export const navigation: NavItem[] = [
@@ -15,6 +19,8 @@ export const navigation: NavItem[] = [
   { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
   { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },
   { id: 'receipts', name: 'Receipts', href: '/crm/receipts', icon: ReceiptText },
+  // View = play recordings from the Leads page. The page itself needs Edit.
+  { id: 'recordings', name: 'Recordings', href: '/crm/recordings', icon: PhoneCall, needs: 'edit' },
   { id: 'modules', name: 'Modules', href: '/crm/modules', icon: SlidersHorizontal },
   { id: 'users', name: 'Users', href: '/crm/users', icon: Shield },
   { id: 'settings', name: 'Settings', href: '/crm/settings', icon: Settings },
@@ -24,7 +30,7 @@ export const navigation: NavItem[] = [
 export function visibleNavigation(permissions: Record<string, string>): NavItem[] {
   return navigation.filter(item => {
     const access = permissions[item.id]
-    return access === 'view' || access === 'edit'
+    return access === 'edit' || (access === 'view' && item.needs !== 'edit')
   })
 }
 

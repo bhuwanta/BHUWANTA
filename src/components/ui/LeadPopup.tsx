@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, CheckCircle2 } from 'lucide-react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { BrandLogo } from '@/components/branding/BrandLogo'
 import type { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth'
 import { loadPhoneAuth } from '@/lib/firebase/phone-otp'
@@ -425,6 +426,11 @@ export function LeadPopup({ projectsList = [], locationNames = [] }: { projectsL
                       Your information is kept 100% confidential.
                     </p>
                   </div>
+                  <p className="text-xs text-center text-brand-deep/60">
+                    By continuing you agree to our{' '}
+                    <Link href="/policies" target="_blank" className="underline">Terms &amp; Privacy Policy</Link>{' '}
+                    and to being contacted about your enquiry.
+                  </p>
                 </motion.form>
               ) : (
                 <motion.form

@@ -1,0 +1,86 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { Loader2, Smartphone } from 'lucide-react'
+import { createPairingCode, getMyPhone, type MyPhone as Phone } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
+import { formatAgo } from '@/lib/calls/shared'
+import CallModal from './CallModal'
+
+/** "My phone" chip: is the company phone ready? Opens the pairing popup. */
+export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+  const [phone, setPhone] = useState<Phone | null>(null)
+  const [pair, setPair] = useState<{ code: string; qr: string; expiresAt: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => getMyPhone().then((p) => { setPhone(p); return p }).catch(() => null), [])
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 5 * 60_000)
+    return () => clearInterval(t)
+  }, [load])
+
+  // While the code is showing, watch for the phone to finish pairing.
+  useEffect(() => {
+    if (!open || !pair) return
+    const before = phone?.lastSeen ?? null
+    const t = setInterval(async () => {
+      if (Date.now() > new Date(pair.expiresAt).getTime()) { setPair(null); setError('That code expired. Make a new one.'); return }
+      const p = await load()
+      if (p?.paired && p.lastSeen !== before) setPair(null)
+    }, 4000)
+    return () => clearInterval(t)
+    // `phone` is read once, when the code appears
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pair, load])
+
+  const makeCode = async () => {
+    setBusy(true); setError('')
+    try {
+      const r = await createPairingCode()
+      if ('error' in r) setError(r.error); else setPair(r)
+    } catch { setError('Could not make a code. Please try again.') } finally { setBusy(false) }
+  }
+  const close = () => { setPair(null); setError(''); onClose() }
+
+  const ready = phone?.paired && phone.connected && !phone.problems.length
+  const label = !phone ? 'My phone' : !phone.paired ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
+  return (
+    <>
+      <button type="button" onClick={onOpen} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#e8ecf2] bg-white px-4 py-2 text-sm font-semibold text-[#0f1d33] transition-colors hover:bg-[#f3f5f8] sm:w-auto">
+        <Smartphone className="h-4 w-4" /> {label}
+        {phone?.paired && <span className={`h-2 w-2 rounded-full ${ready ? 'bg-emerald-500' : phone.connected ? 'bg-orange-500' : 'bg-red-500'}`} />}
+      </button>
+      {open && (
+        <CallModal icon={<Smartphone className="h-5 w-5 shrink-0 text-[#1e3a5f]" />} title="My phone" onClose={close}>
+          <div className="flex flex-col gap-4 text-sm text-[#334155]">
+            {phone?.paired && (
+              <div className={`rounded-xl border p-3 ${ready ? 'border-emerald-200 bg-emerald-50' : 'border-orange-200 bg-orange-50'}`}>
+                <p className="font-semibold text-[#0f1d33]">{phone.model || 'Android phone'}</p>
+                <p className="text-xs">{phone.connected ? 'Connected' : 'Offline'}{phone.lastSeen ? ` · last seen ${formatAgo(phone.lastSeen)}` : ''}</p>
+                {phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+              </div>
+            )}
+            {pair ? (
+              <div className="flex flex-col items-center gap-3 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL made for this one code */}
+                <img src={pair.qr} alt="Pairing QR code" width={240} height={240} className="rounded-xl border border-[#e8ecf2]" />
+                <p>Open <b>Bhuwanta Caller</b> on the phone, tap <b>Scan QR code</b> and point it here.</p>
+                <p className="text-xs text-[#5a6a82]">Or type this code: <b className="font-mono text-sm tracking-widest text-[#0f1d33]">{pair.code.slice(0, 5)} {pair.code.slice(5)}</b><br />It works once, for 5 minutes.</p>
+              </div>
+            ) : (
+              <>
+                {!phone?.paired && <p>Pair the company Android phone you call from. After that, the <b>Call</b> button dials on that phone by itself.</p>}
+                <button type="button" onClick={makeCode} disabled={busy} className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60">
+                  {busy && <Loader2 className="h-4 w-4 animate-spin" />} {phone?.paired ? 'Pair a different phone' : 'Show QR code'}
+                </button>
+                {phone?.paired && <p className="text-xs text-[#5a6a82]">The new phone replaces this one.</p>}
+              </>
+            )}
+            {error && <p className="font-semibold text-red-600" role="alert">{error}</p>}
+          </div>
+        </CallModal>
+      )}
+    </>
+  )
+}
