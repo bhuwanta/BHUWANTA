@@ -30,11 +30,11 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
   // While the code is showing, watch for the phone to finish pairing.
   useEffect(() => {
     if (!open || !pair) return
-    const before = phone?.lastSeen ?? null
+    const before = phone?.id ?? null // the old phone may still check in while the code shows
     const t = setInterval(async () => {
       if (Date.now() > new Date(pair.expiresAt).getTime()) { setPair(null); setError('That code expired. Make a new one.'); return }
       const p = await load()
-      if (p?.paired && p.lastSeen !== before) setPair(null)
+      if (p?.paired && p.id !== before) setPair(null)
     }, 4000)
     return () => clearInterval(t)
     // `phone` is read once, when the code appears
@@ -68,14 +68,14 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
       const model = phone?.model || 'The phone'
       const r = await removeMyPhone()
       if (!r.ok) { setError(r.error); return }
-      setPhone({ paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 })
+      setPhone({ id: null, paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 })
       setConfirming(false); setRemoved(model)
     } catch { setError('Could not remove the phone. Please try again.') } finally { setBusy(false) }
   }
   const close = () => { setPair(null); setError(''); setConfirming(false); setRemoved(''); setAnswered(null); onClose() }
 
   const ready = phone?.paired && phone.connected && !phone.problems.length
-  const label = !phone ? 'My phone' : !phone.paired || phone.movedTo ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
+  const label = !phone ? 'My phone' : !phone.paired ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
   return (
     <>
       <button type="button" onClick={onOpen} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#e8ecf2] bg-white px-4 py-2 text-sm font-semibold text-[#0f1d33] transition-colors hover:bg-[#f3f5f8] sm:w-auto">
@@ -89,18 +89,16 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
               <div className={`rounded-xl border p-3 ${ready ? 'border-emerald-200 bg-emerald-50' : 'border-orange-200 bg-orange-50'}`}>
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-semibold text-[#0f1d33]">{phone.model || 'Android phone'}</p>
-                  {!phone.movedTo && (
-                    <button type="button" onClick={check} disabled={checking || busy} className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d0d7e2] bg-white px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:cursor-wait disabled:opacity-70">
-                      <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} /> {checking ? 'Checking…' : 'Check now'}
-                    </button>
-                  )}
+                  <button type="button" onClick={check} disabled={checking || busy} className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d0d7e2] bg-white px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:cursor-wait disabled:opacity-70">
+                    <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} /> {checking ? 'Checking…' : 'Check now'}
+                  </button>
                 </div>
-                {phone.movedTo ? <p className="mt-1 text-xs">This phone is now paired with <b>{phone.movedTo}</b>’s login. A phone works for one login at a time. Pair it again here to use it for yours.</p> : <p className="text-xs">{phone.connected ? 'Connected' : 'Offline'}{phone.lastSeen ? ` · last seen ${formatAgo(phone.lastSeen)}` : ''}</p>}
+                <p className="text-xs">{phone.connected ? 'Connected' : 'Offline'}{phone.lastSeen ? ` · last seen ${formatAgo(phone.lastSeen)}` : ''}</p>
                 <div aria-live="polite">
                   {answered === true && <p className="mt-2 text-xs font-semibold text-emerald-700">The phone answered. It is on and online.</p>}
                   {answered === false && <p className="mt-2 text-xs font-semibold text-orange-800">No answer. Check that the phone is on and has internet, then open the Bhuwanta Caller app on it once.</p>}
                 </div>
-                {!phone.movedTo && phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+                {phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
               </div>
             )}
             {removed && !phone?.paired && !pair && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 font-semibold text-emerald-800">{removed} was removed. You can pair a new phone now.</p>}

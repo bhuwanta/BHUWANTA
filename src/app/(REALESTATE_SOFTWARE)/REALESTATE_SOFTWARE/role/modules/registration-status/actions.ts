@@ -584,6 +584,7 @@ export async function createRegistrationAction(input: {
     }
 
     let customerUserId: string
+    let emailNote = ''
     let finalCustomerName: string
     let finalCustomerPhone: string
     let finalCustomerEmail: string
@@ -664,9 +665,11 @@ export async function createRegistrationAction(input: {
         email: input.customerEmail!,
         options: { redirectTo: getSetPasswordUrl() },
       })
+      let emailed = false
       if (linkData?.properties?.action_link) {
-        await sendSetupPasswordEmail(input.customerEmail!, input.customerName!, linkData.properties.action_link)
+        ({ success: emailed } = await sendSetupPasswordEmail(input.customerEmail!, input.customerName!, linkData.properties.action_link))
       }
+      if (!emailed) emailNote = ' The email for the customer to set a password could not be sent: ask them to use “Forgot password” on the login page.'
     }
 
     const { error: insertError } = await supabaseAdmin.from('s_new_registrations').insert({
@@ -684,7 +687,7 @@ export async function createRegistrationAction(input: {
     })
     if (insertError) throw insertError
 
-    return { success: true, message: 'Registration submitted. The Operation Manager will process it once the customer completes payment.' }
+    return { success: true, message: `Registration submitted. The Operation Manager will process it once the customer completes payment.${emailNote}` }
   } catch (error: any) {
     console.error('Error creating registration:', error)
     return { success: false, error: error.message || 'Failed to submit registration.' }

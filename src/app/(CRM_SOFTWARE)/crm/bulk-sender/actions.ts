@@ -119,6 +119,20 @@ export async function getEmailSenders(): Promise<EmailSender[]> {
   return list
 }
 
+/**
+ * Sends 50 at a time and stops in good time before the server ends the request (60 seconds, see page.tsx).
+ * Otherwise a slow mail server would leave emails sent with no history, and staff would send them all again.
+ */
+async function sendInParts<M, R extends { ok: boolean; error?: string; id?: string; via?: string }>(mails: M[], send: (part: M[]) => Promise<R[]>): Promise<{ ok: boolean; error?: string; id?: string; via?: string }[]> {
+  const started = Date.now()
+  const results: { ok: boolean; error?: string; id?: string; via?: string }[] = []
+  for (let i = 0; i < mails.length; i += 50) {
+    const part = mails.slice(i, i + 50)
+    results.push(...(Date.now() - started > 30_000 ? part.map(() => ({ ok: false, error: 'Not sent: the mail server is slow today. Send again to the leads marked “Email Failed”.' })) : await send(part)))
+  }
+  return results
+}
+
 /** sender: 'resend' or an SMTP account id. */
 export async function sendEmailToLeads(ids: string[], subject: string, body: string, sender = 'resend'): Promise<SendSummary | { error: string }> {
   try { await requireCrmAction('bulk_sender', 'edit') } catch { return { error: 'You do not have permission to send messages.' } }
@@ -157,7 +171,7 @@ export async function sendEmailToLeads(ids: string[], subject: string, body: str
       return { error: `${smtp.from_email} can send ${left} more email${left === 1 ? '' : 's'} today. Choose fewer leads or another sender.` }
     }
     try {
-      results = await sendViaSmtp(conn, fromHeader(smtp.from_name, smtp.from_email), mails)
+      results = await sendInParts(mails, (part) => sendViaSmtp(conn, fromHeader(smtp.from_name, smtp.from_email), part))
     } catch {
       results = mails.map(() => ({ ok: false, error: 'Could not reach the mail server.' }))
     }
@@ -166,7 +180,7 @@ export async function sendEmailToLeads(ids: string[], subject: string, body: str
     const firstErr = results.find((r) => !r.ok)?.error
     await db.from('smtp_accounts').update({ last_error: ok ? null : firstErr || null }).eq('id', smtp.id)
   } else {
-    results = await sendEmails(mails)
+    results = await sendInParts(mails, sendEmails)
   }
   const errors = new Set<string>()
   let sent = 0, failed = 0

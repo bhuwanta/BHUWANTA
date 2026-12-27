@@ -11,7 +11,12 @@ export async function POST(request: Request) {
   if (!phone) return phoneRefused()
   const body = await readJson(request)
   const pushToken = typeof body.pushToken === 'string' && /^[\w:.-]{20,1000}$/.test(body.pushToken) ? body.pushToken : null
-  const { error } = await createServiceClient().from('call_devices').update({
+  const db = createServiceClient()
+  // The app keeps one login. A phone paired again with another login leaves the earlier one, so nobody sees a phone that is not theirs.
+  if (pushToken) {
+    await db.from('call_devices').update({ revoked_at: new Date().toISOString(), push_token: null }).eq('push_token', pushToken).is('revoked_at', null).neq('id', phone.id)
+  }
+  const { error } = await db.from('call_devices').update({
     health: cleanHealth(body.health), last_seen_at: new Date().toISOString(),
     ...(pushToken ? { push_token: pushToken } : {}), ...(body.appVersion ? { app_version: String(body.appVersion).slice(0, 20) } : {}),
   }).eq('id', phone.id)

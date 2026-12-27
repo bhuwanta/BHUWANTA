@@ -232,15 +232,16 @@ export async function createExecutiveAction(
       }
     });
 
+    let emailed = false
     if (linkError) {
       console.error('Error generating setup link:', linkError);
     } else if (linkData?.properties?.action_link) {
-      await sendSetupPasswordEmail(data.email, data.fullName, linkData.properties.action_link);
+      ({ success: emailed } = await sendSetupPasswordEmail(data.email, data.fullName, linkData.properties.action_link));
     }
 
     return {
       success: true,
-      message: `Successfully created ${data.role.replace('_', ' ')}. ID: ${insertedUser?.bhuwanta_id}`
+      message: `Successfully created ${data.role.replace('_', ' ')}. ID: ${insertedUser?.bhuwanta_id}${emailed ? '' : '. The email to set the password could not be sent: ask them to use “Forgot password” on the login page.'}`
     }
   } catch (error: any) {
     console.error('Server action error:', error)

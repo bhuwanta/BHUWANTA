@@ -17,7 +17,13 @@ export interface MailOut {
   cc?: string | string[]; bcc?: string | string[]; replyTo?: string | string[]
   attachments?: { filename: string; content?: Buffer; contentType?: string }[]
 }
-export type SendResult = { ok: boolean; error?: string; id?: string }
+export type SendResult = {
+  ok: boolean; error?: string; id?: string
+  /** The server went silent after taking the email, so it may have been delivered: sending it again could deliver it twice */
+  unsure?: boolean
+  /** Sent, but the server refused these addresses of a group email */
+  refused?: string[]
+}
 
 /**
  * The only server accounts may use. Fixed on the server, never taken from the browser:
@@ -60,6 +66,11 @@ export function friendlySmtpError(e: any): string {
     return 'Could not connect to the mail server. Check the host, port and SSL setting.'
   if (code === 'EENVELOPE') return 'The recipient address was rejected.'
   return msg.slice(0, 200) || 'The mail server rejected the email.'
+}
+
+/** Trouble in the middle of sending. A connection that never opened or a refused login or address is a clear "not sent". */
+function maybeDelivered(e: any): boolean {
+  return e?.timeoutType === 'SOCKET_TIMEOUT' || e?.message === 'Timeout' || (e?.code === 'ESOCKET' && /ECONNRESET|EPIPE/.test(String(e?.message)))
 }
 
 function transport(c: SmtpConn, pool: boolean) {
@@ -110,8 +121,13 @@ export async function sendViaSmtp(c: SmtpConn, from: string, emails: MailOut[]):
     return await Promise.all(emails.map(async (e) => {
       try {
         const info = await t.sendMail({ ...e, from: e.from || from, subject: safeSubject(e.subject) })
-        return { ok: true, id: info.messageId }
-      } catch (err) { return { ok: false, error: friendlySmtpError(err) } }
+        const refused = (info.rejected || []).map((r: any) => String(r?.address || r))
+        return { ok: true, id: info.messageId, ...(refused.length ? { refused } : {}) }
+      } catch (err) {
+        return maybeDelivered(err)
+          ? { ok: false, unsure: true, error: 'The mail server stopped answering while sending. The email may have arrived: check before sending it again.' }
+          : { ok: false, error: friendlySmtpError(err) }
+      }
     }))
   } finally { t.close() }
 }

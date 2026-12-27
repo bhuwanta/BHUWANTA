@@ -15,14 +15,14 @@ process.env.RESEND_API_KEY = 'x'
 const LIMIT = { name: 'daily_quota_exceeded', message: 'You have reached your daily email sending quota.', statusCode: 429 }
 const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
 
-function mail({ resend = () => null, accounts = [{}], server = () => null } = {}) {
+function mail({ resend = () => null, accounts = [{}], server = () => null, rejects = [] } = {}) {
   const tried = []; const out = []; const cache = {}
   const mocks = {
     resend: { Resend: class {
-      emails = { send: async (m, o) => { tried.push(o.idempotencyKey); const error = resend(tried.length, m); return error ? { data: null, error } : { data: { id: 'r1' }, error: null } } }
+      emails = { send: async (m, o) => { tried.push(o.idempotencyKey); const error = await resend(tried.length, m); return error ? { data: null, error } : { data: { id: 'r1' }, error: null } } }
       batch = { send: async (l) => { tried.push(l.length); const error = resend(tried.length, l); return error ? { data: null, error } : { data: { data: l.map((_, i) => ({ id: `r${i}` })) }, error: null } } }
     } },
-    nodemailer: { createTransport: (c) => ({ close() {}, sendMail: async (m) => { const e = server(c.auth.user, m); if (e) throw e; out.push({ ...m, account: c.auth.user, host: c.host }); return { messageId: 's1' } } }) },
+    nodemailer: { createTransport: (c) => ({ close() {}, sendMail: async (m) => { const e = server(c.auth.user, m); if (e) throw e; out.push({ ...m, account: c.auth.user, host: c.host }); return { messageId: 's1', rejected: rejects } } }) },
   }
   const load = (path) => {
     if (cache[path]) return cache[path]
@@ -104,9 +104,33 @@ test('bulk emails: one refused batch goes out by SMTP, as far as the accounts re
   const r = await sendEmails(Array.from({ length: 5 }, (_, i) => ({ to: `p${i}@example.test`, subject: 's', html: 'h', text: 't' })))
   assert.deepEqual(r.map((x) => x.via), ['box0@bhuwanta.com', 'box0@bhuwanta.com', 'box0@bhuwanta.com', 'box1@bhuwanta.com', undefined])
   assert.equal(r[4].ok, false)
+  assert.match(r[4].error, /daily limit/, 'the real reason, not "no account is set up"')
   assert.equal(new Set(m.out.map((x) => x.to)).size, 4)
   const ok = mail()
   assert.ok((await ok.load('src/lib/bulk-send.ts').sendEmails([{ to: 'a@example.test', subject: 's', html: 'h', text: 't' }])).every((x) => x.ok && !x.via))
+})
+
+test('Resend that never answers counts as an outage', async () => {
+  const m = mail({ resend: () => new Promise(() => {}) })
+  assert.equal((await m.mailer.emails.send(email)).data.via, 'box0@bhuwanta.com')
+  assert.equal(new Set(m.tried).size, 1, 'the same key every time, so a late answer cannot deliver twice')
+})
+
+test('an email that may already have arrived is never sent again by another sender', async () => {
+  const working = mail({ resend: () => ({ name: 'concurrent_idempotent_requests', message: 'Still sending', statusCode: 409 }) })
+  assert.ok((await working.mailer.emails.send(email)).error)
+  assert.equal(working.out.length, 0)
+  const m = mail({ resend: () => LIMIT, accounts: [{}, {}], server: (user) => (user.startsWith('box0') ? Object.assign(new Error('Timeout'), { code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT' }) : null) })
+  assert.match((await m.mailer.emails.send(email)).error.message, /may have arrived/)
+  assert.deepEqual([m.out.length, m.rows.map((r) => r.sent_today)], [0, [1, 0]])
+  const down = mail({ resend: () => LIMIT, accounts: [{}, {}], server: (user) => (user.startsWith('box0') ? Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' }) : null) })
+  assert.equal((await down.mailer.emails.send(email)).data.via, 'box1@bhuwanta.com', 'a server that was never reached took nothing')
+})
+
+test('an address refused inside a group email is written on the account', async () => {
+  const m = mail({ resend: () => LIMIT, rejects: ['b@example.test'] })
+  assert.ok((await m.mailer.emails.send({ ...email, to: ['a@example.test', 'b@example.test'] })).data)
+  assert.match(m.rows[0].last_error, /refused: b@example\.test/)
 })
 
 test('no other file talks to Resend directly to send', () => {
