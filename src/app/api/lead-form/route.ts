@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     const db = createServiceClient()
 
     // Only names from Modules → Agent Names; one may have been removed while the form was open.
-    const { data: agent, error: agentError } = await db.from('lead_agents').select('id').eq('name', lead.agent).limit(1)
+    const { data: agent, error: agentError } = await db.from('lead_agents').select('id').eq('name', lead.agent).is('removed_at', null).limit(1)
     if (agentError) throw agentError
     if (!agent?.length) {
       return NextResponse.json({ error: 'Please check the marked fields.', errors: { agent: 'This name is no longer in the list. Refresh the page and choose again.' } }, { status: 400 })

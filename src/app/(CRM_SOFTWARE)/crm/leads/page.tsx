@@ -2,7 +2,6 @@ import { getLeads } from './actions'
 import { getLeadStatuses } from '../modules/actions'
 import { getLeadSources } from '../modules/lead-sources-actions'
 import { getLeadAgents } from '../modules/lead-agents-actions'
-import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import { createServiceClient } from '@/lib/supabase/server'
 import LeadsClient from './LeadsClient'
 import { requireAccess, getCrmStaff, getEffectivePermissions } from '@/lib/auth/permissions'
@@ -12,15 +11,19 @@ export default async function LeadsPage() {
   const { data: initialLeads, count: totalCount } = await getLeads(1, 50)
   const { data: leadStatuses } = await getLeadStatuses()
   const { data: leadSources } = await getLeadSources()
-  // Names for the Agent filter: the current list, plus agents removed from it who still have leads
-  const [{ data: leadAgents }, { data: agentLeads }] = await Promise.all([
+  // Agents to give leads to: the current list. The Agent filter also offers removed agents who still have leads.
+  const db = createServiceClient()
+  const [{ data: leadAgents }, { data: removedAgents }] = await Promise.all([
     getLeadAgents(),
-    createServiceClient().from('leads').select('referred_by').eq('source_page', AGENT_LEAD_SOURCE)
-      .not('referred_by', 'is', null).order('created_at', { ascending: false }).limit(1000),
+    db.from('lead_agents').select('name').not('removed_at', 'is', null),
   ])
-  const agentNames = [...new Set([...leadAgents.map((a) => a.name), ...(agentLeads || []).map((l: { referred_by: string }) => l.referred_by)])]
-    .sort((a, b) => a.localeCompare(b))
-  
+  const agents = leadAgents.map((a) => a.name)
+  const removedWithLeads = (await Promise.all((removedAgents || []).map(async ({ name }: { name: string }) => {
+    const { data } = await db.from('leads').select('id').eq('referred_by', name).limit(1)
+    return data?.length ? [name] : []
+  }))).flat()
+  const agentNames = [...agents, ...removedWithLeads].sort((a, b) => a.localeCompare(b))
+
   // Role from `profiles`, not user_metadata — users can edit their own
   // user_metadata, so it must never decide what the page lets them do.
   const staff = await getCrmStaff()
@@ -35,6 +38,7 @@ export default async function LeadsPage() {
         userRole={userRole} 
         initialStatuses={leadStatuses || []}
         initialSources={leadSources || []}
+        agents={agents}
         agentNames={agentNames}
         canEdit={access.leads === 'edit'}
         canViewWhatsapp={access.whatsapp === 'view' || access.whatsapp === 'edit'}

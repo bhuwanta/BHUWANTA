@@ -427,6 +427,23 @@ test('a pairing code works once, for five minutes, and replaces the old phone', 
   assert.equal((await post('')).status, 400)
 })
 
+test('people remove their own phone, never a colleague\'s, and can pair again', async () => {
+  const c = crm(); const mine = c.pair('priya'); const other = c.pair('anil')
+  mine.row.health = { waiting: 2 }
+  assert.equal((await c.actions.getMyPhone()).waiting, 2)
+  assert.deepEqual(await c.actions.removeMyPhone(), { ok: true })
+  assert.ok(mine.row.revoked_at); assert.equal(mine.row.push_token, null)
+  assert.equal(other.row.revoked_at, null); assert.equal(other.row.push_token, 'push-anil')
+  assert.equal((await c.actions.getMyPhone()).paired, false)
+  assert.equal((await mine.post('health', {})).status, 401, 'the removed phone is told to pair again')
+  assert.equal((await c.actions.startCall(LEAD)).needsPhone, true)
+  const made = await c.actions.createPairingCode()
+  const r = await c.load('src/app/api/phone/pair/route.ts').POST(new Request('https://x.test', { method: 'POST', body: JSON.stringify({ code: made.code, model: 'Galaxy A15' }) }))
+  assert.equal(r.status, 200); assert.equal((await c.actions.getMyPhone()).model, 'Galaxy A15')
+  c.access.leads = 'view'
+  assert.equal((await c.actions.removeMyPhone()).ok, false)
+})
+
 test('the daily job deletes audio after 90 days, keeps the call, and needs the secret', async () => {
   const c = crm(); const phone = c.pair('priya'); c.connectDrive()
   const old = await savedCall(c, phone); await savedCall(c, phone)

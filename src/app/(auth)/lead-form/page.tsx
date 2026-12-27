@@ -16,7 +16,7 @@ export default async function LeadFormPage() {
   // null = could not be read, which is not the same as "no names added yet"
   const loadAgents = async (): Promise<string[] | null> => {
     try {
-      const { data, error } = await createServiceClient().from('lead_agents').select('name').order('name')
+      const { data, error } = await createServiceClient().from('lead_agents').select('name').is('removed_at', null).order('name')
       if (error) throw error
       return (data ?? []).map((a: { name: string }) => a.name)
     } catch (e) {

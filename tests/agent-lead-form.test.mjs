@@ -27,7 +27,7 @@ const good = { name: '  Ravi   Kumar ', phone: '+91 98765 43210', email: 'Ravi@E
 
 function api({ existing = [], insertError = null, allowed = true, agents = ['Suresh'], agentError = null, projects = async () => [{ name: 'ARUDRA ', location: 'Kothur' }] } = {}) {
   const saved = [], limited = []
-  const agentQuery = { select: () => ({ eq: (_, name) => ({ limit: async () => ({ data: agents.filter(a => a === name).map(id => ({ id })), error: agentError }) }) }) }
+  const agentQuery = { select: () => ({ eq: (_, name) => ({ is: () => ({ limit: async () => ({ data: agents.filter(a => a === name).map(id => ({ id })), error: agentError }) }) }) }) }
   const query = { select: () => query, eq: () => query, is: () => query, gte: () => query, limit: async () => ({ data: existing }) }
   const { POST } = load('src/app/api/lead-form/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
@@ -116,14 +116,17 @@ test('a lead is not lost when the project list cannot be read', async () => {
   assert.equal(saved[0].row.location, null)
 })
 
-function agentActions({ mayEdit = true, insertError = null } = {}) {
+function agentActions({ mayEdit = true, insertError = null, broughtBack = [] } = {}) {
   const calls = []
   const actions = load('src/app/(CRM_SOFTWARE)/crm/modules/lead-agents-actions.ts', {
     'next/cache': { revalidatePath() {} },
     '@/lib/auth/permissions': { requireCrmAction: async (module, level) => { calls.push(['access', module, level]); if (!mayEdit) throw new Error('No access') } },
     '@/lib/supabase/server': { createServiceClient: () => ({ from: () => ({
       insert: async row => { calls.push(['insert', row]); return { error: insertError } },
-      delete: () => ({ eq: async (_, id) => { calls.push(['delete', id]); return { error: null } } }),
+      update: row => ({
+        eq: async (_, id) => { calls.push(['remove', id, !!row.removed_at]); return { error: null } },
+        ilike: (_, name) => ({ not: () => ({ select: async () => { calls.push(['bring back', name, row.removed_at]); return { data: broughtBack, error: null } } }) }),
+      }),
     }) }) },
   })
   return { ...actions, calls }
@@ -133,7 +136,7 @@ test('agent names are added and removed only by people who can edit Modules', as
   const ok = agentActions()
   assert.deepEqual(await ok.createLeadAgent('  Suresh   Kumar '), { success: true })
   assert.deepEqual(await ok.deleteLeadAgent('a1'), { success: true })
-  assert.deepEqual(ok.calls, [['access', 'modules', 'edit'], ['insert', { name: 'Suresh Kumar' }], ['access', 'modules', 'edit'], ['delete', 'a1']])
+  assert.deepEqual(ok.calls, [['access', 'modules', 'edit'], ['insert', { name: 'Suresh Kumar' }], ['access', 'modules', 'edit'], ['remove', 'a1', true]])
   assert.equal((await ok.createLeadAgent('  ')).success, false)
   assert.equal((await ok.createLeadAgent('x'.repeat(101))).success, false)
 
@@ -143,6 +146,9 @@ test('agent names are added and removed only by people who can edit Modules', as
   assert.ok(no.calls.every(([kind]) => kind === 'access'))
 
   assert.match((await agentActions({ insertError: { code: '23505' } }).createLeadAgent('suresh')).error, /already/)
+  const back = agentActions({ insertError: { code: '23505' }, broughtBack: [{ id: 'a1' }] })
+  assert.deepEqual(await back.createLeadAgent('A_b 100%'), { success: true })
+  assert.deepEqual(back.calls.at(-1), ['bring back', 'A\\_b 100\\%', null])
 })
 
 test('leads. and receipt.bhuwanta.com open only their own page; the main website is untouched', async () => {
@@ -185,4 +191,37 @@ test('the Agent filter on Leads asks only for that agent, together with the othe
   asked.length = 0
   await getLeads(1, 50, { status: 'new' })
   assert.ok(!asked.some(a => a[1] === 'referred_by'))
+})
+
+function leadActions({ listed = ['Rama Krishna'], current = null } = {}) {
+  const saved = []
+  const agents = { select: () => ({ eq: (_, name) => ({ is: () => ({ limit: async () => ({ data: listed.filter(n => n === name) }) }) }) }) }
+  const leads = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { referred_by: current } }) }) }) }
+  const write = row => { saved.push(row); return { select: async () => ({ data: [row], error: null }), eq: () => ({ select: async () => ({ data: [row], error: null }) }) } }
+  const a = load('src/app/(CRM_SOFTWARE)/crm/leads/actions.ts', {
+    'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': { requireCrmAction: async () => ({}) },
+    '@/lib/supabase/server': {
+      createServiceClient: () => ({ from: table => table === 'lead_agents' ? agents : leads }),
+      createClient: async () => ({ from: () => ({ insert: ([row]) => write(row), update: write }) }),
+    },
+  })
+  const form = values => { const f = new FormData(); for (const [k, v] of Object.entries({ name: 'Ravi', email: '', phone: '9876543210', ...values })) f.set(k, v); return f }
+  return { ...a, saved, form }
+}
+
+test('any lead can be given to an agent, moved or unassigned, also without an email', async () => {
+  const c = leadActions({ current: 'Old Agent' })
+  assert.ok((await c.updateLead('1', c.form({ agent: 'Rama Krishna' }))).success)
+  assert.equal(c.saved.at(-1).referred_by, 'Rama Krishna'); assert.equal(c.saved.at(-1).email, '')
+  assert.ok((await c.updateLead('1', c.form({ agent: '' }))).success)
+  assert.equal(c.saved.at(-1).referred_by, null)
+  assert.ok((await c.updateLead('1', c.form({ agent: 'Old Agent' }))).success, 'editing a note must not lose a removed agent')
+  assert.ok((await c.updateLead('1', c.form({}))).success)
+  assert.ok(!('referred_by' in c.saved.at(-1)), 'a page opened before this update does not clear the agent')
+  assert.ok((await c.createLead(c.form({ agent: 'Rama Krishna' }))).success)
+  const count = c.saved.length
+  assert.match((await c.updateLead('1', c.form({ agent: 'Nobody' }))).error, /not in the list/)
+  assert.match((await c.createLead(c.form({ agent: 'Old Agent' }))).error, /not in the list/)
+  assert.match((await c.updateLead('1', c.form({ phone: '' }))).error, /phone number or an email/)
+  assert.equal(c.saved.length, count)
 })

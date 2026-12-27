@@ -19,17 +19,26 @@ const MAX_CALLS_PER_MINUTE = 6
 /** Someone else called this person this recently: ask before calling again. */
 const RECENT_CALL_MINUTES = 30
 
-export interface MyPhone { paired: boolean; connected: boolean; model: string; lastSeen: string | null; problems: string[] }
+export interface MyPhone { paired: boolean; connected: boolean; model: string; lastSeen: string | null; problems: string[]; /** recordings still on the phone */ waiting: number }
 
 export async function getMyPhone(): Promise<MyPhone | null> {
   let staff
   try { staff = await requireCrmAction('leads', 'edit') } catch { return null }
   const { data } = await createServiceClient().from('call_devices').select('model, last_seen_at, push_token, health').eq('user_id', staff.id).is('revoked_at', null).maybeSingle()
-  if (!data) return { paired: false, connected: false, model: '', lastSeen: null, problems: [] }
+  if (!data) return { paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 }
   return {
     paired: true, connected: isPhoneConnected(data.last_seen_at), model: data.model, lastSeen: data.last_seen_at,
-    problems: phoneProblems(data.health, !!data.push_token),
+    problems: phoneProblems(data.health, !!data.push_token), waiting: Number(data.health?.waiting) || 0,
   }
+}
+
+/** Disconnects this person's own phone at once: it can no longer dial or upload. Nobody else's phone is touched. */
+export async function removeMyPhone(): Promise<{ ok: true } | { ok: false; error: string }> {
+  let staff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return { ok: false, error: NO } }
+  const { error } = await createServiceClient().from('call_devices').update({ revoked_at: new Date().toISOString(), push_token: null })
+    .eq('user_id', staff.id).is('revoked_at', null)
+  return error ? { ok: false, error: 'Could not remove the phone. Please try again.' } : { ok: true }
 }
 
 /** A QR code for this person's own phone. Making a new one cancels the last one. */

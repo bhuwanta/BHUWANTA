@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Smartphone } from 'lucide-react'
-import { createPairingCode, getMyPhone, type MyPhone as Phone } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
+import { Loader2, Smartphone, Trash2 } from 'lucide-react'
+import { createPairingCode, getMyPhone, removeMyPhone, type MyPhone as Phone } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
 import { formatAgo } from '@/lib/calls/shared'
 import CallModal from './CallModal'
 
@@ -12,6 +12,8 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
   const [pair, setPair] = useState<{ code: string; qr: string; expiresAt: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [removed, setRemoved] = useState('')
 
   const load = useCallback(() => getMyPhone().then((p) => { setPhone(p); return p }).catch(() => null), [])
   useEffect(() => {
@@ -35,13 +37,23 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
   }, [open, pair, load])
 
   const makeCode = async () => {
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setRemoved('')
     try {
       const r = await createPairingCode()
       if ('error' in r) setError(r.error); else setPair(r)
     } catch { setError('Could not make a code. Please try again.') } finally { setBusy(false) }
   }
-  const close = () => { setPair(null); setError(''); onClose() }
+  const remove = async () => {
+    setBusy(true); setError('')
+    try {
+      const model = phone?.model || 'The phone'
+      const r = await removeMyPhone()
+      if (!r.ok) { setError(r.error); return }
+      setPhone({ paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 })
+      setConfirming(false); setRemoved(model)
+    } catch { setError('Could not remove the phone. Please try again.') } finally { setBusy(false) }
+  }
+  const close = () => { setPair(null); setError(''); setConfirming(false); setRemoved(''); onClose() }
 
   const ready = phone?.paired && phone.connected && !phone.problems.length
   const label = !phone ? 'My phone' : !phone.paired ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
@@ -61,7 +73,22 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
                 {phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
               </div>
             )}
-            {pair ? (
+            {removed && !phone?.paired && !pair && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 font-semibold text-emerald-800">{removed} was removed. You can pair a new phone now.</p>}
+            {confirming && phone?.paired ? (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <p className="font-semibold text-[#0f1d33]">Remove this phone?</p>
+                  <p className="mt-1">It will stop dialling and recording for your login. Calls and recordings already in the CRM stay.</p>
+                  {phone.waiting > 0 && <p className="mt-2 font-semibold text-orange-800">{phone.waiting} recording{phone.waiting === 1 ? ' has' : 's have'} not uploaded from this phone yet and may be lost. Connect it to the internet and wait for the upload first.</p>}
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => { setConfirming(false); setError('') }} disabled={busy} className="min-h-[44px] flex-1 cursor-pointer rounded-lg border border-[#e8ecf2] bg-white px-4 font-semibold text-[#0f1d33] hover:bg-[#f3f5f8] disabled:opacity-60">Keep it</button>
+                  <button type="button" onClick={remove} disabled={busy} className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-red-600 px-4 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                    {busy && <Loader2 className="h-4 w-4 animate-spin" />} Remove
+                  </button>
+                </div>
+              </div>
+            ) : pair ? (
               <div className="flex flex-col items-center gap-3 text-center">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a data URL made for this one code */}
                 <img src={pair.qr} alt="Pairing QR code" width={240} height={240} className="rounded-xl border border-[#e8ecf2]" />
@@ -74,7 +101,14 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
                 <button type="button" onClick={makeCode} disabled={busy} className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60">
                   {busy && <Loader2 className="h-4 w-4 animate-spin" />} {phone?.paired ? 'Pair a different phone' : 'Show QR code'}
                 </button>
-                {phone?.paired && <p className="text-xs text-[#5a6a82]">The new phone replaces this one.</p>}
+                {phone?.paired && (
+                  <>
+                    <p className="text-xs text-[#5a6a82]">The new phone replaces this one.</p>
+                    <button type="button" onClick={() => { setError(''); setConfirming(true) }} disabled={busy} className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">
+                      <Trash2 className="h-4 w-4" /> Remove this phone
+                    </button>
+                  </>
+                )}
               </>
             )}
             {error && <p className="font-semibold text-red-600" role="alert">{error}</p>}
