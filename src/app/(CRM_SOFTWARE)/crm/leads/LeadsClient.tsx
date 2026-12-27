@@ -1613,7 +1613,7 @@ export default function LeadsClient({
                   <CrmSelect name="project" ariaLabel="Project" placeholder="Select project" value={formProject} onChange={setFormProject} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
                     options={[{ value: '', label: 'Select project' }, ...(formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) ? [{ value: formProject, label: formProject }] : []), ...formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => ({ value: p.name, label: p.name }))]} />
                 </div>
-                <div className="md:col-span-2">
+                <div>
                   <label htmlFor="agent" className="block text-sm font-medium text-[#0f1d33] mb-1">Agent</label>
                   <CrmSelect name="agent" ariaLabel="Agent" value={formAgent} onChange={setFormAgent} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
                     options={[{ value: '', label: 'Not assigned' }, ...(formAgent && !agents.includes(formAgent) ? [{ value: formAgent, label: formAgent }] : []), ...agents.map((n) => ({ value: n, label: n }))]} />
