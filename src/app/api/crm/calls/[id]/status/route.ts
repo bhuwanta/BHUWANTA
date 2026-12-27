@@ -9,12 +9,13 @@ export const dynamic = 'force-dynamic'
 
 /** Live state of one call, for the call popup. */
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  try { await requireCrmAction('leads', 'edit') } catch { return NextResponse.json({ error: 'Not authorized.' }, { status: 401 }) }
+  let staff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return NextResponse.json({ error: 'Not authorized.' }, { status: 401 }) }
   const { id } = await context.params
   if (!isUuid(id)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const db = createServiceClient()
   await expireRequests(db, { callId: id })
   const { data } = await db.from('lead_calls').select(CALL_VIEW_COLUMNS).eq('id', id).maybeSingle()
-  if (!data) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+  if (!data || (staff.ownLeadsOnly && data.user_id !== staff.id)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   return NextResponse.json(toCallView(data), { headers: { 'Cache-Control': 'no-store' } })
 }

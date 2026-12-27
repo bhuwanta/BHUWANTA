@@ -8,6 +8,8 @@ export type ReportRange = 'all' | 'today' | '7d' | '30d' | '90d'
 export interface ReportStatus { key: string; name: string; color_bg: string; color_text: string; color_border?: string; sort_order: number }
 export interface ReportSource { key: string; name: string }
 export interface LeadsReport {
+  /** Counts only the leads assigned to the person looking */
+  ownLeadsOnly: boolean
   range: ReportRange
   startDate: string | null // IST YYYY-MM-DD
   endDate: string          // IST YYYY-MM-DD
@@ -35,10 +37,12 @@ function istStartUtc(day: string): string { return new Date(new Date(`${day}T00:
 /** UTC instant of 23:59:59.999 IST on the given IST date. */
 function istEndUtc(day: string): string { return new Date(new Date(`${day}T00:00:00Z`).getTime() + 86400000 - IST_OFFSET_MS - 1).toISOString() }
 
-/** Exact aggregates computed in Postgres (crm_leads_report) over ALL leads in range: no row cap. */
+/** Exact aggregates computed in Postgres (crm_leads_report) over ALL leads in range: no row cap.
+ * Someone limited to their own leads gets the same report over the leads assigned to them. */
 export async function getLeadsReport(range: ReportRange = 'all'): Promise<{ data: LeadsReport | null; error: string | null }> {
+  let staff
   try {
-    await requireCrmAction('reports', 'view')
+    staff = await requireCrmAction('reports', 'view')
   } catch {
     return { data: null, error: 'Not authorized.' }
   }
@@ -60,13 +64,14 @@ export async function getLeadsReport(range: ReportRange = 'all'): Promise<{ data
       p_start: startDate ? istStartUtc(startDate) : null,
       p_end: range === 'all' ? null : istEndUtc(today),
       p_source_keys: sourceList.map(s => s.key),
+      ...(staff.ownLeadsOnly ? { p_user: staff.id } : {}),
     })
     if (error) return { data: null, error: error.message }
 
     const r: any = data || {}
     return {
       data: {
-        range, startDate, endDate: today,
+        ownLeadsOnly: staff.ownLeadsOnly, range, startDate, endDate: today,
         total: Number(r.total || 0),
         byStatus: r.by_status || [],
         bySource: r.by_source || [],

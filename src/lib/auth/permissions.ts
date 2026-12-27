@@ -10,7 +10,14 @@ export interface CrmStaff {
   email: string
   role: string
   isSuperAdmin: boolean
+  /** Their row in `roles`, for role permissions */
+  roleId: string | null
+  /** The role is limited to the leads assigned to the person (Users → Add Role, Modules → Access Control) */
+  ownLeadsOnly: boolean
 }
+
+/** Pages that show or send to every lead. A role limited to its own leads never opens them, whatever is ticked. Reports is not here: it counts only their leads. */
+const NOT_FOR_OWN_LEADS_ONLY = ['bulk_sender', 'meta', 'modules', 'users']
 
 /**
  * The signed-in CRM staff member, or null.
@@ -34,11 +41,18 @@ export async function getCrmStaff(): Promise<CrmStaff | null> {
   const { data: profile } = await admin.from('profiles').select('role, email').eq('id', user.id).maybeSingle()
   if (!profile) return null
 
+  const isSuperAdmin = profile.role === 'Super Admin'
+  const { data: role } = isSuperAdmin || !profile.role ? { data: null }
+    : await admin.from('roles').select('id, own_leads_only').eq('name', profile.role).maybeSingle()
+
   return {
     id: user.id,
     email: user.email || profile.email || '',
     role: profile.role || '',
-    isSuperAdmin: profile.role === 'Super Admin',
+    isSuperAdmin,
+    roleId: role?.id ?? null,
+    // Unknown means limited, the same as crm_sees_all_leads() in the database
+    ownLeadsOnly: !isSuperAdmin && role?.own_leads_only !== false,
   }
 }
 
@@ -56,15 +70,12 @@ async function permissionMapFor(staff: CrmStaff): Promise<Record<string, AccessL
     .eq('user_id', staff.id)
 
   let rolePerms: { module_name: string; access_level: string }[] = []
-  if (staff.role) {
-    const { data: roleData } = await admin.from('roles').select('id').eq('name', staff.role).maybeSingle()
-    if (roleData) {
-      const { data } = await admin
-        .from('role_permissions')
-        .select('module_name, access_level')
-        .eq('role_id', roleData.id)
-      rolePerms = data || []
-    }
+  if (staff.roleId) {
+    const { data } = await admin
+      .from('role_permissions')
+      .select('module_name, access_level')
+      .eq('role_id', staff.roleId)
+    rolePerms = data || []
   }
 
   ALL_MODULES.forEach(mod => {
@@ -72,6 +83,11 @@ async function permissionMapFor(staff: CrmStaff): Promise<Record<string, AccessL
     const rolePerm = rolePerms.find(p => p.module_name === mod)
     map[mod] = ((userOverride?.access_level ?? rolePerm?.access_level) as AccessLevel) || 'none'
   })
+  if (staff.ownLeadsOnly) {
+    NOT_FOR_OWN_LEADS_ONLY.forEach(m => { map[m] = 'none' })
+    // Edit opens the Recordings page, which lists everyone's calls
+    if (map.recordings === 'edit') map.recordings = 'view'
+  }
   return map
 }
 

@@ -3,11 +3,18 @@
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import { revalidatePath } from 'next/cache'
-import { requireCrmAction } from '@/lib/auth/permissions'
+import { requireCrmAction, type CrmStaff } from '@/lib/auth/permissions'
+import { canSeeLead } from '@/lib/auth/lead-access'
 
 /** The reason this person may not do it, or null when they may. */
 async function refused(module: string, level: 'view' | 'edit' = 'view'): Promise<string | null> {
   try { await requireCrmAction(module, level); return null }
+  catch { return 'You do not have permission to do this.' }
+}
+
+/** Lead details belong to people who see every lead. Someone limited to their own leads calls and changes the status only. */
+async function refusedDetails(): Promise<string | null> {
+  try { return (await requireCrmAction('leads', 'edit')).ownLeadsOnly ? 'You can call and update the status of your leads, but not change their details.' : null }
   catch { return 'You do not have permission to do this.' }
 }
 
@@ -18,6 +25,8 @@ export async function getLeads(
     searchQuery?: string,
     sources?: string[],
     agent?: string,
+    /** A login's id, or 'none' for leads nobody has been given */
+    assignee?: string,
     status?: string,
     statuses?: string[],
     startDate?: string,
@@ -33,7 +42,11 @@ export async function getLeads(
 
   let query = supabase
     .from('leads')
-    .select('*', { count: 'exact' })
+    .select(!filters?.assignee ? '*' : filters.assignee === 'none' ? '*, lead_assignments(user_id)' : '*, lead_assignments!inner(user_id)', { count: 'exact' })
+
+  // Apply who the lead is assigned to
+  if (filters?.assignee === 'none') query = query.is('lead_assignments', null)
+  else if (filters?.assignee) query = query.eq('lead_assignments.user_id', filters.assignee)
 
   // Apply Search (Sanitized against PostgREST expression delimiters ,()" to prevent HTTP 400 crashes)
   if (filters?.searchQuery) {
@@ -119,7 +132,7 @@ async function agentAllowed(name: string, leadId?: string): Promise<boolean> {
 }
 
 export async function createLead(formData: FormData) {
-  const no = await refused('leads', 'edit')
+  const no = await refusedDetails()
   if (no) return { error: no }
   const supabase = await createClient()
   
@@ -169,7 +182,7 @@ export async function createLead(formData: FormData) {
 }
 
 export async function updateLead(id: string, formData: FormData) {
-  const no = await refused('leads', 'edit')
+  const no = await refusedDetails()
   if (no) return { error: no }
   const supabase = await createClient()
   
@@ -273,9 +286,12 @@ export async function updateLeadStatus(id: string, status: string): Promise<{
   phone?: string | null
   name?: string | null
 }> {
-  const no = await refused('leads', 'edit')
-  if (no) return { success: false, error: no }
-  const supabase = await createClient()
+  let staff: CrmStaff
+  try { staff = await requireCrmAction('leads', 'edit') } catch { return { success: false, error: 'You do not have permission to do this.' } }
+  // Someone limited to their own leads cannot write to the table directly, so their own lead is checked here
+  // and saved by the server. The same person's other enquiries follow along, as they do for everyone.
+  if (staff.ownLeadsOnly && !(await canSeeLead(staff, id))) return { success: false, error: 'This lead is not assigned to you.' }
+  const supabase = staff.ownLeadsOnly ? createServiceClient() : await createClient()
 
   // 1. Fetch lead details to check phone number
   const { data: currentLead, error: fetchErr } = await supabase
@@ -310,8 +326,8 @@ export async function updateLeadStatus(id: string, status: string): Promise<{
     const matchingIds = [...new Set([
       id,
       ...(candidates || [])
-        .filter(lead => canonicalPhoneNumber(lead.phone || '') === canonicalPhone)
-        .map(lead => lead.id),
+        .filter((lead: { id: string; phone: string | null }) => canonicalPhoneNumber(lead.phone || '') === canonicalPhone)
+        .map((lead: { id: string }) => lead.id),
     ])]
     const { data: updatedRows, error: batchError } = await supabase
       .from('leads')

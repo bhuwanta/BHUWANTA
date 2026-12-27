@@ -54,3 +54,29 @@ export async function deleteLeadAgent(id: string): Promise<{ success: boolean; e
     return { success: false, error: e?.message || 'Failed to remove the name' }
   }
 }
+
+/** Which login each agent name belongs to (agent id → login id). Super Admin only. */
+export async function getAgentLogins(): Promise<Record<string, string>> {
+  try { await requireCrmAction('super_admin') } catch { return {} }
+  const { data } = await createServiceClient().from('lead_agents').select('id, user_id').not('user_id', 'is', null)
+  return Object.fromEntries((data || []).map((a: { id: string; user_id: string }) => [a.id, a.user_id]))
+}
+
+/** Connects an agent name to a login: that person gets the name's leads, old and new. Null disconnects it and takes those leads back. */
+export async function setAgentLogin(agentId: string, userId: string | null): Promise<{ success: boolean; error?: string }> {
+  try {
+    await requireCrmAction('super_admin')
+    const db = createServiceClient()
+    if (userId) {
+      const { data: person } = await db.from('profiles').select('id').eq('id', userId).maybeSingle()
+      if (!person) return { success: false, error: 'That login no longer exists. Refresh the page and choose again.' }
+    }
+    const { error } = await db.from('lead_agents').update({ user_id: userId || null }).eq('id', agentId)
+    if (error) throw error
+    revalidatePath('/crm/modules')
+    revalidatePath('/crm/leads')
+    return { success: true }
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Failed to connect the login' }
+  }
+}

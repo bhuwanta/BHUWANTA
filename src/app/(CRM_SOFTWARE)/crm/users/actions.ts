@@ -316,14 +316,15 @@ export async function getRoles() {
   )
   const { data, error } = await supabaseAdmin
     .from('roles')
-    .select('id, name')
+    .select('id, name, own_leads_only')
     .order('created_at', { ascending: true })
 
   if (error) return { error: error.message, data: null }
   return { data, error: null }
 }
 
-export async function addRole(name: string) {
+/** `ownLeadsOnly`: people with this role see only the leads assigned to them (calling and status included, nothing else). */
+export async function addRole(name: string, ownLeadsOnly = false) {
   const caller = await requireCrmAction('users', 'edit')
   const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -332,12 +333,16 @@ export async function addRole(name: string) {
   )
   const { data, error } = await supabaseAdmin
     .from('roles')
-    .insert({ name })
+    .insert({ name, own_leads_only: ownLeadsOnly === true })
     .select()
     .single()
 
   if (error) return { error: error.message }
-  void caller
+  // Such a role is only useful with Leads open. Giving access is the Super Admin's job, as in Modules → Access Control.
+  if (ownLeadsOnly === true && caller.isSuperAdmin) {
+    const { error: permError } = await supabaseAdmin.from('role_permissions').insert({ role_id: data.id, module_name: 'leads', access_level: 'edit' })
+    if (permError) return { error: `The role was added, but Leads could not be opened for it: ${permError.message}. Set it in Modules → Access Control.` }
+  }
   return { success: true, data }
 }
 

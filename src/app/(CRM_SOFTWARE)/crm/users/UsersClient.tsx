@@ -26,6 +26,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
   // Add Role Modal
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false)
   const [newRoleName, setNewRoleName] = useState('')
+  const [newRoleOwnLeads, setNewRoleOwnLeads] = useState(false)
   const [isAddingRole, setIsAddingRole] = useState(false)
   const [roleError, setRoleError] = useState('')
 
@@ -92,13 +93,14 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
     setIsAddingRole(true)
     setRoleError('')
     try {
-      const result = await addRole(newRoleName.trim())
+      const result = await addRole(newRoleName.trim(), newRoleOwnLeads)
       if (result.error) {
         setRoleError(result.error)
       } else {
         await fetchRoles()
         setIsRoleModalOpen(false)
         setNewRoleName('')
+        setNewRoleOwnLeads(false)
         setRoleError('')
       }
     } catch (err) {
@@ -1168,6 +1170,13 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                     className="w-full px-3 py-2 border border-[#e8ecf2] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c4a55a] focus:border-transparent text-sm bg-white text-[#0f1d33]"
                   />
                 </div>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#e8ecf2] p-3">
+                  <input type="checkbox" checked={newRoleOwnLeads} onChange={(e) => setNewRoleOwnLeads(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#1e3a5f]" />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#0f1d33]">Only sees leads assigned to them</span>
+                    <span className="mt-0.5 block text-xs text-[#5a6a82]">For directors and agents. They can call, follow up and update the status, but not edit, export or delete.</span>
+                  </span>
+                </label>
               </div>
 
               {roleError && (

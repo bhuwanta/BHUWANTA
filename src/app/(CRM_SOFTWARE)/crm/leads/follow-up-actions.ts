@@ -3,6 +3,7 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { requireCrmAction } from '@/lib/auth/permissions'
+import { canSeeLead } from '@/lib/auth/lead-access'
 import { FOLLOW_UP_ACTIVITY, activityLabel, validateFollowUp, type FollowUpInput } from '@/lib/lead-follow-up'
 
 // ---------------------------------------------------------------------------
@@ -53,6 +54,7 @@ export async function scheduleFollowUp(leadId: string, input: FollowUpInput): Pr
   let staff
   try { staff = await requireCrmAction('leads', 'edit') } catch { return { success: false, error: 'Not authorized.' } }
   if (!FU_UUID_RE.test(String(leadId || ''))) return { success: false, error: 'Invalid lead.' }
+  if (!(await canSeeLead(staff, leadId))) return { success: false, error: 'Lead not found.' }
   const valid = validateFollowUp(input)
   if (!valid.ok) return { success: false, error: valid.error }
 
@@ -83,6 +85,7 @@ async function closeFollowUp(leadId: string, outcome: 'done' | 'removed'): Promi
   let staff
   try { staff = await requireCrmAction('leads', 'edit') } catch { return { success: false, error: 'Not authorized.' } }
   if (!FU_UUID_RE.test(String(leadId || ''))) return { success: false, error: 'Invalid lead.' }
+  if (!(await canSeeLead(staff, leadId))) return { success: false, error: 'Lead not found.' }
 
   const db = createServiceClient()
   const { data: lead, error: fetchErr } = await db.from('leads').select('id, follow_up_at, follow_up_note').eq('id', leadId).maybeSingle()
@@ -108,8 +111,10 @@ export async function removeFollowUp(leadId: string) { return closeFollowUp(lead
 
 /** Follow-up history for one lead, newest first. */
 export async function getFollowUpHistory(leadId: string): Promise<{ data: FollowUpLogEntry[]; error?: string }> {
-  try { await requireCrmAction('leads', 'view') } catch { return { data: [], error: 'Not authorized.' } }
+  let staff
+  try { staff = await requireCrmAction('leads', 'view') } catch { return { data: [], error: 'Not authorized.' } }
   if (!FU_UUID_RE.test(String(leadId || ''))) return { data: [], error: 'Invalid lead.' }
+  if (!(await canSeeLead(staff, leadId))) return { data: [], error: 'Lead not found.' }
 
   const { data, error } = await createServiceClient().from('lead_activities')
     .select('id, activity_type, metadata, created_at')

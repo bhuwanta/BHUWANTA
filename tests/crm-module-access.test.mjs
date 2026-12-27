@@ -22,7 +22,7 @@ const landing = async run => { try { await run(); return 'opens' } catch (e) { i
 function person({ role = 'Telecaller', own = {}, fromRole = {}, member = true, disabled = false } = {}) {
   const user = { id: 'u1', email: 'p@example.test', app_metadata: { crm_disabled: disabled }, user_metadata: { role } }
   const rows = o => Object.entries(o).map(([module_name, access_level]) => ({ module_name, access_level }))
-  const tables = { profiles: member ? { role, email: user.email, id: user.id } : null, roles: { id: 'r1' }, user_permissions: rows(own), role_permissions: rows(fromRole) }
+  const tables = { profiles: member ? { role, email: user.email, id: user.id } : null, roles: { id: 'r1', own_leads_only: false }, user_permissions: rows(own), role_permissions: rows(fromRole) }
   const writes = []
   const client = {
     auth: { getUser: async () => ({ data: { user } }), signOut: async () => {} },
@@ -107,7 +107,7 @@ test('lead actions follow Leads access, and only the Super Admin can delete', as
   const run = async options => {
     const p = person(options)
     const a = load(CRM + 'leads/actions.ts', {
-      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions,
+      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions, '@/lib/auth/lead-access': { canSeeLead: async () => true },
     })
     for (const call of [() => a.createLead(form), () => a.updateLead(id, form), () => a.updateLeadStatus(id, 'new'), () => a.deleteLead(id), () => a.deleteMultipleLeads([id]), () => a.addMetaForm('1')]) await call()
     return p.writes
