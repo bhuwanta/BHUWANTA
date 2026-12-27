@@ -451,7 +451,7 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
 
       {/* Agent names: the dropdown on the lead form at leads.bhuwanta.com */}
       <div className="mb-6">
-        <LeadAgentManager initialAgents={initialLeadAgents} />
+        <LeadAgentManager initialAgents={initialLeadAgents} canLink={isSuperAdmin} />
       </div>
 
       {/* Message templates: created here, reviewed by WhatsApp, used in the Bulk Sender */}

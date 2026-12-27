@@ -794,6 +794,17 @@ export async function updateRolePermissions(roleId: string, permissions: { modul
   }
 }
 
+/** Limits a role to the leads assigned to each person, or lets it see every lead again. */
+export async function setRoleOwnLeadsOnly(roleId: string, ownLeadsOnly: boolean): Promise<{ success: boolean, error?: string }> {
+  await requireCrmAction("super_admin")
+  const { data, error } = await createServiceClient().from('roles').update({ own_leads_only: ownLeadsOnly === true })
+    .eq('id', roleId).neq('name', 'Super Admin').select('id')
+  if (error || !data?.length) return { success: false, error: error?.message || 'This role cannot be changed.' }
+  revalidatePath('/crm/modules')
+  revalidatePath('/crm/leads')
+  return { success: true }
+}
+
 export async function getUserPermissions(userId: string): Promise<{ data: UserPermission[], error: string | null }> {
   await requireCrmAction("modules", "view")
   try {

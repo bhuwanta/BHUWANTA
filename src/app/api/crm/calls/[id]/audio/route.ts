@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getCrmStaff, getEffectivePermissions } from '@/lib/auth/permissions'
+import { canSeeCall } from '@/lib/auth/lead-access'
 import { createServiceClient } from '@/lib/supabase/server'
 import { DriveError, downloadDriveFile } from '@/lib/google-drive'
 import { callHasLead, staffName } from '@/lib/calls/server'
@@ -11,7 +12,8 @@ export const maxDuration = 60
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status })
 
 /**
- * Plays a recording. Call Recordings → View: recordings of leads. Edit: all of them, and download.
+ * Plays a recording. Call Recordings → View: recordings of leads (only their own leads, for a role limited
+ * to those). Edit: all of them, and download.
  * The audio passes through here, so no Google Drive link ever reaches the browser.
  */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -26,7 +28,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const db = createServiceClient()
   const { data: call } = await db.from('lead_calls').select('id, lead_id, phone_key, recording_status, recording_name, recording_mime, drive_file_id').eq('id', id).maybeSingle()
   if (!call || call.recording_status !== 'saved' || !call.drive_file_id) return refuse('Not found.', 404)
-  if (access !== 'edit' && !(await callHasLead(db, call))) return refuse('Not authorized.', 403)
+  if (access !== 'edit' && !((await callHasLead(db, call)) && (await canSeeCall(staff, call)))) return refuse('Not authorized.', 403)
 
   const asked = request.headers.get('range')
   const range = asked && /^bytes=\d*-\d*$/.test(asked) && asked !== 'bytes=-' ? asked : null

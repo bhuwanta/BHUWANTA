@@ -3,6 +3,7 @@
 import QRCode from 'qrcode'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireCrmAction } from '@/lib/auth/permissions'
+import { canSeeLead, visibleLeadIds } from '@/lib/auth/lead-access'
 import { dialablePhoneNumber } from '@/lib/phone-input'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { getSiteUrl } from '@/lib/site-url'
@@ -70,12 +71,13 @@ export async function startCall(leadId: string, callAnyway = false): Promise<Sta
   if (!isUuid(leadId)) return { ok: false, error: 'Lead not found.' }
   const db = createServiceClient()
   // Read together: someone is waiting for the phone to ring.
-  const [{ data: lead }, { data: phone }, callerName] = await Promise.all([
+  const [{ data: lead }, { data: phone }, callerName, allowed] = await Promise.all([
     db.from('leads').select('id, phone').eq('id', leadId).maybeSingle(),
     db.from('call_devices').select('id, push_token').eq('user_id', staff.id).is('revoked_at', null).maybeSingle(),
     staffName(db, staff.id),
+    canSeeLead(staff, leadId),
   ])
-  if (!lead) return { ok: false, error: 'Lead not found.' }
+  if (!lead || !allowed) return { ok: false, error: 'Lead not found.' }
   const number = dialablePhoneNumber(lead.phone || '')
   if (!number) return { ok: false, error: 'This lead has no valid phone number.' }
 
@@ -155,7 +157,7 @@ export interface LeadCallSummary { calls: number; recordings: number; needsNote:
 export async function getCallSummaries(leadIds: string[]): Promise<Record<string, LeadCallSummary>> {
   let staff
   try { staff = await requireCrmAction('leads', 'view') } catch { return {} }
-  const ids = (Array.isArray(leadIds) ? leadIds : []).filter(isUuid).slice(0, 100)
+  const ids = await visibleLeadIds(staff, (Array.isArray(leadIds) ? leadIds : []).filter(isUuid).slice(0, 100))
   if (!ids.length) return {}
   const db = createServiceClient()
   const { data: leads } = await db.from('leads').select('id, phone').in('id', ids)
@@ -181,8 +183,9 @@ export async function getCallSummaries(leadIds: string[]): Promise<Record<string
 
 /** Every call with this lead, newest first. */
 export async function getLeadCalls(leadId: string): Promise<{ data: CallView[]; error?: string }> {
-  try { await requireCrmAction('leads', 'view') } catch { return { data: [], error: NO } }
-  if (!isUuid(leadId)) return { data: [], error: 'Lead not found.' }
+  let staff
+  try { staff = await requireCrmAction('leads', 'view') } catch { return { data: [], error: NO } }
+  if (!isUuid(leadId) || !(await canSeeLead(staff, leadId))) return { data: [], error: 'Lead not found.' }
   const db = createServiceClient()
   const { data: lead } = await db.from('leads').select('phone').eq('id', leadId).maybeSingle()
   if (!lead) return { data: [], error: 'Lead not found.' }

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { Shield, User, Save, Loader2, Info, ChevronDown, Search, Check } from 'lucide-react'
-import { getRolePermissions, updateRolePermissions, getUserPermissions, updateUserPermissions, AccessLevel, RolePermission, UserPermission } from '../actions'
+import { getRolePermissions, updateRolePermissions, setRoleOwnLeadsOnly, getUserPermissions, updateUserPermissions, AccessLevel, RolePermission, UserPermission } from '../actions'
 
 const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -19,6 +19,9 @@ const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
   { id: 'settings', label: 'Settings' }
 ]
 
+/** Closed for a role that only sees its own leads: these pages show or send to every lead (src/lib/auth/permissions.ts). */
+const CLOSED_FOR_OWN_LEADS = ['reports', 'meta', 'bulk_sender', 'modules', 'users']
+
 export default function AccessControl({ roles, users }: { roles: any[], users: any[] }) {
   const [activeTab, setActiveTab] = useState<'roles' | 'users'>('roles')
   const [selectedRoleId, setSelectedRoleId] = useState<string>(roles[0]?.id || '')
@@ -32,6 +35,12 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
   const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState<{type: 'success' | 'error', text: string} | null>(null)
   
+  // Roles limited to the leads assigned to each person: what is saved, and the tick for the role on screen
+  const [ownLeadsSaved, setOwnLeadsSaved] = useState<Record<string, boolean>>(() => Object.fromEntries(roles.map(r => [r.id, r.own_leads_only === true])))
+  const [ownLeadsTick, setOwnLeadsTick] = useState<Record<string, boolean>>({})
+  const shownRoleId = activeTab === 'roles' ? selectedRoleId : roles.find(r => r.name === users.find(u => u.id === selectedUserId)?.role)?.id
+  const ownLeads = (activeTab === 'roles' ? ownLeadsTick[selectedRoleId] : undefined) ?? ownLeadsSaved[shownRoleId] ?? false
+
   // State for user search dropdown
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false)
   const [userSearchQuery, setUserSearchQuery] = useState('')
@@ -125,6 +134,12 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
 
       let res;
       if (activeTab === 'roles') {
+        // The limit first: if the second step fails, the role is never left seeing more than was asked
+        if (ownLeads !== ownLeadsSaved[selectedRoleId]) {
+          const limit = await setRoleOwnLeadsOnly(selectedRoleId, ownLeads)
+          if (limit.error) throw new Error(limit.error)
+          setOwnLeadsSaved(prev => ({ ...prev, [selectedRoleId]: ownLeads }))
+        }
         res = await updateRolePermissions(selectedRoleId, payload)
       } else {
         res = await updateUserPermissions(selectedUserId, payload)
@@ -145,7 +160,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
     (activeTab === 'roles' && roles.find(r => r.id === selectedRoleId)?.name === 'Super Admin') ||
     (activeTab === 'users' && users.find(u => u.id === selectedUserId)?.role === 'Super Admin')
 
-  const isDirty = JSON.stringify(permissions) !== JSON.stringify(initialPermissions)
+  const isDirty = JSON.stringify(permissions) !== JSON.stringify(initialPermissions) || (activeTab === 'roles' && ownLeads !== (ownLeadsSaved[selectedRoleId] ?? false))
 
   return (
     <div className="bg-white rounded-2xl border border-[#e8ecf2] shadow-sm overflow-hidden">
@@ -271,6 +286,19 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
           )}
         </div>
 
+        {/* Which leads: everyone's, or only their own */}
+        {!isSuperAdmin && (activeTab === 'roles' ? (
+          <label className="mb-6 flex max-w-lg cursor-pointer items-start gap-2.5 rounded-lg border border-[#e8ecf2] p-3">
+            <input type="checkbox" checked={ownLeads} disabled={isSaving} onChange={e => setOwnLeadsTick(prev => ({ ...prev, [selectedRoleId]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#1e3a5f]" />
+            <span>
+              <span className="block text-sm font-semibold text-[#0f1d33]">Only sees leads assigned to them</span>
+              <span className="mt-0.5 block text-xs text-[#5a6a82]">With Leads on Edit Access they can call, follow up and update the status, but not edit, export or delete. Pages that show everyone’s leads stay closed.</span>
+            </span>
+          </label>
+        ) : ownLeads && (
+          <p className="mb-6 max-w-lg rounded-lg border border-[#e8ecf2] bg-[#f8fafc] p-3 text-xs text-[#5a6a82]">This person’s role only sees leads assigned to them. Pages that show everyone’s leads stay closed.</p>
+        ))}
+
         {/* Matrix */}
         <div 
           className="border border-[#e8ecf2] rounded-xl overflow-x-auto relative shadow-2xs"
@@ -297,12 +325,17 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                 const inherited = inheritedPermissions[mod.id]
                 
                 // Effective level is the user override, or the inherited role permission, or 'none'
+                const closed = ownLeads && !isSuperAdmin && CLOSED_FOR_OWN_LEADS.includes(mod.id)
                 let effectiveLevel = 'none'
                 if (activeTab === 'roles') {
                   effectiveLevel = userOverride || 'none'
                 } else {
                   effectiveLevel = userOverride || inherited || 'none'
                 }
+                if (closed) effectiveLevel = 'none'
+                // Edit opens the page with everyone's calls
+                const noEdit = closed || (ownLeads && !isSuperAdmin && mod.id === 'recordings')
+                if (noEdit && effectiveLevel === 'edit') effectiveLevel = 'view'
                 
                 return (
                   <tr key={mod.id} className="hover:bg-[#f8fafc]/50 transition-colors">
@@ -310,6 +343,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                       <div className="flex items-center justify-between">
                         <span>
                           {mod.label}
+                          {closed && <span className="mt-0.5 block text-[11px] font-normal text-[#5a6a82]">Closed for this role</span>}
                           {mod.hint && <span className="mt-0.5 block max-w-[260px] text-[11px] font-normal text-[#5a6a82]">{mod.hint}</span>}
                         </span>
                       </div>
@@ -322,7 +356,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                           name={`${mod.id}-access`} 
                           checked={effectiveLevel === 'none' && !isSuperAdmin}
                           onChange={() => handleAccessChange(mod.id, 'none')}
-                          disabled={isSuperAdmin}
+                          disabled={isSuperAdmin || closed}
                           className="w-4 h-4 text-red-600 focus:ring-red-600 border-red-300 disabled:opacity-50 cursor-pointer"
                         />
                       </label>
@@ -335,7 +369,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                           name={`${mod.id}-access`} 
                           checked={effectiveLevel === 'view' && !isSuperAdmin}
                           onChange={() => handleAccessChange(mod.id, 'view')}
-                          disabled={isSuperAdmin}
+                          disabled={isSuperAdmin || closed}
                           className="w-4 h-4 text-amber-600 focus:ring-amber-600 border-amber-300 disabled:opacity-50 cursor-pointer"
                         />
                       </label>
@@ -348,7 +382,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                           name={`${mod.id}-access`} 
                           checked={effectiveLevel === 'edit' || isSuperAdmin}
                           onChange={() => handleAccessChange(mod.id, 'edit')}
-                          disabled={isSuperAdmin}
+                          disabled={isSuperAdmin || noEdit}
                           className="w-4 h-4 text-emerald-600 focus:ring-emerald-600 border-emerald-300 disabled:opacity-50 cursor-pointer"
                         />
                       </label>

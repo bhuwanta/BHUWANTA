@@ -1,14 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, Plus, Trash2, Users } from 'lucide-react'
-import { createLeadAgent, deleteLeadAgent, getLeadAgents, type LeadAgent } from '../lead-agents-actions'
+import { createLeadAgent, deleteLeadAgent, getAgentLogins, getLeadAgents, setAgentLogin, type LeadAgent } from '../lead-agents-actions'
+import { getAssignees, type Assignee } from '../../leads/assign-actions'
+import CrmSelect from '@/components/ui/CrmSelect'
 
-export default function LeadAgentManager({ initialAgents }: { initialAgents: LeadAgent[] }) {
+export default function LeadAgentManager({ initialAgents, canLink = false }: { initialAgents: LeadAgent[]; /** Super Admin: connect a name to a login */ canLink?: boolean }) {
   const [agents, setAgents] = useState(initialAgents)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const [people, setPeople] = useState<Assignee[]>([])
+  const [logins, setLogins] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (canLink) Promise.all([getAssignees(), getAgentLogins()]).then(([p, l]) => { setPeople(p); setLogins(l) }).catch(() => {})
+  }, [canLink])
+
+  async function link(a: LeadAgent, userId: string) {
+    if (busy || userId === (logins[a.id] || '')) return
+    const person = people.find((p) => p.id === userId)?.name
+    const done = person ? `${person} now gets every lead of “${a.name}”, old and new.` : `“${a.name}” is no longer connected to a login. Its leads were taken back.`
+    if (await run(() => setAgentLogin(a.id, userId || null), done)) setLogins((l) => ({ ...l, [a.id]: userId }))
+  }
 
   async function run(work: () => Promise<{ success: boolean; error?: string }>, done: string) {
     setBusy(true); setMsg(null)
@@ -39,7 +54,7 @@ export default function LeadAgentManager({ initialAgents }: { initialAgents: Lea
   }
 
   return (
-    <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
+    <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm">
       <div className="border-b border-[#e8ecf2] px-6 py-5">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-[#c4a55a]" />
@@ -47,6 +62,7 @@ export default function LeadAgentManager({ initialAgents }: { initialAgents: Lea
         </div>
         <p className="mt-1 text-sm text-[#5a6a82]">
           These names show on the lead form at leads.bhuwanta.com and in the Edit Lead popup. Removing a name doesn’t change the leads that agent already has.
+          {canLink && people.length > 0 && ' Connect a name to a login, and that person sees its leads as soon as they come in.'}
         </p>
       </div>
       <div className="px-6 py-5 space-y-4">
@@ -54,10 +70,14 @@ export default function LeadAgentManager({ initialAgents }: { initialAgents: Lea
         {agents.length === 0 ? (
           <p className="rounded-lg border border-dashed border-[#e8ecf2] px-4 py-5 text-center text-sm text-[#5a6a82]">No agent names yet. Leads can’t be sent from the form until you add one.</p>
         ) : (
-          <ul className="max-h-80 divide-y divide-[#e8ecf2] overflow-y-auto rounded-lg border border-[#e8ecf2]">
+          <ul className="divide-y divide-[#e8ecf2] rounded-lg border border-[#e8ecf2]">
             {agents.map(a => (
-              <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
+              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                 <span className="min-w-0 flex-1 break-words text-sm font-medium text-[#0f1d33]">{a.name}</span>
+                {canLink && people.length > 0 && (
+                  <CrmSelect ariaLabel={`Login for ${a.name}`} value={logins[a.id] || ''} onChange={(v) => link(a, v)} disabled={busy} className="order-last w-full sm:order-none sm:w-64"
+                    options={[{ value: '', label: 'No login' }, ...people.map((p) => ({ value: p.id, label: `${p.name} (${p.role})` }))]} />
+                )}
                 <button onClick={() => remove(a)} disabled={busy} aria-label={`Remove ${a.name}`}
                   className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
               </li>
