@@ -113,6 +113,7 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
+  agentNames = [],
   canEdit = false,
   canViewWhatsapp = false,
   canListen = false,
@@ -132,6 +133,8 @@ export default function LeadsClient({
   canManageRecordings?: boolean
   userId?: string
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
+  /** Agents to choose from in the Agent filter */
+  agentNames?: string[]
 }) {
   const router = useRouter()
   const canDelete = userRole === 'Super Admin'
@@ -186,6 +189,9 @@ export default function LeadsClient({
   };
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [selectedSources, setSelectedSources] = useState<string[]>([])
+  const [selectedAgent, setSelectedAgent] = useState('')
+  const selectedAgentRef = useRef('')
+  useEffect(() => { selectedAgentRef.current = selectedAgent }, [selectedAgent])
   const [dateFilterType, setDateFilterType] = useState<'single' | 'range'>('single')
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
@@ -244,6 +250,8 @@ export default function LeadsClient({
         setLeads((currentLeads) => {
           // Prevent duplicates if local state was updated optimistically
           if (currentLeads.some(l => l.id === payload.new.id)) return currentLeads
+          // One agent's list must not pick up another agent's new lead
+          if (selectedAgentRef.current && payload.new.referred_by !== selectedAgentRef.current) return currentLeads
           return [payload.new, ...currentLeads]
         })
       })
@@ -620,6 +628,7 @@ export default function LeadsClient({
         const filters = {
           searchQuery: debouncedSearchQuery,
           sources: selectedSources,
+          agent: selectedAgent || undefined,
           status: selectedStatus,
           startDate: sd,
           endDate: ed,
@@ -638,12 +647,12 @@ export default function LeadsClient({
     };
 
     fetchFilteredLeads();
-  }, [currentPage, debouncedSearchQuery, selectedSources, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [currentPage, debouncedSearchQuery, selectedSources, selectedAgent, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   // Reset to page 1 when filters change (but not when page changes)
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery, selectedSources, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [debouncedSearchQuery, selectedSources, selectedAgent, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   const filteredLeads = leads; // We now use the server-filtered leads directly
 
@@ -750,11 +759,12 @@ export default function LeadsClient({
           </div>
 
           <div className="flex shrink-0 items-center lg:justify-end">
-            {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || searchQuery) && (
+            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || startDate || endDate || searchQuery) && (
               <button
                 onClick={() => {
                   setSelectedStatus('all')
                   setSelectedSources([])
+                  setSelectedAgent('')
                   setStartDate('')
                   setEndDate('')
                   setSearchQuery('')
@@ -875,11 +885,23 @@ export default function LeadsClient({
               )}
             </div>
           </div>
+
+          {/* Agent filter: whose leads, by the name chosen on the lead form */}
+          {agentNames.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
+                Agent:
+              </span>
+              <CrmSelect ariaLabel="Filter by agent" value={selectedAgent} onChange={setSelectedAgent} className="w-full sm:w-56"
+                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedAgent ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
+                options={[{ value: '', label: 'All Agents' }, ...agentNames.map((n) => ({ value: n, label: n }))]} />
+            </div>
+          )}
         </div>
       </div>
 
       {/* Active filters (the lead count itself now sits in the table header) */}
-      {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || debouncedSearchQuery) && (
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           {selectedStatus !== 'all' && (() => {
@@ -902,6 +924,12 @@ export default function LeadsClient({
             </span>
           )}
 
+          {selectedAgent && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
+              Agent: {selectedAgent}
+            </span>
+          )}
+
           {(startDate || endDate) && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
               Date: {startDate}{endDate && startDate !== endDate ? ` to ${endDate}` : ''}
@@ -915,11 +943,12 @@ export default function LeadsClient({
           )}
         </div>
 
-        {(selectedStatus !== 'all' || selectedSources.length > 0 || startDate || endDate || debouncedSearchQuery) && (
+        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || startDate || endDate || debouncedSearchQuery) && (
           <button
             onClick={() => {
               setSelectedStatus('all')
               setSelectedSources([])
+              setSelectedAgent('')
               setStartDate('')
               setEndDate('')
               setSearchQuery('')
@@ -1698,6 +1727,7 @@ export default function LeadsClient({
           [
             selectedStatus !== 'all' ? `Status: ${selectedStatus}` : null,
             selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            selectedAgent ? `Agent: ${selectedAgent}` : null,
             startDate ? `From: ${startDate}` : null,
             endDate ? `To: ${endDate}` : null,
             debouncedSearchQuery ? `Search: "${debouncedSearchQuery}"` : null

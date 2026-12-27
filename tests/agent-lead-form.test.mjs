@@ -148,3 +148,22 @@ test('leads. and receipt.bhuwanta.com open only their own page; the main website
   assert.equal(await open('bhuwanta.com', '/'), 'next')
   assert.equal(await open('bhuwanta.com', '/crm/leads'), 'session')
 })
+
+test('the Agent filter on Leads asks only for that agent, together with the other filters', async () => {
+  const asked = []
+  const query = new Proxy({}, { get: (_, method) => method === 'then'
+    ? resolve => resolve({ data: [], error: null, count: 0 })
+    : (...args) => { asked.push([method, ...args]); return query } })
+  const { getLeads } = load('src/app/(CRM_SOFTWARE)/crm/leads/actions.ts', new Proxy({
+    '@/lib/supabase/server': { createClient: async () => ({ from: () => query }), createServiceClient: () => ({ from: () => query }) },
+  }, {
+    getOwnPropertyDescriptor: (t, k) => ({ configurable: true, enumerable: true, value: t[k] ?? {} }),
+    get: (t, k) => t[k] ?? new Proxy({}, { get: (_, name) => name === '__esModule' ? undefined : async () => undefined }),
+  }))
+  await getLeads(1, 50, { agent: 'Rama Krishna', status: 'new' })
+  assert.ok(asked.some(a => a[0] === 'eq' && a[1] === 'referred_by' && a[2] === 'Rama Krishna'))
+  assert.ok(asked.some(a => a[0] === 'eq' && a[1] === 'status' && a[2] === 'new'))
+  asked.length = 0
+  await getLeads(1, 50, { status: 'new' })
+  assert.ok(!asked.some(a => a[1] === 'referred_by'))
+})
