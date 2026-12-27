@@ -55,6 +55,7 @@ export async function GET(request: Request) {
       : parseInt(new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }).format(nowUtc), 10);
 
     const attachments: any[] = [];
+    let emailFailure = '';
     const dateStr = todayIstStr;
     let reportPeriod = '';
     let slotTitle = '';
@@ -250,6 +251,7 @@ export async function GET(request: Request) {
 
         if (emailError) {
           console.error('Resend Error:', emailError);
+          emailFailure = emailError.message;
           if (testEmail) return NextResponse.json({ error: emailError.message }, { status: 500 });
         }
       }
@@ -454,8 +456,8 @@ export async function GET(request: Request) {
                   },
                   {
                     service: 'Email Leads Report (Resend)',
-                    status: 'HEALTHY',
-                    message: 'Email leads report delivered successfully to email recipients.',
+                    status: emailFailure ? 'CRITICAL' : 'HEALTHY',
+                    message: emailFailure ? `Email leads report was not sent: ${emailFailure}` : 'Email leads report delivered successfully to email recipients.',
                     details: `Generated ${attachments.length} attachments (Excel + PDF).`
                   },
                   {
@@ -487,6 +489,8 @@ export async function GET(request: Request) {
       }
     }
 
+    // WhatsApp reports went out above; the job is still marked as failed so the missing email is noticed
+    if (emailFailure) return NextResponse.json({ success: false, period: reportPeriod, error: `The email report was not sent: ${emailFailure}` }, { status: 502 });
     return NextResponse.json({ success: true, period: reportPeriod, attachmentsGenerated: attachments.length });
   } catch (err: unknown) {
     console.error('Cron Error:', err);

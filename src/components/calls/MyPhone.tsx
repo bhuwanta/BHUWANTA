@@ -30,11 +30,11 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
   // While the code is showing, watch for the phone to finish pairing.
   useEffect(() => {
     if (!open || !pair) return
-    const before = phone?.lastSeen ?? null
+    const before = phone?.id ?? null // the old phone may still check in while the code shows
     const t = setInterval(async () => {
       if (Date.now() > new Date(pair.expiresAt).getTime()) { setPair(null); setError('That code expired. Make a new one.'); return }
       const p = await load()
-      if (p?.paired && p.lastSeen !== before) setPair(null)
+      if (p?.paired && p.id !== before) setPair(null)
     }, 4000)
     return () => clearInterval(t)
     // `phone` is read once, when the code appears
@@ -68,7 +68,7 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
       const model = phone?.model || 'The phone'
       const r = await removeMyPhone()
       if (!r.ok) { setError(r.error); return }
-      setPhone({ paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 })
+      setPhone({ id: null, paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 })
       setConfirming(false); setRemoved(model)
     } catch { setError('Could not remove the phone. Please try again.') } finally { setBusy(false) }
   }
@@ -125,7 +125,6 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
               </div>
             ) : (
               <>
-                {phone?.moved && !removed && <p className="rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs">The phone you paired before is now used with another login. Pair your phone again to use it here.</p>}
                 {!phone?.paired && <p>Pair the company Android phone you call from. After that, the <b>Call</b> button dials on that phone by itself.</p>}
                 <button type="button" onClick={makeCode} disabled={busy} className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60">
                   {busy && <Loader2 className="h-4 w-4 animate-spin" />} {phone?.paired ? 'Pair a different phone' : 'Show QR code'}

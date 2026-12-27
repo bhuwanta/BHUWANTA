@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Resend, type CreateEmailOptions } from 'resend'
 import { createServiceClient } from '@/lib/supabase/server'
-import { connFromRow, fromHeader, remainingToday, sendViaSmtp, type MailOut, type SmtpAccountRow } from './smtp'
+import { connFromRow, fromHeader, remainingToday, sendViaSmtp, type MailOut, type SendResult, type SmtpAccountRow } from './smtp'
 
 /**
  * Every email the website, CRM and BDCP send goes through here. Resend first; when Resend cannot send
@@ -22,9 +22,16 @@ const TEMPORARY = new Set(['rate_limit_exceeded', 'application_error', 'internal
 /** The email itself is wrong (bad address, bad attachment): no other sender would do better. */
 const BAD_EMAIL = new Set(['missing_required_field', 'invalid_attachment', 'invalid_parameter', 'invalid_idempotency_key', 'invalid_idempotent_request'])
 
+/** Resend has this very email and is still working on it: another sender would deliver it twice. */
+const ALREADY_THERE = 'concurrent_idempotent_requests'
+/** Resend's own client waits for ever. Slower than this counts as an outage. */
+const TRY_MS = 12_000
+/** No new try after this long, so the SMTP accounts still get their turn before the server stops the request. */
+const TRIES_MS = 20_000
+
 const isTemporary = (e: MailError) => !QUOTA.has(e.name) && (TEMPORARY.has(e.name) || (e.statusCode ?? 0) >= 500)
 /** Whether another sender could still deliver this email. `validation_error` is also used for an unverified domain (403). */
-export const canUseBackup = (e: MailError) => !BAD_EMAIL.has(e.name) && !(e.name === 'validation_error' && e.statusCode !== 401 && e.statusCode !== 403)
+export const canUseBackup = (e: MailError) => e.name !== ALREADY_THERE && !BAD_EMAIL.has(e.name) && !(e.name === 'validation_error' && e.statusCode !== 401 && e.statusCode !== 403)
 
 const asError = (e: unknown): MailError => {
   const x = (e || {}) as Partial<MailError>
@@ -55,30 +62,38 @@ export async function sendByBackup(emails: MailPayload[]): Promise<({ ok: true; 
     const db = createServiceClient()
     const { data } = await db.from('smtp_accounts').select('*').eq('is_active', true).order('created_at', { ascending: true })
     let waiting = emails.map((_, i) => i)
+    const unsure = new Set<number>() // may have arrived: never sent again from another account
     for (const account of (data || []) as SmtpAccountRow[]) {
       if (!waiting.length) break
       const fail = (indexes: number[], error: string) => indexes.forEach((i) => { results[i] = { ok: false, error } })
       // As many as today's limit allows. Mail servers count people, not emails.
       let left = remainingToday(account)
       const batch = waiting.filter((i) => { const n = people(emails[i]); if (n > left) return false; left -= n; return true })
-      if (!batch.length) { fail(waiting, `${account.from_email} has reached its daily limit.`); continue }
+      // Those that do not fit wait for the next account, and keep this reason when there is none
+      fail(waiting.filter((i) => !batch.includes(i)), `${account.from_email} has reached its daily limit.`)
+      if (!batch.length) continue
       const count = batch.reduce((n, i) => n + people(emails[i]), 0)
       const { data: reserved, error } = await db.rpc('smtp_reserve', { p_id: account.id, p_n: count })
       if (error || reserved == null) { fail(batch, `${account.from_email} has reached its daily limit.`); continue }
-      let sent
+      let sent: SendResult[]
       try { sent = await sendViaSmtp(connFromRow(account), fromHeader(account.from_name, account.from_email), batch.map((i) => toSmtp(emails[i], account))) }
-      catch { sent = batch.map(() => ({ ok: false, error: 'The SMTP password cannot be read. Enter it again in Modules.', id: undefined })) }
+      catch { sent = batch.map(() => ({ ok: false, error: 'The SMTP password cannot be read. Enter it again in Modules.' })) }
       let back = 0
       batch.forEach((i, n) => {
         const r = sent[n]
         if (r.ok) results[i] = { ok: true, id: r.id || '', via: account.from_email }
-        else { results[i] = { ok: false, error: r.error || 'The mail server rejected the email.' }; back += people(emails[i]) }
+        else {
+          results[i] = { ok: false, error: r.error || 'The mail server rejected the email.' }
+          if (r.unsure) unsure.add(i); else back += people(emails[i])
+        }
       })
       if (back) await db.rpc('smtp_add_sent', { p_id: account.id, p_n: -back })
       const anySent = batch.some((i) => results[i].ok)
       const firstError = sent.find((r) => !r.ok)?.error
-      await db.from('smtp_accounts').update({ last_error: anySent ? null : firstError || null }).eq('id', account.id)
-      waiting = waiting.filter((i) => !results[i].ok) // the next account tries what is left
+      const refused = sent.flatMap((r) => r.refused || [])
+      if (refused.length) console.error(`[email] ${account.from_email}: the mail server refused ${refused.length} of the addresses in a group email`)
+      await db.from('smtp_accounts').update({ last_error: refused.length ? `These addresses were refused: ${refused.join(', ')}`.slice(0, 300) : anySent ? null : firstError || null }).eq('id', account.id)
+      waiting = waiting.filter((i) => !results[i].ok && !unsure.has(i)) // the next account tries what is left
     }
   } catch (e) {
     console.error('[email] SMTP backup failed:', e instanceof Error ? e.message : e)
@@ -87,15 +102,23 @@ export async function sendByBackup(emails: MailPayload[]): Promise<({ ok: true; 
   return results
 }
 
+/** Gives up waiting after a while. The promise itself keeps its own result. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('Resend did not answer in time.')), ms) })]).finally(() => clearTimeout(timer))
+}
+
 /** Resend, trying again after a short wait when the trouble is temporary. The key stops a second try from delivering twice. */
 async function viaResend<T>(call: (resend: Resend, key: string) => Promise<{ data: T | null; error: unknown }>, key: string = randomUUID()): Promise<{ data: T; error: null } | { data: null; error: MailError }> {
   if (!process.env.RESEND_API_KEY) return { data: null, error: { name: 'missing_api_key', message: 'Email is not set up (RESEND_API_KEY).' } }
   const resend = new Resend(process.env.RESEND_API_KEY)
   let error: MailError = asError(null)
+  const started = Date.now()
   for (const wait of [0, 600, 1500]) {
+    if (Date.now() - started > TRIES_MS) break
     if (wait) await sleep(wait)
     try {
-      const r = await call(resend, key)
+      const r = await within(call(resend, key), TRY_MS)
       if (!r.error) return { data: r.data as T, error: null }
       error = asError(r.error)
     } catch (e) { error = asError(e) }
