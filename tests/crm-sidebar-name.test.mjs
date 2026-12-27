@@ -38,3 +38,14 @@ test('phones: the keyboard never hides the box being typed in, and Users emails 
   const password = read('src/app/(auth)/crm/update-password/page.tsx')
   assert.equal(password.match(/text-base lg:text-sm/g)?.length, 2)
 })
+
+test('the top bar on phones shows the company name saved in Settings', () => {
+  const layout = read('src/app/(CRM_SOFTWARE)/crm/layout.tsx')
+  assert.match(layout, /const \{ branding \} = useBranding\(\)/)
+  assert.match(layout, /\{branding\.name \? <span className="truncate">\{branding\.name\}<\/span>/)
+})
+
+test('phones: no empty strip under CRM pages, and the last card keeps its space below', () => {
+  assert.match(read('src/app/(CRM_SOFTWARE)/crm/crm-mobile.css'), /body:has\(> \.crm-themed\) \{ min-height: 0;/)
+  assert.match(read('src/app/(CRM_SOFTWARE)/crm/layout.tsx'), /min-h-fit lg:min-h-0/)
+})

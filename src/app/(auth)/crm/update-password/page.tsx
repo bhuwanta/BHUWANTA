@@ -86,7 +86,7 @@ export default function UpdatePasswordPage() {
 
   if (isUpdated) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 py-16">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[#f7f8fa] px-4 py-16">
         <div role="status" className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 sm:p-8 text-center">
           <div className="flex justify-center mb-6">
             <BrandLockup priority />
@@ -105,7 +105,7 @@ export default function UpdatePasswordPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
       <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 sm:p-8">
         <div className="flex justify-center mb-6">
           <BrandLockup priority />
