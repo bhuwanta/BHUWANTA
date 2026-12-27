@@ -7,7 +7,7 @@ import { assignLeads, type Assignee } from '../assign-actions'
 
 const plural = (n: number) => `${n} lead${n === 1 ? '' : 's'}`
 
-/** Gives the selected leads to one or more people: shared out equally, or all of them to everyone. */
+/** Gives the selected leads to one or more agents (Modules → Agent Names): shared out equally, or all of them to everyone. */
 export default function AssignLeadsDialog({ people, selectedIds, listCount, loadListIds, onClose, onDone }: {
   people: Assignee[]
   selectedIds: string[]
@@ -24,7 +24,7 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
   const [wholeList, setWholeList] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const shown = useMemo(() => people.filter((p) => `${p.name} ${p.role}`.toLowerCase().includes(search.trim().toLowerCase())), [people, search])
+  const shown = useMemo(() => people.filter((p) => `${p.name} ${p.login?.name || ''}`.toLowerCase().includes(search.trim().toLowerCase())), [people, search])
   const total = wholeList ? listCount : selectedIds.length
   const sharing = split && chosen.length > 1
   const low = Math.floor(total / Math.max(1, chosen.length))
@@ -38,16 +38,16 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = before }
   }, [busy, onClose])
 
-  async function save(userIds: string[]) {
+  async function save(agentIds: string[]) {
     if (busy) return
-    if (!userIds.length && !window.confirm(`Take back ${plural(total)}? Nobody will have them until you assign them again.`)) return
+    if (!agentIds.length && !window.confirm(`Take back ${plural(total)}? Nobody will have them until you assign them again.`)) return
     setBusy(true); setError('')
     try {
       const ids = wholeList ? await loadListIds() : selectedIds
-      const r = await assignLeads(ids, userIds, { split: sharing && userIds.length > 0, keep })
+      const r = await assignLeads(ids, agentIds, { split: sharing && agentIds.length > 0, keep })
       if (!r.ok) { setError(r.error); return }
-      const names = people.filter((p) => userIds.includes(p.id)).map((p) => p.name)
-      toast.success(!names.length ? `${plural(r.count)} taken back` : `${plural(r.count)} assigned to ${names.length > 2 ? `${names.length} people` : names.join(' and ')}`)
+      const names = people.filter((p) => agentIds.includes(p.id)).map((p) => p.name)
+      toast.success(!names.length ? `${plural(r.count)} taken back` : `${plural(r.count)} assigned to ${names.length > 2 ? `${names.length} agents` : names.join(' and ')}`)
       onDone()
     } catch {
       setError('Could not assign the leads. Refresh the page and try again.')
@@ -79,13 +79,13 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
           <div>
             <h3 className="mb-1.5 text-sm font-semibold text-[#0f1d33]">Assign to</h3>
             {people.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-[#e8ecf2] px-4 py-5 text-center text-sm text-[#5a6a82]">There is nobody to assign to yet. Add people in Users first.</p>
+              <p className="rounded-lg border border-dashed border-[#e8ecf2] px-4 py-5 text-center text-sm text-[#5a6a82]">There are no agents yet. Add them in Modules → Agent Names first.</p>
             ) : (
               <div className="rounded-lg border border-[#e8ecf2]">
                 {people.length > 6 && (
                   <div className="flex items-center gap-2 border-b border-[#e8ecf2] px-3 py-2">
                     <Search className="h-4 w-4 shrink-0 text-[#5a6a82]" />
-                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or role" aria-label="Search people" className="w-full bg-transparent text-sm text-[#0f1d33] outline-none placeholder:text-[#5a6a82]" />
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name" aria-label="Search agents" className="w-full bg-transparent text-sm text-[#0f1d33] outline-none placeholder:text-[#5a6a82]" />
                   </div>
                 )}
                 <ul className="max-h-56 divide-y divide-[#e8ecf2] overflow-y-auto">
@@ -95,8 +95,9 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
                         <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => setChosen((c) => (c.includes(p.id) ? c.filter((x) => x !== p.id) : [...c, p.id]))} className="h-4 w-4 shrink-0 accent-[#1e3a5f]" />
                         <span className="min-w-0 flex-1">
                           <span className="block break-words text-sm font-medium text-[#0f1d33]">{p.name}</span>
-                          <span className="block text-xs text-[#5a6a82]">{p.role}{p.seesAll && ' · sees all leads anyway'}</span>
-                          {p.problem && <span className="block text-xs font-medium text-orange-700">{p.problem}</span>}
+                          {p.login ? <span className="block text-xs text-[#5a6a82]">Login: {p.login.name} ({p.login.role}){p.login.seesAll && ' · sees all leads anyway'}</span>
+                            : <span className="block text-xs font-medium text-orange-700">No login connected. Connect one in Modules so they can see these leads.</span>}
+                          {p.login?.problem && <span className="block text-xs font-medium text-orange-700">{p.login.problem}</span>}
                         </span>
                       </label>
                     </li>
@@ -109,7 +110,7 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
 
           {chosen.length > 1 && (
             <div role="radiogroup" aria-label="How to share the leads" className="grid gap-2 sm:grid-cols-2">
-              {[{ on: true, label: 'Split equally', hint: `${each} lead${each === '1' ? '' : 's'} each` }, { on: false, label: 'Everyone gets all', hint: `The same ${plural(total)} for each person` }].map((o) => (
+              {[{ on: true, label: 'Split equally', hint: `${each} lead${each === '1' ? '' : 's'} each` }, { on: false, label: 'Everyone gets all', hint: `The same ${plural(total)} for each agent` }].map((o) => (
                 <label key={o.label} className={choice(split === o.on)}>
                   <input type="radio" name="assign-share" checked={split === o.on} onChange={() => setSplit(o.on)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#1e3a5f]" />
                   <span>
@@ -124,8 +125,8 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
           <label className="flex cursor-pointer items-start gap-2.5">
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#1e3a5f]" />
             <span>
-              <span className="block text-sm font-medium text-[#0f1d33]">Also keep the people who already have these leads</span>
-              <span className="block text-xs text-[#5a6a82]">Without this, the leads move to the people you choose now.</span>
+              <span className="block text-sm font-medium text-[#0f1d33]">Also keep the agents who already have these leads</span>
+              <span className="block text-xs text-[#5a6a82]">Without this, the leads move to the agents you choose now.</span>
             </span>
           </label>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}

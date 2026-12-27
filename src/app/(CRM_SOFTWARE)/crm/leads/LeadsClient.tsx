@@ -27,8 +27,9 @@ import ExportLeadsModal from './components/ExportLeadsModal'
 import AssignLeadsDialog from './components/AssignLeadsDialog'
 import { getLeadAssignments, type Assignee } from './assign-actions'
 
-/** Whose lead it is: an agent from the list or the lead form, or "Referred by" typed on the website form. */
-const referredLabel = (lead: any, agentNames: string[]) => `${lead.source_page === AGENT_LEAD_SOURCE || agentNames.includes(lead.referred_by) ? 'Agent' : 'Referred by'}: ${lead.referred_by}`
+/** Who the lead came through: an agent (lead form) or the name typed on the website form. Not shown when that agent also has the lead. */
+const broughtBy = (lead: any, assigned: { name: string }[] = []) =>
+  !lead.referred_by || assigned.some((a) => a.name === lead.referred_by) ? null : `${lead.source_page === AGENT_LEAD_SOURCE ? 'Brought by' : 'Referred by'}: ${lead.referred_by}`
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -115,8 +116,6 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
-  agents = [],
-  agentNames = [],
   canEdit = false,
   canViewWhatsapp = false,
   canListen = false,
@@ -139,17 +138,13 @@ export default function LeadsClient({
   userId?: string
   /** This person sees only the leads assigned to them: they call and update the status, nothing else */
   ownLeadsOnly?: boolean
-  /** People leads can be given to. Super Admin only. */
+  /** The agents in Modules → Agent Names, who leads can be given to. Super Admin only. */
   assignees?: Assignee[]
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
-  /** Agents a lead can be given to */
-  agents?: string[]
-  /** Agents to choose from in the Agent filter: also removed ones who still have leads */
-  agentNames?: string[]
 }) {
   const router = useRouter()
   const canDelete = userRole === 'Super Admin'
-  /** Choosing agents and giving leads to people: the Agent and Assigned to filters, the Agent field and the Assign button */
+  /** Giving leads to agents: the Assigned to filter and field, and the Assign button */
   const canAssign = userRole === 'Super Admin'
   /** Add Lead and the Edit popup */
   const canEditDetails = canEdit && !ownLeadsOnly
@@ -168,7 +163,9 @@ export default function LeadsClient({
   const [formStatus, setFormStatus] = useState('new')
   const [formSource, setFormSource] = useState('Unassigned')
   const [formNotes, setFormNotes] = useState('')
+  // The one agent the lead is with, 'keep' when it is with several, '' for nobody
   const [formAgent, setFormAgent] = useState('')
+  const [formAgentBefore, setFormAgentBefore] = useState('')
   useEffect(() => { getLeadFormOptions().then(setFormOptions).catch(() => {}) }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -205,15 +202,12 @@ export default function LeadsClient({
   };
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [selectedSources, setSelectedSources] = useState<string[]>([])
-  const [selectedAgent, setSelectedAgent] = useState('')
-  const selectedAgentRef = useRef('')
-  useEffect(() => { selectedAgentRef.current = selectedAgent }, [selectedAgent])
-  // Who the lead is assigned to: a login's id, 'none' for nobody, '' for everyone
+  // Who the lead is assigned to: an agent's id, 'none' for nobody, '' for everyone
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const selectedAssigneeRef = useRef('')
   useEffect(() => { selectedAssigneeRef.current = selectedAssignee }, [selectedAssignee])
   const [isAssignOpen, setIsAssignOpen] = useState(false)
-  const [assignedTo, setAssignedTo] = useState<Record<string, string[]>>({})
+  const [assignedTo, setAssignedTo] = useState<Record<string, { id: string; name: string }[]>>({})
   /** Goes up when leads were assigned, to load the list again */
   const [reload, setReload] = useState(0)
   const [dateFilterType, setDateFilterType] = useState<'single' | 'range'>('single')
@@ -274,9 +268,7 @@ export default function LeadsClient({
         setLeads((currentLeads) => {
           // Prevent duplicates if local state was updated optimistically
           if (currentLeads.some(l => l.id === payload.new.id)) return currentLeads
-          // One agent's list must not pick up another agent's new lead
-          if (selectedAgentRef.current && payload.new.referred_by !== selectedAgentRef.current) return currentLeads
-          // Nor one person's list a lead that may not be theirs
+          // One agent's list must not pick up a lead that may not be theirs
           if (selectedAssigneeRef.current) return currentLeads
           return [payload.new, ...currentLeads]
         })
@@ -335,7 +327,7 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
-    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormStatus('new'); setFormSource('Unassigned')
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormAgentBefore(''); setFormStatus('new'); setFormSource('Unassigned')
     setError('')
     setIsModalOpen(true)
   }
@@ -345,7 +337,10 @@ export default function LeadsClient({
     setFormLocation(lead.location || ''); setFormProject(lead.project || ''); setFormStatus(lead.status || 'new'); setFormSource(lead.source_page || 'Unassigned')
     // A number from another country keeps its whole code; cutting it to 10 digits would break it
     const phone = String(lead.phone || '').trim()
-    setFormPhone(/^\+(?!91)/.test(phone) ? `+${phone.replace(/\D/g, '')}` : normalizeIndianPhoneInput(phone).slice(-10)); setFormNotes(lead.message || ''); setFormAgent(lead.referred_by || '')
+    setFormPhone(/^\+(?!91)/.test(phone) ? `+${phone.replace(/\D/g, '')}` : normalizeIndianPhoneInput(phone).slice(-10)); setFormNotes(lead.message || '')
+    const mine = assignedTo[lead.id] || []
+    const agent = mine.length > 1 ? 'keep' : mine[0]?.id || ''
+    setFormAgent(agent); setFormAgentBefore(agent)
     setError('')
     setIsModalOpen(true)
   }
@@ -555,6 +550,9 @@ export default function LeadsClient({
     setError('')
 
     const formData = new FormData(e.currentTarget)
+    // Sent only when changed, so saving a note does not touch who has the lead
+    const agentChanged = canAssign && formAgent !== formAgentBefore
+    if (agentChanged) formData.set('agent', formAgent)
     
     try {
       let result;
@@ -567,6 +565,8 @@ export default function LeadsClient({
       if (result.error) {
         setError(result.error)
       } else {
+        if ('warning' in result && result.warning) toast.error(String(result.warning))
+        if (agentChanged) setReload((n) => n + 1)
         router.refresh()
         if (result.data) {
           if (editingLead) {
@@ -669,7 +669,6 @@ export default function LeadsClient({
   const currentFilters = () => ({
     searchQuery: debouncedSearchQuery,
     sources: selectedSources,
-    agent: selectedAgent || undefined,
     assignee: selectedAssignee || undefined,
     status: selectedStatus,
     startDate,
@@ -707,12 +706,12 @@ export default function LeadsClient({
     };
 
     fetchFilteredLeads();
-  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedAgent, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   // Reset to page 1 when filters change (but not when page changes)
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery, selectedSources, selectedAgent, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   const assigneeLabel = selectedAssignee === 'none' ? 'Not assigned' : `Assigned to: ${assignees.find((p) => p.id === selectedAssignee)?.name || ''}`
   const filteredLeads = leads; // We now use the server-filtered leads directly
@@ -831,12 +830,12 @@ export default function LeadsClient({
           </div>
 
           <div className="flex shrink-0 items-center lg:justify-end">
-            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || selectedAssignee || startDate || endDate || searchQuery) && (
+            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || searchQuery) && (
               <button
                 onClick={() => {
                   setSelectedStatus('all')
                   setSelectedSources([])
-                  setSelectedAgent(''); setSelectedAssignee('')
+                  setSelectedAssignee('')
                   setStartDate('')
                   setEndDate('')
                   setSearchQuery('')
@@ -958,19 +957,7 @@ export default function LeadsClient({
             </div>
           </div>
 
-          {/* Agent filter: whose leads, by the name chosen on the lead form */}
-          {canAssign && agentNames.length > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
-                Agent:
-              </span>
-              <CrmSelect ariaLabel="Filter by agent" value={selectedAgent} onChange={setSelectedAgent} className="w-full sm:w-56"
-                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedAgent ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
-                options={[{ value: '', label: 'All Agents' }, ...agentNames.map((n) => ({ value: n, label: n }))]} />
-            </div>
-          )}
-
-          {/* Assigned to filter: which login has the lead */}
+          {/* Assigned to filter: the agents in Modules → Agent Names */}
           {canAssign && assignees.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
               <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
@@ -978,14 +965,14 @@ export default function LeadsClient({
               </span>
               <CrmSelect ariaLabel="Filter by who the lead is assigned to" value={selectedAssignee} onChange={setSelectedAssignee} className="w-full sm:w-48"
                 buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedAssignee ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
-                options={[{ value: '', label: 'Anyone' }, { value: 'none', label: 'Not assigned' }, ...assignees.map((p) => ({ value: p.id, label: p.name }))]} />
+                options={[{ value: '', label: 'Anyone' }, { value: 'none', label: 'Not assigned' }, ...assignees.map((p) => ({ value: p.id, label: p.removed ? `${p.name} (removed)` : p.name }))]} />
             </div>
           )}
         </div>
       </div>
 
       {/* Active filters (the lead count itself now sits in the table header) */}
-      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           {selectedStatus !== 'all' && (() => {
@@ -1008,12 +995,6 @@ export default function LeadsClient({
             </span>
           )}
 
-          {selectedAgent && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
-              Agent: {selectedAgent}
-            </span>
-          )}
-
           {selectedAssignee && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
               {assigneeLabel}
@@ -1033,12 +1014,12 @@ export default function LeadsClient({
           )}
         </div>
 
-        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAgent || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
           <button
             onClick={() => {
               setSelectedStatus('all')
               setSelectedSources([])
-              setSelectedAgent(''); setSelectedAssignee('')
+              setSelectedAssignee('')
               setStartDate('')
               setEndDate('')
               setSearchQuery('')
@@ -1182,8 +1163,8 @@ export default function LeadsClient({
                           </span>
                         )}
                       </div>
-                      {lead.referred_by && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{referredLabel(lead, agentNames)}</div>}
-                      {assignedTo[lead.id] && <div className="mt-0.5 max-w-[180px] break-words text-xs font-medium text-[#1e3a5f]">Assigned: {assignedTo[lead.id].join(', ')}</div>}
+                      {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
+                      {assignedTo[lead.id] && <div className="mt-0.5 max-w-[180px] break-words text-xs font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
                     </td>
                     <td className="px-3 py-2">
                       <div className="text-[#0f1d33] whitespace-nowrap">{lead.phone || '-'}</div>
@@ -1308,8 +1289,8 @@ export default function LeadsClient({
                         {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                         {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
                       </div>
-                      {lead.referred_by && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{referredLabel(lead, agentNames)}</div>}
-                      {assignedTo[lead.id] && <div className="mt-0.5  break-words text-sm font-medium text-[#1e3a5f]">Assigned: {assignedTo[lead.id].join(', ')}</div>}
+                      {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
+                      {assignedTo[lead.id] && <div className="mt-0.5  break-words text-sm font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
                     </div>
                   </div>
                   {lead.bot_interactions_count > 1 && (
@@ -1707,9 +1688,10 @@ export default function LeadsClient({
                 </div>
                 {canAssign && (
                 <div>
-                  <label htmlFor="agent" className="block text-sm font-medium text-[#0f1d33] mb-1">Agent</label>
-                  <CrmSelect name="agent" ariaLabel="Agent" value={formAgent} onChange={setFormAgent} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
-                    options={[{ value: '', label: 'Not assigned' }, ...(formAgent && !agents.includes(formAgent) ? [{ value: formAgent, label: formAgent }] : []), ...agents.map((n) => ({ value: n, label: n }))]} />
+                  <label className="block text-sm font-medium text-[#0f1d33] mb-1">Assigned to</label>
+                  <CrmSelect ariaLabel="Assigned to" value={formAgent} onChange={setFormAgent} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
+                    options={[{ value: '', label: 'Not assigned' }, ...(formAgentBefore === 'keep' && editingLead ? [{ value: 'keep', label: (assignedTo[editingLead.id] || []).map((a) => a.name).join(', ') }] : []),
+                      ...assignees.filter((p) => !p.removed || p.id === formAgentBefore).map((p) => ({ value: p.id, label: p.name }))]} />
                 </div>
                 )}
                               </div>
@@ -1792,7 +1774,7 @@ export default function LeadsClient({
 
       {isAssignOpen && (
         <AssignLeadsDialog
-          people={assignees}
+          people={assignees.filter((p) => !p.removed)}
           selectedIds={selectedLeadIds}
           listCount={totalLeadsCount}
           loadListIds={loadListIds}
@@ -1845,7 +1827,6 @@ export default function LeadsClient({
           [
             selectedStatus !== 'all' ? `Status: ${selectedStatus}` : null,
             selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
-            selectedAgent ? `Agent: ${selectedAgent}` : null,
             selectedAssignee ? assigneeLabel : null,
             startDate ? `From: ${startDate}` : null,
             endDate ? `To: ${endDate}` : null,

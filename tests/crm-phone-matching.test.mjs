@@ -101,6 +101,7 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
     '@supabase/supabase-js': { createClient: () => client },
     'next/cache': { revalidatePath() {} },
     '@/lib/auth/permissions': { requireCrmAction: async () => ({ id: 'staff', isSuperAdmin: true }) },
+    './assign-actions': {},
     '@/lib/lead-attribution': { whatsappSourceHint: () => false },
   }
   return {

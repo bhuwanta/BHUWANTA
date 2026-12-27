@@ -42,7 +42,7 @@ export async function createLeadAgent(name: string): Promise<{ success: boolean;
   }
 }
 
-/** Takes the name off the list. Their leads keep it, and the Agent filter can still find them. */
+/** Takes the name off the list. Their leads keep it, and the "Assigned to" filter can still find them. */
 export async function deleteLeadAgent(id: string): Promise<{ success: boolean; error?: string }> {
   try {
     await requireCrmAction('modules', 'edit')
@@ -62,7 +62,7 @@ export async function getAgentLogins(): Promise<Record<string, string>> {
   return Object.fromEntries((data || []).map((a: { id: string; user_id: string }) => [a.id, a.user_id]))
 }
 
-/** Connects an agent name to a login: that person gets the name's leads, old and new. Null disconnects it and takes those leads back. */
+/** Connects an agent name to a login: that person sees the agent's leads, old and new. Null disconnects it: the agent keeps the leads, the login loses them. */
 export async function setAgentLogin(agentId: string, userId: string | null): Promise<{ success: boolean; error?: string }> {
   try {
     await requireCrmAction('super_admin')

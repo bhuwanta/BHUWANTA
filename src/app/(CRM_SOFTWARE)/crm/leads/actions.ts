@@ -4,6 +4,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import { revalidatePath } from 'next/cache'
 import { requireCrmAction, type CrmStaff } from '@/lib/auth/permissions'
+import { assignLeads } from './assign-actions'
 import { canSeeLead } from '@/lib/auth/lead-access'
 
 /** The reason this person may not do it, or null when they may. */
@@ -26,8 +27,7 @@ export async function getLeads(
   filters?: {
     searchQuery?: string,
     sources?: string[],
-    agent?: string,
-    /** A login's id, or 'none' for leads nobody has been given */
+    /** An agent's id (Modules → Agent Names), or 'none' for leads nobody has been given */
     assignee?: string,
     status?: string,
     statuses?: string[],
@@ -44,11 +44,11 @@ export async function getLeads(
 
   let query = supabase
     .from('leads')
-    .select(!filters?.assignee ? '*' : filters.assignee === 'none' ? '*, lead_assignments(user_id)' : '*, lead_assignments!inner(user_id)', { count: 'exact' })
+    .select(!filters?.assignee ? '*' : filters.assignee === 'none' ? '*, lead_assignments(agent_id)' : '*, lead_assignments!inner(agent_id)', { count: 'exact' })
 
   // Apply who the lead is assigned to
   if (filters?.assignee === 'none') query = query.is('lead_assignments', null)
-  else if (filters?.assignee) query = query.eq('lead_assignments.user_id', filters.assignee)
+  else if (filters?.assignee) query = query.eq('lead_assignments.agent_id', filters.assignee)
 
   // Apply Search (Sanitized against PostgREST expression delimiters ,()" to prevent HTTP 400 crashes)
   if (filters?.searchQuery) {
@@ -82,9 +82,6 @@ export async function getLeads(
     if (filters.sources.includes('whatsapp')) orParts.push('whatsapp_at.not.is.null')
     if (orParts.length) query = query.or(orParts.join(','))
   }
-
-  // Apply Agent (the name chosen on the lead form)
-  if (filters?.agent) query = query.eq('referred_by', filters.agent)
 
   // Apply Dates (Anchored explicitly to Indian Standard Time Asia/Kolkata +05:30)
   // Prevents UTC day-shift bugs on production Vercel servers where selecting e.g. 24th pulled in 25th early morning leads
@@ -122,17 +119,6 @@ export async function getLeads(
   return { data, count: count || 0 }
 }
 
-/** An agent can be anyone on the list (Modules → Agent Names), or whoever the lead already has. */
-async function agentAllowed(name: string, leadId?: string): Promise<boolean> {
-  if (!name) return true
-  const db = createServiceClient()
-  const { data: listed } = await db.from('lead_agents').select('id').eq('name', name).is('removed_at', null).limit(1)
-  if (listed?.length) return true
-  if (!leadId) return false
-  const { data: lead } = await db.from('leads').select('referred_by').eq('id', leadId).maybeSingle()
-  return lead?.referred_by === name
-}
-
 export async function createLead(formData: FormData) {
   const { staff, no } = await detailsEditor()
   if (!staff) return { error: no }
@@ -154,10 +140,6 @@ export async function createLead(formData: FormData) {
   if (!name || (!email && !phone)) {
     return { error: 'Enter a name, and a phone number or an email.' }
   }
-  // Only the Super Admin gives leads to agents
-  const agent = staff.isSuperAdmin ? String(formData.get('agent') || '') : ''
-  if (!(await agentAllowed(agent))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
-
   const { data, error } = await supabase
     .from('leads')
     .insert([{
@@ -171,13 +153,19 @@ export async function createLead(formData: FormData) {
       location: location || null,
       project: project || null,
       enquiry_type: enquiry_type || null,
-      downloaded_item: downloaded_item || null,
-      referred_by: agent || null
+      downloaded_item: downloaded_item || null
     }])
     .select()
 
   if (error) {
     return { error: error.message }
+  }
+
+  // Only the Super Admin gives leads to agents
+  const agent = staff.isSuperAdmin ? String(formData.get('agent') || '') : ''
+  if (agent && data?.[0]) {
+    const given = await assignLeads([data[0].id], [agent], { split: false, keep: false })
+    if (!given.ok) return { success: true, data, warning: `The lead is saved, but not assigned. ${given.error}` }
   }
 
   revalidatePath('/crm/leads')
@@ -205,9 +193,13 @@ export async function updateLead(id: string, formData: FormData) {
   if (!name || (!email && !phone)) {
     return { error: 'Enter a name, and a phone number or an email.' }
   }
-  // Only the Super Admin gives leads to agents; for anyone else the lead keeps the agent it has
-  const agent = staff.isSuperAdmin ? String(formData.get('agent') || '') : ''
-  if (!(await agentAllowed(agent, id))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
+  // Only the Super Admin gives leads to agents; for anyone else the lead keeps the agents it has.
+  // The form sends `agent` only when it was changed.
+  if (staff.isSuperAdmin && formData.has('agent')) {
+    const agent = String(formData.get('agent') || '')
+    const given = await assignLeads([id], agent ? [agent] : [], { split: false, keep: false })
+    if (!given.ok) return { error: given.error }
+  }
 
   const { data, error } = await supabase
     .from('leads')
@@ -223,7 +215,6 @@ export async function updateLead(id: string, formData: FormData) {
       project: project || null,
       ...(formData.has('enquiry_type') ? { enquiry_type: enquiry_type || null } : {}),
       ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
-      ...(staff.isSuperAdmin && formData.has('agent') ? { referred_by: agent || null } : {}),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)

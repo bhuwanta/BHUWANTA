@@ -177,7 +177,7 @@ test('leads. and receipt.bhuwanta.com open only their own page; the main website
   assert.equal(await open('bhuwanta.com', '/crm/leads'), 'session')
 })
 
-test('the Agent filter on Leads asks only for that agent, together with the other filters', async () => {
+test('the Assigned to filter on Leads asks only for that agent, together with the other filters', async () => {
   const asked = []
   const query = new Proxy({}, { get: (_, method) => method === 'then'
     ? resolve => resolve({ data: [], error: null, count: 0 })
@@ -188,52 +188,13 @@ test('the Agent filter on Leads asks only for that agent, together with the othe
     getOwnPropertyDescriptor: (t, k) => ({ configurable: true, enumerable: true, value: t[k] ?? {} }),
     get: (t, k) => t[k] ?? new Proxy({}, { get: (_, name) => name === '__esModule' ? undefined : async () => undefined }),
   }))
-  await getLeads(1, 50, { agent: 'Rama Krishna', status: 'new' })
-  assert.ok(asked.some(a => a[0] === 'eq' && a[1] === 'referred_by' && a[2] === 'Rama Krishna'))
+  await getLeads(1, 50, { assignee: 'agent-1', status: 'new' })
+  assert.ok(asked.some(a => a[0] === 'eq' && a[1] === 'lead_assignments.agent_id' && a[2] === 'agent-1'))
   assert.ok(asked.some(a => a[0] === 'eq' && a[1] === 'status' && a[2] === 'new'))
   asked.length = 0
   await getLeads(1, 50, { status: 'new' })
-  assert.ok(!asked.some(a => a[1] === 'referred_by'))
-})
-
-function leadActions({ listed = ['Rama Krishna'], current = null, superAdmin = true } = {}) {
-  const saved = []
-  const agents = { select: () => ({ eq: (_, name) => ({ is: () => ({ limit: async () => ({ data: listed.filter(n => n === name) }) }) }) }) }
-  const leads = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { referred_by: current } }) }) }) }
-  const write = row => { saved.push(row); return { select: async () => ({ data: [row], error: null }), eq: () => ({ select: async () => ({ data: [row], error: null }) }) } }
-  const a = load('src/app/(CRM_SOFTWARE)/crm/leads/actions.ts', {
-    'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': { requireCrmAction: async () => ({ isSuperAdmin: superAdmin }) },
-    '@/lib/supabase/server': {
-      createServiceClient: () => ({ from: table => table === 'lead_agents' ? agents : leads }),
-      createClient: async () => ({ from: () => ({ insert: ([row]) => write(row), update: write }) }),
-    },
-  })
-  const form = values => { const f = new FormData(); for (const [k, v] of Object.entries({ name: 'Ravi', email: '', phone: '9876543210', ...values })) f.set(k, v); return f }
-  return { ...a, saved, form }
-}
-
-test('any lead can be given to an agent, moved or unassigned, also without an email', async () => {
-  const c = leadActions({ current: 'Old Agent' })
-  assert.ok((await c.updateLead('1', c.form({ agent: 'Rama Krishna' }))).success)
-  assert.equal(c.saved.at(-1).referred_by, 'Rama Krishna'); assert.equal(c.saved.at(-1).email, '')
-  assert.ok((await c.updateLead('1', c.form({ agent: '' }))).success)
-  assert.equal(c.saved.at(-1).referred_by, null)
-  assert.ok((await c.updateLead('1', c.form({ agent: 'Old Agent' }))).success, 'editing a note must not lose a removed agent')
-  assert.ok((await c.updateLead('1', c.form({}))).success)
-  assert.ok(!('referred_by' in c.saved.at(-1)), 'a page opened before this update does not clear the agent')
-  assert.ok((await c.createLead(c.form({ agent: 'Rama Krishna' }))).success)
-  const count = c.saved.length
-  assert.match((await c.updateLead('1', c.form({ agent: 'Nobody' }))).error, /not in the list/)
-  assert.match((await c.createLead(c.form({ agent: 'Old Agent' }))).error, /not in the list/)
-  assert.match((await c.updateLead('1', c.form({ phone: '' }))).error, /phone number or an email/)
-  assert.equal(c.saved.length, count)
-})
-
-test('only the Super Admin gives a lead to an agent; for a telecaller the lead keeps the agent it has', async () => {
-  const c = leadActions({ current: 'Rama Krishna', superAdmin: false })
-  assert.ok((await c.updateLead('1', c.form({ agent: 'Rama Krishna', message: 'Called' }))).success)
-  assert.ok((await c.updateLead('1', c.form({ agent: '' }))).success)
-  assert.ok(c.saved.every(row => !('referred_by' in row)))
-  assert.ok((await c.createLead(c.form({ agent: 'Rama Krishna' }))).success)
-  assert.equal(c.saved.at(-1).referred_by, null)
+  assert.ok(!asked.some(a => String(a[1]).includes('lead_assignments')))
+  asked.length = 0
+  await getLeads(1, 50, { assignee: 'none' })
+  assert.ok(asked.some(a => a[0] === 'is' && a[1] === 'lead_assignments' && a[2] === null))
 })
