@@ -9,18 +9,15 @@ export const DIAL_SECONDS = 15
 export const CALL_NOTE_MAX = 2000
 export const CALL_OPENING_LINE = 'This call is recorded for quality purposes.'
 
-export const CALL_RESULTS = [
-  { value: 'answered', label: 'Answered' },
-  { value: 'interested', label: 'Interested' },
-  { value: 'call_later', label: 'Call later' },
-  { value: 'no_answer', label: 'No answer' },
-  { value: 'busy_off', label: 'Busy / switched off' },
-  { value: 'not_interested', label: 'Not interested' },
-  { value: 'wrong_number', label: 'Wrong number' },
-] as const
-export type CallResult = typeof CALL_RESULTS[number]['value']
-export const isCallResult = (v: unknown): v is CallResult => CALL_RESULTS.some((r) => r.value === v)
-export const callResultLabel = (v?: string | null) => CALL_RESULTS.find((r) => r.value === v)?.label ?? ''
+/** One entry of Modules → Lead Status */
+export interface StatusOption { key: string; name: string; is_default?: boolean }
+/** Choosing this status after a call also asks when to call back. */
+export const CALL_LATER_STATUS = 'call_later'
+/** The status's name. One that was deleted in Modules still reads well: "site_visit" -> "Site visit". */
+export const statusLabel = (key: string | null | undefined, statuses: StatusOption[]) => {
+  const k = String(key || '')
+  return statuses.find((s) => s.key === k)?.name ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ')
+}
 
 export type CallDirection = 'outgoing' | 'incoming'
 export type CallStatus = 'requested' | 'dialing' | 'ended' | 'failed'
@@ -34,6 +31,7 @@ export interface CallView {
   failReason: string | null
   at: string
   durationSeconds: number
+  /** The lead status chosen after this call */
   result: string | null
   note: string | null
   by: string

@@ -7,10 +7,11 @@ import { dialablePhoneNumber } from '@/lib/phone-input'
 import { phoneMatchKey } from '@/lib/lead-phone'
 import { getSiteUrl } from '@/lib/site-url'
 import { pushConfigured, sendDialSignal } from '@/lib/fcm'
+import { updateLeadStatus } from './actions'
 import { hashSecret, isUuid, newPairingCode, PAIRING_MINUTES } from '@/lib/calls/phone'
 import { callPhoneKey, expireRequests, staffName } from '@/lib/calls/server'
 import {
-  CALL_NOTE_MAX, CALL_VIEW_COLUMNS, DIAL_SECONDS, formatAgo, isCallResult, isPhoneConnected, phoneProblems, toCallView, type CallView,
+  CALL_NOTE_MAX, CALL_VIEW_COLUMNS, DIAL_SECONDS, formatAgo, isPhoneConnected, phoneProblems, toCallView, type CallView,
 } from '@/lib/calls/shared'
 
 const NO = 'You do not have permission to do this.'
@@ -100,19 +101,43 @@ export async function startCall(leadId: string, callAnyway = false): Promise<Sta
   return { ok: true, callId: call.id, number }
 }
 
-/** Result and notes. People edit their own calls; Call Recordings → Edit can correct anyone's. */
-export async function saveCallNote(callId: string, input: { result: string; note: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * Notes for one call, and the lead's status after it. People edit their own calls; Call Recordings → Edit
+ * can correct anyone's notes. A status needs Leads → Edit, and changes the lead only when it is picked
+ * for the first time or changed, so correcting an old note never moves a lead back.
+ */
+export async function saveCallNote(callId: string, input: { note: string; status?: string; leadId?: string | null }): Promise<{ ok: true } | { ok: false; error: string }> {
   const manager = await requireCrmAction('recordings', 'edit').catch(() => null)
-  const staff = manager ?? await requireCrmAction('leads', 'edit').catch(() => null)
-  if (!staff) return { ok: false, error: NO }
+  const seller = await requireCrmAction('leads', 'edit').catch(() => null)
+  const staff = manager ?? seller
+  const status = input?.status
+  if (!staff || (status !== undefined && !seller)) return { ok: false, error: NO }
   if (!isUuid(callId)) return { ok: false, error: 'Call not found.' }
-  if (!isCallResult(input?.result)) return { ok: false, error: 'Please choose a result.' }
-  let q = createServiceClient().from('lead_calls')
-    .update({ result: input.result, note: String(input.note || '').trim().slice(0, CALL_NOTE_MAX) || null, noted_at: new Date().toISOString() }).eq('id', callId)
-  if (!manager) q = q.eq('user_id', staff.id)
-  const { data, error } = await q.select('id')
+  const db = createServiceClient()
+  if (status !== undefined) {
+    const { data: known } = await db.from('lead_statuses').select('key').eq('key', String(status)).maybeSingle()
+    if (!known) return { ok: false, error: 'Please choose a status.' }
+  }
+  const { data: call } = await db.from('lead_calls').select('user_id, result').eq('id', callId).maybeSingle()
+  if (!call) return { ok: false, error: 'Call not found.' }
+  if (!manager && call.user_id !== staff.id) return { ok: false, error: 'You can only add notes to your own calls.' }
+
+  const { error } = await db.from('lead_calls').update({
+    note: String(input.note || '').trim().slice(0, CALL_NOTE_MAX) || null, noted_at: new Date().toISOString(), ...(status !== undefined ? { result: status } : {}),
+  }).eq('id', callId)
   if (error) return { ok: false, error: 'Could not save. Please try again.' }
-  return data?.length ? { ok: true } : { ok: false, error: 'You can only add notes to your own calls.' }
+
+  if (status !== undefined && status !== call.result && isUuid(input.leadId)) {
+    const { data: lead } = await db.from('leads').select('status').eq('id', input.leadId).maybeSingle()
+    if (lead && (lead.status || 'new') !== status) {
+      const r = await updateLeadStatus(input.leadId, status)
+      if (!r.success) {
+        await db.from('lead_calls').update({ result: call.result ?? null }).eq('id', callId) // so saving again tries again
+        return { ok: false, error: 'Notes saved, but the lead status could not be changed. Please try again.' }
+      }
+    }
+  }
+  return { ok: true }
 }
 
 export interface LeadCallSummary { calls: number; recordings: number; needsNote: boolean }
@@ -127,7 +152,7 @@ export async function getCallSummaries(leadIds: string[]): Promise<Record<string
   const { data: leads } = await db.from('leads').select('id, phone').in('id', ids)
   const keyOf = new Map<string, string>((leads || []).map((l: any) => [l.id, phoneMatchKey(l.phone)]))
   const keys = [...new Set([...keyOf.values()].filter(Boolean))]
-  const cols = 'id, lead_id, phone_key, user_id, result, duration_seconds, recording_status'
+  const cols = 'id, lead_id, phone_key, user_id, result, note, duration_seconds, recording_status'
   const [byKey, byLead] = await Promise.all([
     keys.length ? db.from('lead_calls').select(cols).in('phone_key', keys).in('status', ['dialing', 'ended']).limit(5000) : { data: [] },
     db.from('lead_calls').select(cols).in('lead_id', ids).in('status', ['dialing', 'ended']).limit(5000),
@@ -139,7 +164,7 @@ export async function getCallSummaries(leadIds: string[]): Promise<Record<string
     const mine = calls.filter((c: any) => c.lead_id === id || (key && c.phone_key === key))
     if (mine.length) out[id] = {
       calls: mine.length, recordings: mine.filter((c: any) => c.recording_status === 'saved').length,
-      needsNote: mine.some((c: any) => c.user_id === staff.id && !c.result && c.duration_seconds > 0),
+      needsNote: mine.some((c: any) => c.user_id === staff.id && !c.result && !c.note && c.duration_seconds > 0),
     }
   }
   return out

@@ -180,7 +180,8 @@ test('webhook: a system notice is kept without a reply or a new lead, with or wi
   const { POST } = load('app/api/whatsapp/route', {
     'next/server': { NextResponse: Response }, '@/lib/whatsapp/evidence': load('lib/whatsapp/evidence', { 'node:crypto': crypto }),
     '@/lib/whatsapp-templates': { applyTemplateWebhookChange: async () => false }, '@/lib/whatsapp/state': never('state'), '@/lib/whatsapp/sanity': never('sanity'),
-    '@/lib/whatsapp/crm': { ...Object.fromEntries(['upsertWhatsAppLead', 'logLeadActivity', 'triggerSalesNotification', 'recordIncomingWhatsApp'].map(k => [k, async () => { used.push(k) }])), recordWhatsAppNotice: async (...args) => { notices.push(args) } },
+    '@/lib/project-links': {},
+    '@/lib/whatsapp/crm': { ...Object.fromEntries(['upsertWhatsAppLead', 'logLeadActivity', 'recordIncomingWhatsApp'].map(k => [k, async () => { used.push(k) }])), recordWhatsAppNotice: async (...args) => { notices.push(args) } },
     '@/lib/whatsapp/report-log': { applyReportStatuses: async () => {} }, '@/data/collaborateCounty': load('data/collaborateCounty'),
     '@/lib/project-visibility': never('visibility'), '@/lib/resend': never('resend'), '@/lib/shabad-plot': load('lib/shabad-plot'),
   }, { WHATSAPP_APP_SECRET: 's', WHATSAPP_ACCESS_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '1' }, async () => { used.push('fetch') })

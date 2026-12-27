@@ -116,6 +116,28 @@ export async function recordShabadInterest(leadId: string, directEnquiry: boolea
   }
 }
 
+/**
+ * The first project someone picks in the bot, shown on the lead. Fills only what is empty, so
+ * nothing the sales team typed is replaced. Names match the Add/Edit Lead dropdowns.
+ */
+export async function recordProjectChoice(leadId: string, project: string, area?: string | null) {
+  try {
+    const { data: lead, error } = await supabase.from('leads').select('project, location, source_page').eq('id', leadId).maybeSingle()
+    if (error) throw error
+    if (!lead || ![botSource, botSourceWithHint].includes(lead.source_page)) return
+    const empty = {
+      ...(lead.project?.trim() ? {} : { project }),
+      ...(lead.location?.trim() || !area?.trim() ? {} : { location: area }),
+    }
+    if (!Object.keys(empty).length) return
+    const { error: saveError } = await supabase.from('leads').update(empty).eq('id', leadId)
+    if (saveError) throw saveError
+  } catch {
+    // The buyer must still get the project menu.
+    console.error('Could not save the chosen project on the lead')
+  }
+}
+
 export async function logLeadActivity(phone: string, action: string, details: string) {
   try {
     const canonicalPhone = canonicalPhoneNumber(phone)
@@ -134,12 +156,6 @@ export async function logLeadActivity(phone: string, action: string, details: st
   } catch (error) {
     console.error('Error in logLeadActivity:', error)
   }
-}
-
-export async function triggerSalesNotification(phone: string, project: string) {
-  // Here we can trigger an email via Resend to the sales team
-  // For now we just log it
-  console.log(`[ALERT] Sales team notified for callback request from ${phone} regarding ${project}`)
 }
 
 /** Preserve evidence once per provider message; do not qualify the contact. */

@@ -2,9 +2,10 @@ import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/eviden
 import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
-import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp, recordShabadInterest, recordWhatsAppNotice } from '@/lib/whatsapp/crm'
+import { upsertWhatsAppLead, logLeadActivity, recordIncomingWhatsApp, recordProjectChoice, recordShabadInterest, recordWhatsAppNotice } from '@/lib/whatsapp/crm'
 import { applyReportStatuses } from '@/lib/whatsapp/report-log'
-import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
+import { getActiveProjects, getProjectDetails, type BotProject } from '@/lib/whatsapp/sanity'
+import { displayProjectName, displayProjectPlace } from '@/lib/project-links'
 import {
   COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY as county,
   COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD,
@@ -28,7 +29,7 @@ const shabadGreetings = [
   'Hi Bhuwanta, please share available plot sizes, total prices and site visit timings for Collaborate County in Shabad.',
 ]
 const isCounty = (name?: string) => name?.trim().toUpperCase() === county.sanityName
-const isShabad = (area?: string) => area?.trim().toLowerCase() === county.locality.toLowerCase()
+const isShabad = (area?: string | null) => area?.trim().toLowerCase() === county.locality.toLowerCase()
 
 function shabadPrefill(text: string) {
   const greeting = text.replace(/\s+/g, ' ').replace(/ \[Bhuwanta website source: Google Ads\]$/, '')
@@ -66,28 +67,49 @@ function shabadPriceReply(plot?: string, size?: number) {
   ].join('\n')
 }
 
-async function activeCounty(area?: string) {
-  if (!area || !isShabad(area)) return
+async function activeCounty() {
   try {
     if (await isProjectHidden(county)) return
-    const projects: { name: string; googleMapsUrl?: string }[] = await getProjectsByArea(area)
-    const matches = projects.filter(project => isCounty(project.name))
-    if (matches.length === 1) return { area, project: matches[0] }
+    const matches = (await getActiveProjects()).filter(project => isShabad(project.area) && isCounty(project.name))
+    if (matches.length === 1) return { area: matches[0].area as string, project: matches[0] }
   } catch {
     console.error('Could not verify active Shabad project')
   }
 }
 
+/** "Sadashivpet, Mumbai Highway". The area is left out when the place already says it. */
+function projectPlace({ location, area }: Pick<BotProject, 'location' | 'area'>) {
+  const place = displayProjectPlace(location)
+  const road = displayProjectPlace(area)
+  return road && !place.toLowerCase().includes(road.toLowerCase()) ? [place, road].filter(Boolean).join(', ') : place
+}
+
+const buyerName = (profile: unknown) => (typeof profile === 'string'
+  ? profile.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+  : '') || 'WhatsApp User'
+
+/** Tells sales about a callback request for any project other than Collaborate County. */
+async function notifyCallback(phone: string, profile: unknown, projectName: string, area?: string) {
+  const project = displayProjectName(projectName)
+  try {
+    const sent = await sendContactNotification({
+      name: buyerName(profile), phone: `+${phone}`, location: displayProjectPlace(area) || undefined, project,
+      enquiryType: 'Callback requested', sourcePage: `WhatsApp | ${project}`,
+      message: `Buyer tapped Request Callback in the ${project} WhatsApp menu.`,
+    })
+    if (!sent) console.error('Callback email was not accepted. Check CRM for the request.')
+  } catch {
+    console.error('Callback email failed. Check CRM for the request.')
+  }
+}
+
 async function notifyShabadCallback(phone: string, profile: unknown, plot?: string, size?: number) {
-  const name = typeof profile === 'string'
-    ? profile.replace(/[^\p{L}\p{M}\p{N} .'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-    : ''
   const validPlot = parseShabadPlot(plot ?? null)
   const validSize = COLLABORATE_COMMON_SIZES.find(item => item.sqYds === size)
   const selected = validPlot ? ` Selected plot: ${validPlot}.` : validSize ? ` Preferred size: ${validSize.sqYds} sq yd.` : ''
   try {
     const sent = await sendContactNotification({
-      name: name || 'WhatsApp User', phone: `+${phone}`, location: county.locality, project: county.name,
+      name: buyerName(profile), phone: `+${phone}`, location: county.locality, project: county.name,
       enquiryType: 'Callback requested', sourcePage: 'WhatsApp | Shabad',
       message: `Buyer tapped Request Callback in the Collaborate County WhatsApp menu.${selected}`,
     })
@@ -160,12 +182,34 @@ async function sendListMenu(to: string, header: string, body: string, buttonText
   if (!res.ok) {
     console.error('❌ Failed to send list menu:', responseText)
   } else {
-    const optionsText = options.map(o => `🔘 ${o.title}`).join('\n')
+    const optionsText = options.map(o => `🔘 ${o.title}${o.description ? ` (${o.description})` : ''}`).join('\n')
     const fullMessage = `${header ? `${header}\n\n` : ''}${body}\n\n${optionsText}`
     await logLeadActivity(to, 'Outgoing WhatsApp Message', fullMessage)
   }
 }
 
+
+/**
+ * The project list, each with its location. Returns false when there was nothing to list.
+ * Every way into the bot leads here: a new chat, "Hi", All Projects, and buttons in old messages.
+ */
+async function sendProjectList(to: string, body: string): Promise<boolean> {
+  let projects: BotProject[]
+  try { projects = await getActiveProjects() } catch {
+    console.error('Could not load projects for the WhatsApp list')
+    await sendTextMessage(to, "Sorry, we couldn't load our projects just now. Please see them at https://bhuwanta.com/projects or type 'Hi' again in a few minutes.")
+    return false
+  }
+  if (projects.length === 0) {
+    await sendTextMessage(to, "👋 Welcome to Bhuwanta Developers!\n\nCurrently, we don't have any active projects listed. Please check back later.")
+    return false
+  }
+  if (projects.length > 10) console.error(`WhatsApp lists hold 10 rows; ${projects.length - 10} active project(s) are not shown`)
+  await sendListMenu(to, 'Bhuwanta Developers', body, 'Select Project', projects.slice(0, 10).map(project => ({
+    id: `proj_${project.name}`, title: displayProjectName(project.name), description: projectPlace(project),
+  })))
+  return true
+}
 
 // Send Document Message
 async function sendDocumentMessage(to: string, documentUrl: string, filename: string) {
@@ -301,84 +345,51 @@ export async function POST(request: Request) {
         // Keep an optional plot number only for the existing conversation TTL.
         const session: WhatsAppSession & { shabadPlot?: string; shabadSize?: number } = await getSession(senderPhone, profileName)
 
-        // --- Global Navigation Interceptors ---
-        if (userInput === 'action_main_menu' || userInput === 'action_back_to_areas' || userInput === 'start_over') {
-          isGreeting = true
-        }
+        // A real tap on one of our lists. Typed text can look like an option id but never counts as one.
+        const tapped = message.type === 'interactive' && message.interactive.type === 'list_reply'
+        const callbackFor = tapped && userInput.startsWith('action_callback_') ? userInput.replace('action_callback_', '').trim() : ''
+        // Picking a project works at any point in the chat, from any list still on the buyer's phone.
+        // A callback tapped in another project's old menu opens that project first.
+        const wanted = tapped && userInput.startsWith('proj_') ? userInput.replace('proj_', '').trim()
+          : callbackFor && callbackFor !== session.selectedProject?.trim() ? callbackFor : ''
 
-        if (userInput.startsWith('action_back_to_projects_')) {
-          const areaName = userInput.replace('action_back_to_projects_', '')
-          userInput = `area_${areaName}`
-          session.step = 'AWAITING_AREA'
+        // --- Global Navigation Interceptors ---
+        // The area and "back" options are only in messages sent before the project list replaced them.
+        if (/^(?:start_over$|area_|action_(?:all_projects|main_menu|back_to_areas)$|action_back_to_projects_)/.test(userInput)) {
+          isGreeting = true
         }
         // --------------------------------------
 
-        // 2. Restart flow if user says "hi" or it's a completely new session
-        const areas = isGreeting || session.step === 'INIT' ? await getActiveAreas() : undefined
+        // 2. Show the projects if user says "hi" or it's a completely new session
+        const restart = isGreeting || (session.step === 'INIT' && !wanted)
         const prefill = message.type === 'text' && isGreeting ? shabadPrefill(userInput) : undefined
-        const direct = prefill ? await activeCounty(areas?.find(isShabad)) : undefined
-        if (areas && !direct) {
+        const direct = prefill ? await activeCounty() : undefined
+        if (restart && !direct) {
           delete session.shabadPlot
           delete session.shabadSize
-          console.log('🔄 Starting greeting flow for', senderPhone)
-          
-          const leadResult = incomingLead
-          // 'Bot Started' log removed to avoid redundancy with the actual outgoing bot message
-          console.log('💾 Lead upsert result:', leadResult ? 'OK' : 'FAILED (but continuing)')
-          
-          console.log('🗺️ Areas from Sanity:', JSON.stringify(areas))
-          
-          if (areas.length === 0) {
-            console.log('⚠️ No areas found, sending fallback text')
-            await sendTextMessage(senderPhone, "👋 Welcome to Bhuwanta Projects!\n\nCurrently, we don't have any active projects listed. Please check back later.")
-            return new NextResponse('EVENT_RECEIVED', { status: 200 })
+          const welcome = tapped && session.step !== 'INIT' ? '' : '👋 Welcome to Bhuwanta Developers.\n\n'
+          if (await sendProjectList(senderPhone, `${welcome}Please choose a project.${welcome && POLICY_LINE}`)) {
+            session.step = 'AWAITING_PROJECT'
+            await setSession(senderPhone, session)
           }
-
-          const options = areas.map(area => ({ id: `area_${area}`, title: area }))
-          console.log('📤 Sending list menu with options:', JSON.stringify(options))
-          
-          await sendListMenu(
-            senderPhone, 
-            "Bhuwanta Projects", 
-            `👋 Welcome to Bhuwanta Projects.\n\nPlease choose the area you're interested in.${POLICY_LINE}`,
-            "Select Area",
-            options
-          )
-          console.log('✅ List menu sent successfully')
-
-          session.step = 'AWAITING_AREA'
-          await setSession(senderPhone, session)
           return new NextResponse('EVENT_RECEIVED', { status: 200 })
         }
 
-        // 3. Handle Area Selection
-        if (session.step === 'AWAITING_AREA' && userInput.startsWith('area_')) {
-          const selectedArea = userInput.replace('area_', '')
-          await logLeadActivity(senderPhone, 'Area Selected', selectedArea)
-          const projects = await getProjectsByArea(selectedArea)
-
-          if (projects.length === 0) {
-            await sendTextMessage(senderPhone, `Sorry, we couldn't find any projects in ${selectedArea}.`)
+        // 3. Match a tapped project to an active one. WhatsApp may drop the stray spaces some names end with.
+        let chosen: BotProject | undefined
+        if (wanted) {
+          try { chosen = (await getActiveProjects()).find(project => project.name.trim() === wanted) } catch {
+            console.error('Could not load the chosen project')
+          }
+          if (!chosen) {
+            delete session.shabadPlot
+            delete session.shabadSize
+            if (await sendProjectList(senderPhone, "Sorry, that project isn't available right now.\n\nPlease choose another project.")) {
+              session.step = 'AWAITING_PROJECT'
+              await setSession(senderPhone, session)
+            }
             return new NextResponse('EVENT_RECEIVED', { status: 200 })
           }
-
-          const options = projects.map((p: { name: string, location: string }) => ({ id: `proj_${p.name}`, title: p.name, description: p.location }))
-          options.push({ id: `action_back_to_areas`, title: '⬅️ Back to Areas' })
-          
-          await sendListMenu(
-            senderPhone,
-            `${selectedArea} Projects`,
-            `Great! Here are our projects in ${selectedArea}. Please select one to view details.`,
-            "Select Project",
-            options
-          )
-
-          session.selectedArea = selectedArea
-          delete session.shabadPlot
-          delete session.shabadSize
-          session.step = 'AWAITING_PROJECT'
-          await setSession(senderPhone, session)
-          return new NextResponse('EVENT_RECEIVED', { status: 200 })
         }
 
         // A typed size or price question belongs only to an active project conversation.
@@ -387,25 +398,29 @@ export async function POST(request: Request) {
         const sizeReply = !session.shabadPlot && userInput.match(/^(150|167|200)(?:\s*(?:sq\.?\s*yds?\.?|square yards?))?(?:\s+(?:price|cost|rate))?[?.!]*$/i)
         const followUp = message.type === 'text' && session.step === 'AWAITING_ACTION'
           && isCounty(session.selectedProject) && (priceQuestion || sizeReply)
-          ? await activeCounty(session.selectedArea) : undefined
+          ? await activeCounty() : undefined
 
         // 4. Handle Project Selection
-        if (direct || followUp || (session.step === 'AWAITING_PROJECT' && userInput.startsWith('proj_'))) {
-          const selectedProjectName = direct?.project.name ?? followUp?.project.name ?? userInput.replace('proj_', '')
+        if (direct || followUp || chosen) {
+          const selectedProjectName = direct?.project.name ?? followUp?.project.name ?? chosen!.name
           if (direct) {
             session.selectedArea = direct.area
             await recordShabadInterest(incomingLead.id, true)
-          } else if (!followUp) await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
+          } else if (chosen) {
+            session.selectedArea = chosen.area || undefined
+            // The WhatsApp page in the CRM reads the area from its own entry.
+            if (chosen.area) await logLeadActivity(senderPhone, 'Area Selected', chosen.area)
+            await logLeadActivity(senderPhone, 'Project Selected', selectedProjectName)
+            await recordProjectChoice(incomingLead.id, selectedProjectName, chosen.area)
+          }
           if (!followUp) {
             session.shabadPlot = direct ? prefill?.plot : undefined
             delete session.shabadSize
           } else if (sizeReply) {
             session.shabadSize = Number(sizeReply[1])
           }
-          const countySelection = direct ?? followUp ?? (isCounty(selectedProjectName)
-            && message.type === 'interactive' && message.interactive.type === 'list_reply'
-            ? await activeCounty(session.selectedArea) : undefined)
-          const projectDetails = countySelection?.project ?? await getProjectDetails(selectedProjectName)
+          const countySelection = direct ?? followUp ?? (isCounty(selectedProjectName) ? await activeCounty() : undefined)
+          const projectDetails = countySelection?.project ?? chosen
           
           const options = [
             { id: `action_brochure_${selectedProjectName}`, title: "📄 Brochure" },
@@ -418,8 +433,7 @@ export async function POST(request: Request) {
           
           options.push(
             { id: `action_callback_${selectedProjectName}`, title: "📞 Request Callback" },
-            { id: `action_back_to_projects_${session.selectedArea}`, title: "⬅️ Back to Projects" },
-            { id: `action_main_menu`, title: "🏠 Main Menu" }
+            { id: 'action_all_projects', title: "⬅️ All Projects" }
           )
 
           await sendListMenu(
@@ -427,7 +441,7 @@ export async function POST(request: Request) {
             `Project Details`,
             countySelection?.project.name === selectedProjectName
               ? shabadPriceReply(session.shabadPlot, session.shabadSize) + (direct ? POLICY_LINE : '')
-              : `You selected *${selectedProjectName}*.\n\nWhat would you like to do next?`,
+              : `You selected *${displayProjectName(selectedProjectName)}*.\n\nWhat would you like to do next?`,
             "Select Option",
             options
           )
@@ -445,17 +459,14 @@ export async function POST(request: Request) {
           
           if (action === 'callback') {
             const shabadCallback = isCounty(projectName)
-            if (shabadCallback) {
-              // Only this menu's actual list reply can request an internal alert.
-              if (message.type !== 'interactive' || message.interactive.type !== 'list_reply'
-                || session.selectedProject !== projectName || !isShabad(session.selectedArea)) {
-                return new NextResponse('EVENT_RECEIVED', { status: 200 })
-              }
-            } else {
-              await triggerSalesNotification(senderPhone, projectName)
+            // Only an actual tap in the open project's menu can request an internal alert.
+            if (!tapped || (shabadCallback && !isShabad(session.selectedArea))) {
+              return new NextResponse('EVENT_RECEIVED', { status: 200 })
             }
             await logLeadActivity(senderPhone, 'Requested Callback', projectName)
-            if (shabadCallback && (await activeCounty(session.selectedArea))?.project.name === projectName) {
+            if (!shabadCallback) {
+              await notifyCallback(senderPhone, profileName, projectName, session.selectedArea)
+            } else if (await activeCounty()) {
               await Promise.all([
                 notifyShabadCallback(senderPhone, profileName, session.shabadPlot, session.shabadSize),
                 recordShabadInterest(incomingLead.id, false),
