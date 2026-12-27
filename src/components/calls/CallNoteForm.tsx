@@ -3,36 +3,45 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CALL_NOTE_MAX, CALL_RESULTS, callResultLabel } from '@/lib/calls/shared'
+import { CALL_LATER_STATUS, CALL_NOTE_MAX, statusLabel, type StatusOption } from '@/lib/calls/shared'
 import { getIstCurrentDateString } from '@/lib/timezone'
 import { FOLLOW_UP_NOTE_MAX, defaultFollowUpSlot, validateFollowUp } from '@/lib/lead-follow-up'
 import { saveCallNote } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
 import { scheduleFollowUp, type FollowUpState } from '@/app/(CRM_SOFTWARE)/crm/leads/follow-up-actions'
 
-/** Result and notes for one call. "Call later" also sets the lead's follow up. */
-export default function CallNoteForm({ callId, leadId, result: initialResult, note: initialNote, onSaved, onFollowUp }: {
+/** The lead's own status is already chosen, except "New": after talking to someone, they are not new any more. */
+export const startStatus = (current: string | null | undefined, statuses: StatusOption[]) =>
+  !current || current === 'new' || statuses.find((s) => s.key === current)?.is_default ? null : current
+
+/** The lead's status and the notes after one call. "Call Later" also sets the lead's follow up. */
+export default function CallNoteForm({ callId, leadId, statuses, status: initialStatus, savedStatus, note: initialNote, onSaved, onFollowUp }: {
   callId: string
   /** null = not a lead, so there is nothing to follow up */
   leadId: string | null
-  result?: string | null
+  /** Modules → Lead Status. Leave out where the status is only shown, not changed. */
+  statuses?: StatusOption[]
+  /** Selected at the start */
+  status?: string | null
+  /** What this call was saved with before */
+  savedStatus?: string | null
   note?: string | null
-  onSaved: (saved: { result: string; note: string | null }) => void
+  onSaved: (saved: { result?: string; note: string | null }) => void
   onFollowUp?: (state: FollowUpState) => void
 }) {
-  const [result, setResult] = useState(initialResult || '')
+  const [status, setStatus] = useState(initialStatus || '')
   const [note, setNote] = useState(initialNote || '')
   const [slot, setSlot] = useState(defaultFollowUpSlot)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // A follow up is set when "Call later" is chosen now, not each time an old note is corrected.
-  const later = result === 'call_later' && initialResult !== 'call_later' && !!leadId
+  // A follow up is set when "Call Later" is chosen now, not each time an old note is corrected.
+  const later = !!statuses && status === CALL_LATER_STATUS && savedStatus !== CALL_LATER_STATUS && !!leadId
   const input = 'w-full min-h-[44px] rounded-lg border border-[#e8ecf2] bg-[#f8fafc] px-3 text-sm text-[#0f1d33] focus:outline-none focus:ring-1 focus:ring-[#0f1d33]'
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (busy) return
     setError('')
-    if (!result) { setError('Please choose a result.'); return }
+    if (statuses && !status) { setError('Please choose a status.'); return }
     const followUp = { ...slot, note: (note.trim() || 'Call back').slice(0, FOLLOW_UP_NOTE_MAX) }
     if (later) {
       const check = validateFollowUp(followUp)
@@ -40,15 +49,15 @@ export default function CallNoteForm({ callId, leadId, result: initialResult, no
     }
     setBusy(true)
     try {
-      const res = await saveCallNote(callId, { result, note })
+      const res = await saveCallNote(callId, statuses ? { note, status, leadId } : { note })
       if (!res.ok) { setError(res.error); return }
-      onSaved({ result, note: note.trim() || null })
+      onSaved({ ...(statuses ? { result: status } : {}), note: note.trim() || null })
       if (later && leadId) {
         const f = await scheduleFollowUp(leadId, followUp)
         if ('error' in f) { toast.error('Notes saved, but the follow up was not', { description: f.error }); return }
         onFollowUp?.({ follow_up_at: f.follow_up_at, follow_up_note: f.follow_up_note })
       }
-      toast.success('Call notes saved', { description: callResultLabel(result) })
+      toast.success('Call notes saved', statuses && { description: `Lead status: ${statusLabel(status, statuses)}` })
     } catch {
       setError('Could not save. Please try again.')
     } finally {
@@ -58,17 +67,17 @@ export default function CallNoteForm({ callId, leadId, result: initialResult, no
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
-      <fieldset>
-        <legend className="mb-1.5 text-xs font-semibold text-[#5a6a82]">Result</legend>
+      {statuses && <fieldset>
+        <legend className="mb-1.5 text-xs font-semibold text-[#5a6a82]">Lead status after this call</legend>
         <div className="flex flex-wrap gap-2">
-          {CALL_RESULTS.map((r) => (
-            <button key={r.value} type="button" aria-pressed={result === r.value} onClick={() => setResult(r.value)}
-              className={`min-h-[40px] cursor-pointer rounded-full border px-3 text-xs font-semibold transition-colors ${result === r.value ? 'border-[#0f1d33] bg-[#0f1d33] text-white' : 'border-[#e8ecf2] bg-white text-[#5a6a82] hover:bg-[#f3f5f8]'}`}>
-              {r.label}
+          {statuses.map((s) => (
+            <button key={s.key} type="button" aria-pressed={status === s.key} onClick={() => setStatus(s.key)}
+              className={`min-h-[40px] cursor-pointer rounded-full border px-3 text-xs font-semibold transition-colors ${status === s.key ? 'border-[#0f1d33] bg-[#0f1d33] text-white' : 'border-[#e8ecf2] bg-white text-[#5a6a82] hover:bg-[#f3f5f8]'}`}>
+              {s.name}
             </button>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       {later && (
         <div className="grid grid-cols-2 gap-2.5">
           <label className="text-xs font-semibold text-[#5a6a82]">Call back on

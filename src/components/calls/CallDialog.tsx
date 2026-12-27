@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Loader2, Mic, PhoneCall, PhoneOff } from 'lucide-react'
 import type { StartCallResult } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
 import type { FollowUpState } from '@/app/(CRM_SOFTWARE)/crm/leads/follow-up-actions'
-import { CALL_OPENING_LINE, RECORDING_LABEL, callFailText, formatCallLength, type CallView } from '@/lib/calls/shared'
+import { CALL_OPENING_LINE, RECORDING_LABEL, callFailText, formatCallLength, type CallView, type StatusOption } from '@/lib/calls/shared'
 import CallModal from './CallModal'
-import CallNoteForm from './CallNoteForm'
+import CallNoteForm, { startStatus } from './CallNoteForm'
 
 type Phase =
   | { at: 'starting' }
@@ -18,11 +18,13 @@ type Phase =
 const WATCH_MS = 10 * 60_000
 
 /** Starts the call on this person's own phone and follows it: calling, ended, uploading, saved. */
-export default function CallDialog({ lead, onClose, onPairPhone, onFollowUp }: {
-  lead: { id: string; name?: string | null; phone?: string | null }
+export default function CallDialog({ lead, statuses, onClose, onPairPhone, onFollowUp, onStatus }: {
+  lead: { id: string; name?: string | null; phone?: string | null; status?: string | null }
+  statuses: StatusOption[]
   onClose: () => void
   onPairPhone: () => void
   onFollowUp: (state: FollowUpState) => void
+  onStatus: (status: string) => void
 }) {
   const [phase, setPhase] = useState<Phase>({ at: 'starting' })
   const [call, setCall] = useState<CallView | null>(null)
@@ -70,6 +72,7 @@ export default function CallDialog({ lead, onClose, onPairPhone, onFollowUp }: {
     return () => { stop = true; clearTimeout(timer) }
   }, [callId])
 
+  const current = lead.status || 'new'
   const failed = call?.status === 'failed'
   const ended = call?.status === 'ended'
   const answered = ended && call.durationSeconds > 0
@@ -134,9 +137,9 @@ export default function CallDialog({ lead, onClose, onPairPhone, onFollowUp }: {
             )}
             {saved
               ? <p className="text-sm font-semibold text-emerald-700">Notes saved. You can close this now; the recording is saved by itself.</p>
-              // The key gives an unanswered call its own form, already set to "No answer".
-              : <CallNoteForm key={ended && !answered ? 'missed' : 'call'} callId={phase.callId} leadId={lead.id} result={ended && !answered ? 'no_answer' : null}
-                  onSaved={() => setSaved(true)} onFollowUp={onFollowUp} />}
+              // The key gives an unanswered call its own form, where keeping the status is fine even for a new lead.
+              : <CallNoteForm key={ended && !answered ? 'missed' : 'call'} callId={phase.callId} leadId={lead.id} statuses={statuses} status={ended && !answered ? current : startStatus(current, statuses)}
+                  onSaved={(s) => { setSaved(true); if (s.result) onStatus(s.result) }} onFollowUp={onFollowUp} />}
           </>
         )}
       </div>

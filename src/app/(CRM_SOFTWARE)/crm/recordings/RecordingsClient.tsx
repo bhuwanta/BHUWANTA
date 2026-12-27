@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FilterX, Loader2, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Search } from 'lucide-react'
 import CrmSelect from '@/components/ui/CrmSelect'
-import CallHistoryDialog, { RecordingPlayer } from '@/components/calls/CallHistoryDialog'
-import { CALL_RESULTS, callResultLabel, formatCallLength, formatCallNumber } from '@/lib/calls/shared'
+import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
+import { formatCallLength, formatCallNumber } from '@/lib/calls/shared'
 import { followUpDueState, formatFollowUpShort } from '@/lib/lead-follow-up'
 import { getNumberCalls, listCallGroups, type CallFilters, type CallGroup } from './actions'
 
 interface Status { key: string; name: string; color_bg?: string; color_text?: string; color_border?: string }
 type Page = Awaited<ReturnType<typeof listCallGroups>>
-const EMPTY = { search: '', from: '', to: '', userId: '', result: '', status: '', direction: '' }
+const EMPTY = { search: '', from: '', to: '', userId: '', status: '', direction: '' }
 
 export default function RecordingsClient({ first, callers, statuses }: { first: Page; callers: { id: string; name: string }[]; statuses: Status[] }) {
   const [tab, setTab] = useState<'leads' | 'other'>('leads')
@@ -19,7 +19,7 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
   const [list, setList] = useState(first)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<CallGroup | null>(null)
-  const [playing, setPlaying] = useState<string | null>(null)
+  const [recordingsOnly, setRecordingsOnly] = useState(false)
   const latest = useRef(0)
   const firstRun = useRef(true)
 
@@ -38,13 +38,14 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
     return () => clearTimeout(t)
   }, [load])
 
-  const set = (k: keyof typeof EMPTY, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); setPlaying(null) }
-  const switchTab = (t: 'leads' | 'other') => { setTab(t); setPage(1); setPlaying(null); setFilters((f) => ({ ...f, status: '' })) }
+  const set = (k: keyof typeof EMPTY, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1) }
+  const switchTab = (t: 'leads' | 'other') => { setTab(t); setPage(1); setFilters((f) => ({ ...f, status: '' })) }
   const filtered = Object.values(filters).some(Boolean)
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize))
   const openKey = open?.phoneKey ?? ''
   const loadCalls = useCallback(() => getNumberCalls(openKey), [openKey])
   const close = useCallback(() => setOpen(null), [])
+  const show = (g: CallGroup, onlyRecordings: boolean) => { setRecordingsOnly(onlyRecordings); setOpen(g) }
 
   const badge = (key: string | null) => {
     if (!key) return null
@@ -61,13 +62,12 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
     )
   }
   const followUp = (g: CallGroup) => g.followUpAt && <span className={`whitespace-nowrap font-medium ${followUpDueState(g.followUpAt) === 'overdue' ? 'text-red-600' : 'text-[#1e3a5f]'}`}>{formatFollowUpShort(g.followUpAt)}</span>
-  const play = (g: CallGroup) => !g.latestRecordingId ? <span className="text-[#8a99ad]">{g.calls} {g.calls === 1 ? 'call' : 'calls'}, no recording</span>
-    : playing === g.latestRecordingId ? <div className="min-w-[230px]"><RecordingPlayer callId={g.latestRecordingId} canDownload autoPlay /></div>
-      : (
-        <button type="button" onClick={(e) => { e.stopPropagation(); setPlaying(g.latestRecordingId) }} className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d6e0ee] bg-[#f3f6fb] px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#e8ecf2]">
-          <Play className="h-3.5 w-3.5" /> Play latest ({g.recordings})
-        </button>
-      )
+  /** Opens the popup with all of this person's recordings, newest first. */
+  const recordings = (g: CallGroup) => !g.recordings ? <span className="text-[#8a99ad]">{g.calls} {g.calls === 1 ? 'call' : 'calls'}, no recording</span> : (
+    <button type="button" onClick={(e) => { e.stopPropagation(); show(g, true) }} className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d6e0ee] bg-[#f3f6fb] px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#e8ecf2]">
+      <Play className="h-3.5 w-3.5" /> Recordings ({g.recordings})
+    </button>
+  )
 
   const field = 'min-h-[40px] w-full rounded-lg border border-[#e8ecf2] bg-white px-3 text-sm text-[#0f1d33] focus:border-[#c4a55a] focus:outline-none focus:ring-1 focus:ring-[#c4a55a]'
   const tabBtn = (t: 'leads' | 'other', label: string) => (
@@ -91,7 +91,6 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
         <label className="flex items-center gap-2 text-xs font-semibold text-[#5a6a82]">From<input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set('from', e.target.value)} className={field} /></label>
         <label className="flex items-center gap-2 text-xs font-semibold text-[#5a6a82]">To<input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} className={field} /></label>
         <CrmSelect ariaLabel="Telecaller" value={filters.userId} onChange={(v) => set('userId', v)} options={[any('All telecallers'), ...callers.map((c) => ({ value: c.id, label: c.name }))]} />
-        <CrmSelect ariaLabel="Result" value={filters.result} onChange={(v) => set('result', v)} options={[any('All results'), ...CALL_RESULTS]} />
         <CrmSelect ariaLabel="Direction" value={filters.direction} onChange={(v) => set('direction', v)} options={[any('Outgoing and incoming'), { value: 'outgoing', label: 'Outgoing' }, { value: 'incoming', label: 'Incoming' }]} />
         {tab === 'leads' && <CrmSelect ariaLabel="Lead status" value={filters.status} onChange={(v) => set('status', v)} options={[any('All lead statuses'), ...statuses.map((s) => ({ value: s.key, label: s.name }))]} />}
         {filtered && (
@@ -115,11 +114,11 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#f7f8fa] text-[#5a6a82]">
-                  <tr>{(tab === 'leads' ? ['Lead', 'Project / Source', 'Status', 'Last call', 'Result', 'Notes', 'Telecaller', 'Follow up', 'Recordings'] : ['Number', 'Last call', 'Result', 'Notes', 'Telecaller', 'Recordings']).map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
+                  <tr>{(tab === 'leads' ? ['Lead', 'Project / Source', 'Status', 'Last call', 'Notes', 'Telecaller', 'Follow up', 'Recordings'] : ['Number', 'Last call', 'Notes', 'Telecaller', 'Recordings']).map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-[#e8ecf2]">
                   {list.rows.map((g) => (
-                    <tr key={g.phoneKey || 'private'} onClick={() => setOpen(g)} className="cursor-pointer align-top transition-colors hover:bg-[#f3f5f8]">
+                    <tr key={g.phoneKey || 'private'} onClick={() => show(g, false)} className="cursor-pointer align-top transition-colors hover:bg-[#f3f5f8]">
                       <td className="px-3 py-3">
                         <button type="button" className="cursor-pointer text-left font-semibold text-[#0f1d33] hover:underline">{g.name || formatCallNumber(g.phoneKey)}</button>
                         {g.name && <div className="whitespace-nowrap text-[#5a6a82]">{formatCallNumber(g.phoneKey)}</div>}
@@ -127,11 +126,10 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
                       {tab === 'leads' && <td className="max-w-[160px] px-3 py-3"><div className="font-medium text-[#0f1d33]">{g.project || '-'}</div><div className="truncate text-[#5a6a82]" title={g.source || ''}>{g.source}</div></td>}
                       {tab === 'leads' && <td className="px-3 py-3">{badge(g.status)}</td>}
                       <td className="px-3 py-3">{lastCall(g)}</td>
-                      <td className="whitespace-nowrap px-3 py-3 font-medium text-[#0f1d33]">{callResultLabel(g.result) || <span className="text-[#8a99ad]">No note yet</span>}</td>
-                      <td className="max-w-[220px] px-3 py-3 text-[#334155]"><span className="line-clamp-2">{g.note}</span></td>
+                      <td className="max-w-[220px] px-3 py-3 text-[#334155]">{g.note ? <span className="line-clamp-2">{g.note}</span> : <span className="text-[#8a99ad]">No note yet</span>}</td>
                       <td className="px-3 py-3 text-[#0f1d33]">{g.by}</td>
                       {tab === 'leads' && <td className="px-3 py-3">{followUp(g)}</td>}
-                      <td className="px-3 py-2" onClick={(e) => { if (playing === g.latestRecordingId && playing) e.stopPropagation() }}>{play(g)}</td>
+                      <td className="px-3 py-2">{recordings(g)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -145,10 +143,10 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
                     {tab === 'leads' && badge(g.status)}
                   </div>
                   {tab === 'leads' && (g.project || g.source) && <p className="truncate text-[#5a6a82]">{[g.project, g.source].filter(Boolean).join(' · ')}</p>}
-                  <div className="flex flex-wrap items-start justify-between gap-2">{lastCall(g)}<span className="text-right"><b className="block text-[#0f1d33]">{callResultLabel(g.result) || 'No note yet'}</b><span className="text-[#5a6a82]">{g.by}</span></span></div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">{lastCall(g)}<span className="text-right text-[#5a6a82]">{g.by}</span></div>
                   {g.note && <p className="line-clamp-3 text-sm text-[#334155]">{g.note}</p>}
                   {g.followUpAt && <p className="text-[#5a6a82]">Follow up: {followUp(g)}</p>}
-                  <div className="flex flex-wrap items-center justify-between gap-2">{play(g)}<button type="button" onClick={() => setOpen(g)} className="min-h-[36px] cursor-pointer rounded-full border border-[#e8ecf2] px-3 font-semibold text-[#5a6a82]">All calls ({g.calls})</button></div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">{recordings(g)}<button type="button" onClick={() => show(g, false)} className="min-h-[36px] cursor-pointer rounded-full border border-[#e8ecf2] px-3 font-semibold text-[#5a6a82]">All calls ({g.calls})</button></div>
                 </li>
               ))}
             </ul>
@@ -165,8 +163,8 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
       </div>
 
       {open && (
-        <CallHistoryDialog title={open.name || formatCallNumber(open.phoneKey)} subtitle={open.name ? formatCallNumber(open.phoneKey) : 'Not a lead'} leadId={open.leadId} load={loadCalls}
-          canPlay canManage userId={null} onClose={close} onChanged={load} onFollowUp={load} />
+        <CallHistoryDialog title={open.name || formatCallNumber(open.phoneKey)} subtitle={open.name ? formatCallNumber(open.phoneKey) : 'Not a lead'} leadId={open.leadId} statuses={statuses} load={loadCalls}
+          canPlay canManage userId={null} recordingsOnly={recordingsOnly} onClose={close} onChanged={load} onFollowUp={load} />
       )}
     </div>
   )

@@ -300,8 +300,8 @@ export default function LeadsClient({
     setEditingLead(null)
   }
 
-  // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
-  const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
+  // The message (WhatsApp History) icon in Actions appears on every lead that came from WhatsApp, with or without a source filter
+  const hasWhatsappHistory = (lead: any) => /whatsapp/i.test(lead.source_page || '')
 
   // Call counts for the leads on screen. Ids only, so a status change does not load them again.
   const leadIdsOnScreen = leads.map((l: any) => l.id).join(',')
@@ -348,7 +348,7 @@ export default function LeadsClient({
     )
   }
 
-  const showActions = canEdit || canListen || (canViewWhatsapp && selectedSources.includes('whatsapp'))
+  const showActions = canEdit || canListen || canViewWhatsapp
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
@@ -550,20 +550,24 @@ export default function LeadsClient({
     }
   }
 
+  /** Shows a new status on this lead and on its other enquiries with the same number */
+  const showStatus = (id: string, newStatus: string) => {
+    const targetLead = leads.find(l => l.id === id)
+    const canonicalPhone = canonicalPhoneNumber(targetLead?.phone || '')
+
+    // Compare complete identities, including historically formatted phone values.
+    setLeads(prevLeads => prevLeads.map(l => {
+      if (l.id === id) return { ...l, status: newStatus }
+      if (canonicalPhone && canonicalPhoneNumber(l.phone || '') === canonicalPhone) {
+        return { ...l, status: newStatus }
+      }
+      return l
+    }))
+  }
+
   const handleStatusChange = async (id: string, newStatus: string) => {
     try {
-      const targetLead = leads.find(l => l.id === id)
-      const canonicalPhone = canonicalPhoneNumber(targetLead?.phone || '')
-
-      // Compare complete identities, including historically formatted phone values.
-      setLeads(prevLeads => prevLeads.map(l => {
-        if (l.id === id) return { ...l, status: newStatus }
-        if (canonicalPhone && canonicalPhoneNumber(l.phone || '') === canonicalPhone) {
-          return { ...l, status: newStatus }
-        }
-        return l
-      }))
-
+      showStatus(id, newStatus)
       const result = await updateLeadStatus(id, newStatus)
       if (result.error) {
         toast.error('Failed to update status', { description: result.error })
@@ -975,8 +979,9 @@ export default function LeadsClient({
         <div className="hidden md:block overflow-auto">
           <table className="w-full text-xs text-left relative">
             <thead className="bg-[#f7f8fa] text-[#5a6a82] sticky top-0 z-10">
+              {/* Each cell has its own solid colour: with only the row coloured, scrolled buttons showed through while a cell faded to its hover colour */}
               <tr>
-                <th className="px-3 py-2 font-medium w-10">
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium w-10">
                   <input
                     type="checkbox"
                     checked={filteredLeads.length > 0 && filteredLeads.every(l => selectedLeadIds.includes(l.id))}
@@ -984,24 +989,24 @@ export default function LeadsClient({
                     className="rounded border-[#e8ecf2] text-[#1e3a5f] focus:ring-[#1e3a5f]"
                   />
                 </th>
-                <th className="px-3 py-2 font-medium w-16 text-[#1e3a5f]">Sr. No</th>
-                <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('created_at')}>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium w-16 text-[#1e3a5f]">Sr. No</th>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('created_at')}>
                   <div className="flex items-center">Date <SortIcon field="created_at" /></div>
                 </th>
-                <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
                   <div className="flex items-center">Name <SortIcon field="name" /></div>
                 </th>
-                <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('phone')}>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('phone')}>
                   <div className="flex items-center">Contact <SortIcon field="phone" /></div>
                 </th>
-                <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('source_page')}>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('source_page')}>
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
                 </th>
-                <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
                   <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
                 {showActions && (
-                  <th className="px-3 py-2 font-medium text-right">Actions</th>
+                  <th className="bg-[#f7f8fa] px-3 py-2 font-medium text-right">Actions</th>
                 )}
               </tr>
             </thead>
@@ -1638,6 +1643,8 @@ export default function LeadsClient({
       {callLead && (
         <CallDialog
           lead={callLead}
+          statuses={statuses}
+          onStatus={(status) => showStatus(callLead.id, status)}
           onClose={closeCall}
           onPairPhone={() => { setCallLead(null); setIsPhoneOpen(true) }}
           onFollowUp={(state) => applyFollowUp(callLead.id, state)}
@@ -1648,6 +1655,9 @@ export default function LeadsClient({
           title={canListen ? 'Calls and recordings' : 'Calls'}
           subtitle={[callsLead.name, callsLead.phone].filter(Boolean).join(' · ')}
           leadId={callsLead.id}
+          statuses={statuses}
+          leadStatus={leads.find((l) => l.id === callsLead.id)?.status ?? callsLead.status}
+          onStatus={canEdit ? (status) => showStatus(callsLead.id, status) : undefined}
           load={loadLeadCalls}
           canPlay={canListen}
           canManage={canManageRecordings}

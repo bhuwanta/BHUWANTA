@@ -109,7 +109,8 @@ const upload = (size = google.lastUpload && 1000) => google.files.set(google.las
 const LEAD = '00000000-0000-4000-8000-000000000001'
 function crm() {
   const tables = {
-    leads: [{ id: LEAD, name: 'Ravi Kumar', phone: '98765 43210', created_at: '2026-12-01T00:00:00Z' }],
+    leads: [{ id: LEAD, name: 'Ravi Kumar', phone: '98765 43210', status: 'new', created_at: '2026-12-01T00:00:00Z' }],
+    lead_statuses: ['new', 'contacted', 'interested', 'call_later', 'site_visit_scheduled'].map((key) => ({ key, name: key })),
     profiles: [], call_devices: [], google_drive_connection: [],
   }
   const db = database(tables)
@@ -119,7 +120,8 @@ function crm() {
   const alerts = []
   const staff = () => ({ id: access.user, email: '', role: '', isSuperAdmin: access.super })
   const mocks = {
-    '@/lib/supabase/server': { createServiceClient: () => db },
+    '@/lib/supabase/server': { createServiceClient: () => db, createClient: async () => db },
+    'next/cache': { revalidatePath: () => {} },
     '@/lib/auth/permissions': {
       requireCrmAction: async (m, level = 'view') => {
         const have = m === 'super_admin' ? (access.super ? 'edit' : 'none') : access[m] || 'none'
@@ -147,7 +149,7 @@ function crm() {
   }
   const connectDrive = () => tables.google_drive_connection.push({ id: true, refresh_token_enc: load('src/lib/email/secret-box.ts').sealSecret('refresh'), root_folder_id: null })
   const audio = (id, { query = '', range } = {}) => load('src/app/api/crm/calls/[id]/audio/route.ts').GET(new Request(`https://x.test/a${query}`, { headers: range ? { range } : {} }), { params: Promise.resolve({ id }) })
-  return { tables, access, alerts, load, pair, connectDrive, audio, calls: () => tables.lead_calls || [], actions: load('src/app/(CRM_SOFTWARE)/crm/leads/call-actions.ts'), recordings: load('src/app/(CRM_SOFTWARE)/crm/recordings/actions.ts') }
+  return { db, tables, access, alerts, load, pair, connectDrive, audio, calls: () => tables.lead_calls || [], actions: load('src/app/(CRM_SOFTWARE)/crm/leads/call-actions.ts'), recordings: load('src/app/(CRM_SOFTWARE)/crm/recordings/actions.ts') }
 }
 let n = 0
 const talk = (over = {}) => ({ key: `k${++n}`, number: '9876543210', direction: 'outgoing', startedAt: Date.now() - 60_000, durationSeconds: 40, phoneNow: Date.now(), ...over })
@@ -226,7 +228,7 @@ test('every call is its own entry; a repeated report is not', async () => {
   const c = crm(); const phone = c.pair('priya')
   const { callId } = await c.actions.startCall(LEAD)
   await phone.post('calls/claim', { callId })
-  await c.actions.saveCallNote(callId, { result: 'interested', note: 'Wants a site visit' })
+  await c.actions.saveCallNote(callId, { status: 'interested', leadId: LEAD, note: 'Wants a site visit' })
   const first = talk({ callId, startedAt: Date.now(), durationSeconds: 0 })
   assert.deepEqual((await phone.post('calls/report', first)).body, { id: callId, recording: 'none' })
   assert.equal(c.calls()[0].note, 'Wants a site visit')
@@ -340,7 +342,7 @@ test('None cannot play, View plays leads only, Edit plays and downloads everythi
 test('only Edit opens the Recordings page data or deletes; the call and notes stay', async () => {
   const c = crm(); const phone = c.pair('priya'); c.connectDrive()
   const id = await savedCall(c, phone)
-  await c.actions.saveCallNote(id, { result: 'answered', note: 'Keep me' })
+  await c.actions.saveCallNote(id, { status: 'contacted', note: 'Keep me' })
   for (const level of ['none', 'view']) {
     c.access.recordings = level
     assert.equal((await c.recordings.deleteRecording(id)).ok, false)
@@ -361,11 +363,50 @@ test('people note only their own calls; no Drive id reaches the browser', async 
   const c = crm(); const phone = c.pair('priya'); c.connectDrive()
   const id = await savedCall(c, phone)
   c.access.user = 'anil'
-  assert.equal((await c.actions.saveCallNote(id, { result: 'answered', note: 'x' })).ok, false)
-  assert.equal((await c.actions.saveCallNote(id, { result: 'hacked', note: 'x' })).ok, false)
+  assert.equal((await c.actions.saveCallNote(id, { status: 'contacted', note: 'x' })).ok, false)
+  assert.equal((await c.actions.saveCallNote(id, { status: 'hacked', note: 'x' })).ok, false)
   c.access.recordings = 'edit'
-  assert.equal((await c.actions.saveCallNote(id, { result: 'answered', note: 'x' })).ok, true)
+  assert.equal((await c.actions.saveCallNote(id, { status: 'contacted', note: 'x' })).ok, true)
   assert.doesNotMatch(JSON.stringify(await c.actions.getLeadCalls(LEAD)), new RegExp(`"${c.calls()[0].drive_file_id}"|drive`))
+})
+
+test('the status picked after a call becomes the lead status, on every enquiry with that number', async () => {
+  const c = crm(); const phone = c.pair('priya'); c.connectDrive()
+  c.tables.leads.push({ id: '00000000-0000-4000-8000-000000000002', name: 'Ravi', phone: '+919876543210', status: 'new', created_at: '2026-12-02T00:00:00Z' })
+  c.tables.leads.push({ id: '00000000-0000-4000-8000-000000000003', name: 'Someone else', phone: '9123456780', status: 'new', created_at: '2026-12-02T00:00:00Z' })
+  const id = await savedCall(c, phone)
+  const save = (input) => c.actions.saveCallNote(id, { leadId: LEAD, note: 'x', ...input })
+  assert.equal((await save({ status: 'interested' })).ok, true)
+  assert.deepEqual([c.calls()[0].result, ...c.tables.leads.map((l) => l.status)], ['interested', 'interested', 'interested', 'new'])
+  // The lead moved on since; correcting the old note must not move it back.
+  c.tables.leads[0].status = 'site_visit_scheduled'
+  assert.equal((await save({ status: 'interested', note: 'Corrected' })).ok, true)
+  assert.deepEqual([c.calls()[0].note, c.tables.leads[0].status], ['Corrected', 'site_visit_scheduled'])
+  for (const status of ['answered', 'hacked', '', null]) assert.equal((await save({ status })).ok, false, String(status))
+  // Without Leads → Edit: notes only, even for someone who manages recordings.
+  c.access.leads = 'view'; c.access.recordings = 'edit'
+  assert.equal((await save({ status: 'contacted' })).ok, false)
+  assert.equal((await save({ note: 'Manager note' })).ok, true)
+  assert.deepEqual([c.calls()[0].note, c.calls()[0].result, c.tables.leads[0].status], ['Manager note', 'interested', 'site_visit_scheduled'])
+})
+
+test('a 10 minute call is recorded by the phone alone, with the popup closed and nothing saved in it', async () => {
+  const c = crm(); const phone = c.pair('priya'); c.connectDrive()
+  const { callId } = await c.actions.startCall(LEAD)
+  await phone.post('calls/claim', { callId })
+  // From here only the phone talks to the server. Move the start back, as if 10 minutes had passed.
+  const began = Date.now() - 605_000
+  Object.assign(c.calls()[0], { requested_at: new Date(began - 3000).toISOString(), expires_at: new Date(began + 12_000).toISOString() })
+  await c.load('src/lib/calls/server.ts').expireRequests(c.db, { callId })
+  assert.deepEqual((await phone.post('calls/report', talk({ callId, startedAt: began, durationSeconds: 600 }))).body, { id: callId, recording: 'pending' })
+  const size = 20 * 1024 * 1024
+  const file = { callId, size, mime: 'audio/mp4' }
+  assert.ok((await phone.post('recordings/start', file)).body.url)
+  assert.equal((await phone.post('recordings/finish', { callId })).status, 409, 'internet lost half way: not saved yet')
+  assert.ok((await phone.post('recordings/start', file)).body.url, 'the phone can carry on')
+  upload(size)
+  assert.equal((await phone.post('recordings/finish', { callId })).status, 200)
+  assert.deepEqual([c.calls().length, c.calls()[0].recording_status, c.calls()[0].duration_seconds, c.calls()[0].result], [1, 'saved', 600, null])
 })
 
 // --- Pairing and the daily job ---------------------------------------------------------------
