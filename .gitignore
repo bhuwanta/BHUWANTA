@@ -37,6 +37,7 @@
 !/tests/whatsapp-message-text.test.mjs
 !/tests/whatsapp-report-log.test.mjs
 !/tests/crm-invite-link.test.mjs
+!/tests/crm-module-access.test.mjs
 
 # next.js
 /.next/

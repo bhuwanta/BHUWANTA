@@ -19,7 +19,7 @@ export default function UnauthorizedPage() {
         href="/crm" 
         className="px-6 py-2.5 bg-[#0f1d33] text-white rounded-lg font-medium hover:bg-[#1a2b47] transition-colors shadow-sm"
       >
-        Return to Dashboard
+        Go to my home page
       </Link>
     </div>
   )

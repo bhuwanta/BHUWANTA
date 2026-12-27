@@ -116,9 +116,9 @@ export async function updateSession(request: NextRequest) {
     (request.nextUrl.pathname === '/crm/login' || request.nextUrl.pathname === '/crm/signup')
   ) {
     // Already a CRM user sitting on the login page — send them inside.
-    const userRole = user.user_metadata?.role || 'Admin'
+    // /crm itself picks the first page this person may open.
     const url = request.nextUrl.clone()
-    url.pathname = userRole === 'Telecaller' ? '/crm/leads' : '/crm'
+    url.pathname = '/crm'
     return NextResponse.redirect(url)
   } else if (
     user &&
@@ -133,18 +133,9 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // RBAC for Telecallers: Restrict to /crm/leads
-  if (
-    user &&
-    user.user_metadata?.role === 'Telecaller' &&
-    request.nextUrl.pathname.startsWith('/crm') &&
-    !request.nextUrl.pathname.startsWith('/crm/leads') &&
-    request.nextUrl.pathname !== '/crm/login'
-  ) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/crm/leads'
-    return NextResponse.redirect(url)
-  }
+  // No role rules for /crm pages here: which pages a person may open is decided
+  // only by Modules → Access Control, checked by each page's requireAccess().
+  // A fixed "Telecallers see Leads only" rule used to sit here and overruled it.
 
   // MFA: a password-only session must not reach any software page when a
   // second factor is owed — send it to the MFA step. Server Actions return

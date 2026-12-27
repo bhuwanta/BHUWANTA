@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
-import { getCrmStaff } from '@/lib/auth/permissions'
+import { getEffectivePermissions } from '@/lib/auth/permissions'
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CRM staff only — any signed-in Real Estate account used to pass.
-    const user = await getCrmStaff()
-    if (!user) {
+    // CRM staff who may open a page that shows these chats — any signed-in Real Estate account used to pass.
+    const access = await getEffectivePermissions()
+    if (![access.whatsapp, access.leads].some(level => level === 'view' || level === 'edit')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

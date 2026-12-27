@@ -23,9 +23,12 @@ export default async function ModulesPage() {
   const { data: initialAlertRecipients } = await getAlertRecipients()
   const { data: initialLeadSources } = await getLeadSources()
   const templates = await getMessageTemplates()
-  const roles = await getRoles()
-  const users = await listAdminUsers()
   const staff = await getCrmStaff()
+  // Only the Super Admin sets permissions. These two need Users access and stop the page
+  // for anyone without it, so they are read only for the person who can use them.
+  const [roles, users] = staff?.isSuperAdmin
+    ? await Promise.all([getRoles(), listAdminUsers()])
+    : [{ data: [] }, { users: [] }]
 
   return (
     <ModulesClient 

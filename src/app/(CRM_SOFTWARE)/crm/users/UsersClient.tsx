@@ -14,7 +14,7 @@ type AdminUser = {
   name?: string
 }
 
-export default function UsersClient({ userRole = 'Admin' }: { userRole?: string }) {
+export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) {
   const [users, setUsers] = useState<AdminUser[]>([])
   const [filteredUsers, setFilteredUsers] = useState<AdminUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -400,7 +400,7 @@ export default function UsersClient({ userRole = 'Admin' }: { userRole?: string 
             Manage users with access to this dashboard.
           </p>
         </div>
-        {userRole === 'Super Admin' && (
+        {canEdit && (
           <button
             onClick={openModal}
             className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-[#c4a55a] to-[#b3954c] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#c4a55a]/20 hover:opacity-90 transition-opacity whitespace-nowrap"
@@ -431,7 +431,7 @@ export default function UsersClient({ userRole = 'Admin' }: { userRole?: string 
             </div>
           )
         })}
-        {userRole === 'Super Admin' && (
+        {canEdit && (
           <div className="flex items-center gap-2 ml-auto">
             <button
               onClick={() => {
@@ -492,7 +492,7 @@ export default function UsersClient({ userRole = 'Admin' }: { userRole?: string 
                   <th className="px-6 py-4 font-medium text-[#0f1d33]">Status</th>
                   <th className="px-6 py-4 font-medium text-[#0f1d33]">Date Added</th>
                   <th className="px-6 py-4 font-medium text-[#0f1d33]">Last Sign In</th>
-                  {userRole === 'Super Admin' && (
+                  {canEdit && (
                     <th className="px-6 py-4 font-medium text-[#0f1d33] text-right">Actions</th>
                   )}
                 </tr>
@@ -553,7 +553,7 @@ export default function UsersClient({ userRole = 'Admin' }: { userRole?: string 
                           <span className="italic">Never</span>
                         )}
                       </td>
-                      {userRole === 'Super Admin' && (
+                      {canEdit && (
                         <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -672,7 +672,7 @@ export default function UsersClient({ userRole = 'Admin' }: { userRole?: string 
                       </div>
                     </div>
 
-                    {userRole === 'Super Admin' && (
+                    {canEdit && (
                       <div className="flex justify-end gap-2 mt-2 pt-3 border-t border-[#e8ecf2]">
                         <button
                           onClick={() => handleToggleStatus(user.id, user.is_disabled || false)}

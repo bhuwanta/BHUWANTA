@@ -81,11 +81,8 @@ export async function login(formData: FormData) {
     sameSite: 'lax',
   })
 
-  if (data?.user?.user_metadata?.role === 'Telecaller') {
-    redirect('/crm/leads')
-  } else {
-    redirect('/crm')
-  }
+  // /crm picks the first page this person may open (Modules → Access Control).
+  redirect('/crm')
 }
 
 export async function logout() {

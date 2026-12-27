@@ -1,8 +1,10 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { requireCrmAction } from '@/lib/auth/permissions'
 
 export async function getWhatsappLeadsWithActivity(page: number = 1, limit: number = 50) {
+  try { await requireCrmAction('whatsapp') } catch { return { data: [], count: 0, error: 'You do not have permission to view this.' } }
   const supabase = await createClient()
   const from = (page - 1) * limit
   const to = from + limit - 1
@@ -37,6 +39,7 @@ export async function getWhatsappLeadsWithActivity(page: number = 1, limit: numb
 }
 
 export async function getWhatsappAnalytics() {
+  try { await requireCrmAction('whatsapp') } catch { return { totalLeads: 0, totalInteractions: 0, totalCallbacks: 0 } }
   const supabase = await createClient()
   
   // Get all whatsapp leads to compute accurate analytics without pagination limits

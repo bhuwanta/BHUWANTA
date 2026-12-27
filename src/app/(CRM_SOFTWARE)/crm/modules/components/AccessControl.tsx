@@ -74,6 +74,8 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
           setPermissions(permMap)
           setInitialPermissions(permMap)
 
+          // Clear the last person's role defaults first, so they never show for someone else
+          setInheritedPermissions({})
           const user = users.find(u => u.id === selectedUserId)
           if (user && user.role) {
             const roleObj = roles.find(r => r.name === user.role)
