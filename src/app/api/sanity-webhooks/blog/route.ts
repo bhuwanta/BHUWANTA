@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
-import { Resend } from 'resend'
+import { mailer as resend } from '@/lib/email/send'
 import { getSiteUrl } from '@/lib/site-url'
 
-// Ensure RESEND_API_KEY is available in the environment
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 export async function POST(req: Request) {
   try {

@@ -70,7 +70,7 @@ test('account emails share one look and sender name, and names cannot inject HTM
   const env = { RESEND_API_KEY: 'x', RESEND_FROM_EMAIL: 'Info <info@example.test>' }
   const sent = []
   const mail = load('lib/resend', {
-    resend: { Resend: class { emails = { send: async m => { sent.push(m); return { error: null } } } } },
+    '@/lib/email/send': { mailer: { emails: { send: async m => { sent.push(m); return { error: null } } } } },
     '@/lib/emails/crm-account': load('lib/emails/crm-account', {}, env),
   }, env)
   await mail.sendUserCredentials('a@example.test', '<b>Eve</b>', 'Telecaller', 'https://link.test/?a=1&type=recovery')

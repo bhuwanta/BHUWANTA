@@ -460,3 +460,45 @@ test('phone setup problems are said in plain words', () => {
   assert.equal(phoneProblems({ files: false, missingStreak: 3 }, false).length, 3)
   assert.deepEqual(cleanHealth({ call: 'yes', files: true, waiting: -4, evil: '<b>' }), { files: true, waiting: 0 })
 })
+
+// --- Is the phone there? -----------------------------------------------------------------------
+test('"Check now" wakes the phone, which answers and never dials', async () => {
+  const c = crm(); const phone = c.pair('priya')
+  const before = new Date(Date.now() - 2 * 3600_000).toISOString()
+  Object.assign(phone.row, { last_seen_at: before, created_at: before, model: 'vivo' })
+  assert.equal((await c.actions.getMyPhone()).connected, false)
+  assert.deepEqual(await c.actions.checkMyPhone(), { ok: true, lastSeen: before })
+  const { type, callId } = google.signals.at(-1).data
+  assert.equal(type, 'dial', 'the app versions already on phones know only this signal')
+  assert.equal(c.calls().length, 0)
+  const reply = await phone.post('calls/claim', { callId })
+  assert.equal(reply.status, 410); assert.equal(reply.body.number, undefined)
+  const now = await c.actions.getMyPhone()
+  assert.equal(now.connected, true); assert.notEqual(now.lastSeen, before)
+
+  phone.row.last_seen_at = before
+  await phone.post('calls/failed', { callId, reason: 'busy' })
+  assert.equal((await c.actions.getMyPhone()).connected, true, 'a phone in a call answers too')
+
+  google.pushStatus = 404
+  assert.match((await c.actions.checkMyPhone()).error, /removed from your phone/)
+  assert.equal(phone.row.push_token, null)
+  assert.match((await c.actions.checkMyPhone()).error, /Finish the setup/)
+  c.access.leads = 'view'
+  assert.equal((await c.actions.checkMyPhone()).ok, false)
+})
+
+test('a phone paired again with another login says so on the first login, instead of only "offline"', async () => {
+  const c = crm(); const first = c.pair('priya'); const second = c.pair('boss')
+  const at = (m) => new Date(Date.now() - m * 60_000).toISOString()
+  Object.assign(first.row, { created_at: at(140), last_seen_at: at(5), push_token: 'same-app' })
+  Object.assign(second.row, { created_at: at(120), last_seen_at: at(5), push_token: 'same-app' })
+  const mine = await c.actions.getMyPhone()
+  assert.deepEqual([mine.movedTo, mine.connected], ['Boss', false])
+  assert.match((await c.actions.checkMyPhone()).error, /Boss/)
+  const call = await c.actions.startCall(LEAD)
+  assert.equal(call.needsPhone, true); assert.match(call.error, /Boss/)
+  assert.equal(google.signals.length, 0)
+  c.access.user = 'boss'
+  assert.deepEqual([(await c.actions.getMyPhone()).movedTo, (await c.actions.getMyPhone()).connected], [null, true])
+})

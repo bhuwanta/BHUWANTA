@@ -66,9 +66,10 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
   const withPhone = useMemo(() => leads.filter((l) => phoneMatchKey(l.phone)), [leads])
   const dayLeft = quota ? Math.max(quota.dailyLimit - quota.dailyUsed, 0) : 0
   const monthLeft = quota ? Math.max(quota.monthlyLimit - quota.monthlyUsed, 0) : 0
-  const overQuota = sender?.kind === 'smtp'
-    ? withEmail.length > (sender.remaining ?? 0)
-    : !!quota && quota.dailyLimit > 0 && withEmail.length > Math.min(dayLeft, monthLeft)
+  // More than Resend has left: the server sends them from the SMTP accounts instead, as far as those reach today
+  const smtpLeft = senders.reduce((n, s) => n + (s.kind === 'smtp' ? s.remaining ?? 0 : 0), 0)
+  const overResend = sender?.kind !== 'smtp' && !!quota && quota.dailyLimit > 0 && withEmail.length > Math.min(dayLeft, monthLeft)
+  const overQuota = sender?.kind === 'smtp' ? withEmail.length > (sender.remaining ?? 0) : overResend && withEmail.length > smtpLeft
 
   const switchTo = (c: MessageChannel) => { setChannel(c); setSummary(null); setError(''); setOpened(new Set()) }
   const ids = leads.map((l) => l.id)
@@ -190,6 +191,7 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
                 <p className={`rounded-lg border p-2.5 text-xs ${overQuota ? 'border-red-200 bg-red-50 text-red-800' : 'border-[#e8ecf2] bg-[#f8fafc] text-[#0f1d33]'}`}>
                   Emails left: <b>{dayLeft.toLocaleString('en-IN')}</b> today · <b>{monthLeft.toLocaleString('en-IN')}</b> this month.
                   {overQuota && ` You are sending to ${withEmail.length}, which is more than your allowance. Choose fewer leads.`}
+                  {overResend && !overQuota && ' Resend does not have enough left, so your SMTP account sends the rest.'}
                 </p>
               )}
               {error && <p className="text-xs font-semibold text-red-600" role="alert">{error}</p>}

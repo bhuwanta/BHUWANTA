@@ -13,9 +13,11 @@ async function refused(module: string, level: 'view' | 'edit' = 'view'): Promise
 }
 
 /** Lead details belong to people who see every lead. Someone limited to their own leads calls and changes the status only. */
-async function refusedDetails(): Promise<string | null> {
-  try { return (await requireCrmAction('leads', 'edit')).ownLeadsOnly ? 'You can call and update the status of your leads, but not change their details.' : null }
-  catch { return 'You do not have permission to do this.' }
+async function detailsEditor(): Promise<{ staff: CrmStaff; no?: undefined } | { staff?: undefined; no: string }> {
+  try {
+    const staff = await requireCrmAction('leads', 'edit')
+    return staff.ownLeadsOnly ? { no: 'You can call and update the status of your leads, but not change their details.' } : { staff }
+  } catch { return { no: 'You do not have permission to do this.' } }
 }
 
 export async function getLeads(
@@ -132,8 +134,8 @@ async function agentAllowed(name: string, leadId?: string): Promise<boolean> {
 }
 
 export async function createLead(formData: FormData) {
-  const no = await refusedDetails()
-  if (no) return { error: no }
+  const { staff, no } = await detailsEditor()
+  if (!staff) return { error: no }
   const supabase = await createClient()
   
   const name = formData.get('name') as string
@@ -152,7 +154,8 @@ export async function createLead(formData: FormData) {
   if (!name || (!email && !phone)) {
     return { error: 'Enter a name, and a phone number or an email.' }
   }
-  const agent = String(formData.get('agent') || '')
+  // Only the Super Admin gives leads to agents
+  const agent = staff.isSuperAdmin ? String(formData.get('agent') || '') : ''
   if (!(await agentAllowed(agent))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
 
   const { data, error } = await supabase
@@ -182,8 +185,8 @@ export async function createLead(formData: FormData) {
 }
 
 export async function updateLead(id: string, formData: FormData) {
-  const no = await refusedDetails()
-  if (no) return { error: no }
+  const { staff, no } = await detailsEditor()
+  if (!staff) return { error: no }
   const supabase = await createClient()
   
   const name = formData.get('name') as string
@@ -202,7 +205,8 @@ export async function updateLead(id: string, formData: FormData) {
   if (!name || (!email && !phone)) {
     return { error: 'Enter a name, and a phone number or an email.' }
   }
-  const agent = String(formData.get('agent') || '')
+  // Only the Super Admin gives leads to agents; for anyone else the lead keeps the agent it has
+  const agent = staff.isSuperAdmin ? String(formData.get('agent') || '') : ''
   if (!(await agentAllowed(agent, id))) return { error: 'That agent is not in the list any more. Refresh the page and choose again.' }
 
   const { data, error } = await supabase
@@ -219,7 +223,7 @@ export async function updateLead(id: string, formData: FormData) {
       project: project || null,
       ...(formData.has('enquiry_type') ? { enquiry_type: enquiry_type || null } : {}),
       ...(formData.has('downloaded_item') ? { downloaded_item: downloaded_item || null } : {}),
-      ...(formData.has('agent') ? { referred_by: agent || null } : {}),
+      ...(staff.isSuperAdmin && formData.has('agent') ? { referred_by: agent || null } : {}),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)

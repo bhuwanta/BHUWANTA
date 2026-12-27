@@ -24,6 +24,11 @@ export async function phoneFromRequest(request: Request): Promise<PhoneDevice | 
   return data ?? null
 }
 
+/** The phone just spoke to us, so it is on and online. */
+export async function phoneSeen(id: string) {
+  await createServiceClient().from('call_devices').update({ last_seen_at: new Date().toISOString() }).eq('id', id)
+}
+
 /** 401 tells the app it was removed, so it must be paired again. */
 export const phoneRefused = () => NextResponse.json({ error: 'unpaired' }, { status: 401 })
 

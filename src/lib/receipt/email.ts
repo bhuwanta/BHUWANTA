@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { mailer } from '@/lib/email/send'
 import { formatAmount } from './format'
 
 export interface DeliveryStatus { ok: boolean; message: string; id?: string }
@@ -22,20 +22,13 @@ export interface InvoiceEmail {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const ATTEMPTS = 4
-const TIMEOUT_MS = 15_000
-// Worth another try: rate limits, Resend-side errors, network failures, timeouts.
-const RETRYABLE = new Set(['rate_limit_exceeded', 'application_error', 'internal_server_error', 'concurrent_idempotent_requests'])
-
 /**
  * Sends the invoice PDF by email. Never throws: always resolves to a status.
- * Retries temporary failures (network, timeout, 429, 5xx) with backoff, using
- * one idempotency key so a retry can't produce a second email.
+ * The shared mailer retries temporary failures with one idempotency key, so a
+ * retry can't produce a second email, and uses the SMTP accounts when Resend
+ * cannot send (limit finished, outage).
  */
 export async function sendInvoiceEmail(e: InvoiceEmail): Promise<DeliveryStatus> {
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey) return { ok: false, message: 'Email is not configured.' }
   const from = process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com'
   const copyTo = (e.copyTo === undefined ? process.env.RECEIPT_COPY_EMAIL || 'info@bhuwanta.com' : e.copyTo || '').toLowerCase()
   const amount = `Rs. ${formatAmount(e.amount)}`
@@ -63,24 +56,8 @@ export async function sendInvoiceEmail(e: InvoiceEmail): Promise<DeliveryStatus>
     attachments: [{ filename: e.fileName, content: Buffer.from(e.pdf).toString('base64'), contentType: 'application/pdf' }],
   }
 
-  const resend = new Resend(apiKey)
-  let last = 'unknown error'
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    try {
-      const res = await Promise.race([
-        resend.emails.send(payload, { idempotencyKey: e.idempotencyKey }),
-        sleep(TIMEOUT_MS).then(() => { throw new Error('timeout') }),
-      ])
-      if (!res.error) return { ok: true, message: `Sent to ${e.to}`, id: res.data?.id }
-      const err = res.error as { name?: string; message?: string; statusCode?: number | null }
-      last = `${err.name ?? 'error'}: ${err.message ?? ''}`
-      const retry = RETRYABLE.has(err.name ?? '') || (err.statusCode ?? 0) >= 500 || err.statusCode === 429
-      if (!retry) break
-    } catch (x) {
-      last = x instanceof Error ? x.message : String(x) // network failure or timeout: retry
-    }
-    if (attempt < ATTEMPTS) await sleep(500 * 3 ** (attempt - 1)) // 0.5s, 1.5s, 4.5s
-  }
-  console.error(`Invoice email ${e.invoiceNo} to ${e.to} failed:`, last)
+  const { data, error } = await mailer.emails.send(payload, { idempotencyKey: e.idempotencyKey })
+  if (!error) return { ok: true, message: `Sent to ${e.to}`, id: data.id }
+  console.error(`Invoice email ${e.invoiceNo} to ${e.to} failed:`, error.message)
   return { ok: false, message: 'The email could not be sent. Please check the address and use "Send email again".' }
 }

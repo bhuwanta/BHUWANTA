@@ -136,7 +136,7 @@ async function runReport({ down = false, reply, query = '?testHour=9' } = {}) {
   }
   const { GET } = load('app/api/cron/leads-report/route', {
     'next/server': { NextResponse: Response }, '@supabase/supabase-js': { createClient: () => ({ from: table }) },
-    resend: { Resend: class { emails = { send: async () => ({}) } } },
+    '@/lib/email/send': { mailer: { emails: { send: async () => ({}) } } },
     '@/lib/reports/generator': { generateExcelBuffer: () => '', generateMasterExcelBuffer: () => '', generatePDFBuffer: async () => '', formatLead: l => l },
     '@/lib/reports/token': { buildReportDownloadUrl: () => 'https://example.test/secret-link' },
     '@/lib/monitoring/alerts': { sendSystemMonitoringAlert: async () => {} }, '@/lib/whatsapp/report-log': db.log,

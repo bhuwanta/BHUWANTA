@@ -133,11 +133,8 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
             <span className="text-sm font-semibold text-[#0f1d33] truncate">
               {userName || 'User'}
             </span>
-            {/* Label | colon | value: the colon has its own column so all colons line up */}
+            {/* Label | colon | value: the colon has its own column so all colons line up. The email is left out on purpose. */}
             <dl className="grid grid-cols-[auto_auto_1fr] items-baseline gap-x-2 gap-y-1 text-xs">
-              <dt className="font-medium text-[#8a99ad]">Email</dt>
-              <span className="text-[#8a99ad]" aria-hidden="true">:</span>
-              <dd className="min-w-0 truncate text-[#5a6a82]" title={userEmail}>{userEmail}</dd>
               <dt className="font-medium text-[#8a99ad]">Role</dt>
               <span className="text-[#8a99ad]" aria-hidden="true">:</span>
               <dd className="min-w-0 truncate font-semibold text-[#0f1d33]">{userRole}</dd>
@@ -148,7 +145,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
         {isCollapsed && userEmail && (
           <div 
             className="w-8 h-8 rounded-full bg-[#1e3a5f] text-white flex items-center justify-center text-xs font-bold shrink-0 mx-auto"
-            title={userEmail}
+            title={userName || userRole}
           >
             {(userName || userEmail).charAt(0).toUpperCase()}
           </div>

@@ -1,9 +1,8 @@
-import { Resend } from 'resend'
+import { mailer } from '@/lib/email/send'
 import { crmAccountEmail, crmSender } from '@/lib/emails/crm-account'
 
-export const resend = process.env.RESEND_API_KEY
-  ? new Resend(process.env.RESEND_API_KEY)
-  : null
+/** Sends with Resend, and with the SMTP accounts from Modules when Resend cannot (src/lib/email/send.ts). */
+export const resend = mailer
 
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com'
 
@@ -29,11 +28,6 @@ export async function sendContactNotification(lead: {
   sourcePage?: string
   referredBy?: string
 }) {
-  if (!resend) {
-    console.warn('Resend not configured, skipping email')
-    return null
-  }
-
   const emailsToNotify = Array.from(new Set([
     process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'bhuwanta9@gmail.com',
     'info@bhuwanta.com',
@@ -71,7 +65,7 @@ export async function sendContactNotification(lead: {
   })
 
   if (error) {
-    console.error('Resend Admin Notification Error:', error)
+    console.error('Admin Notification Email Error:', error)
   }
 
   return data
@@ -79,8 +73,6 @@ export async function sendContactNotification(lead: {
 
 // Send acknowledgement email to the lead
 export async function sendLeadAcknowledgement(to: string, name: string) {
-  if (!resend) return null
-
   return resend.emails.send({
     from: FROM_EMAIL,
     to,
@@ -101,8 +93,6 @@ export async function sendFollowUpEmail(
   subject: string,
   htmlBody: string
 ) {
-  if (!resend) return null
-
   return resend.emails.send({
     from: FROM_EMAIL,
     to,
@@ -113,8 +103,6 @@ export async function sendFollowUpEmail(
 
 // Send invite to newly created user
 export async function sendUserCredentials(to: string, name: string, role: string, inviteLink: string) {
-  if (!resend) return null
-
   return resend.emails.send({
     from: crmSender(),
     to,
@@ -134,8 +122,6 @@ export async function sendUserCredentials(to: string, name: string, role: string
 
 // Send password reset link
 export async function sendPasswordResetLink(to: string, resetLink: string) {
-  if (!resend) return null
-
   return resend.emails.send({
     from: crmSender(),
     to,

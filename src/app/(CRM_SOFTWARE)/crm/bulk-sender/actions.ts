@@ -144,7 +144,7 @@ export async function sendEmailToLeads(ids: string[], subject: string, body: str
     const t = personalize(text, l)
     return { to: String(l.email).trim(), subject: safeSubject(personalize(subj, l)), html: textToEmailHtml(t), text: t }
   })
-  let results: { ok: boolean; error?: string; id?: string }[]
+  let results: { ok: boolean; error?: string; id?: string; via?: string }[]
   if (smtp) {
     let conn
     try { conn = connFromRow(smtp) } catch { return { error: 'The SMTP password cannot be read. Ask the Super Admin to re-enter it in Modules.' } }
@@ -173,7 +173,8 @@ export async function sendEmailToLeads(ids: string[], subject: string, body: str
   const logs = withEmail.map((l, i) => {
     const r = results[i]
     if (r?.ok) sent++; else { failed++; if (r?.error) errors.add(r.error) }
-    const via = smtp ? ` [via ${smtp.from_email}]` : ''
+    const address = smtp ? smtp.from_email : r?.via // Resend's limit was finished: sent from this SMTP address
+    const via = address ? ` [via ${address}]` : ''
     return { lead_id: l.id, activity_type: r?.ok ? 'Email Sent' : 'Email Failed', details: `${personalize(subj, l)}${via}${r?.ok ? '' : ` (${r?.error || 'failed'})`}` }
   })
   await logMany(logs)

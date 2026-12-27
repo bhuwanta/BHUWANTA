@@ -8,7 +8,6 @@ import { parseContactPhone } from '@/lib/phone-input'
 import { isShabadVisit, shabadVisitMessage } from '@/lib/shabad-visit'
 
 async function sendDynamicAutoresponder(toName: string, toEmail: string) {
-  if (!resend) return
 
   try {
     const { fromName, fromEmail, subjectLine, messageBody, logoUrl } = AUTORESPONDER_CONFIG

@@ -129,9 +129,8 @@ export async function resetPassword(formData: FormData) {
     return { error: 'Failed to generate reset link' }
   }
 
-  // 2. Send email via Resend
-  const { Resend } = await import('resend')
-  const resend = new Resend(process.env.RESEND_API_KEY)
+  // 2. Send the email (Resend, or the SMTP accounts when Resend cannot)
+  const { mailer: resend } = await import('@/lib/email/send')
 
   try {
     const { error: resendError } = await resend.emails.send({

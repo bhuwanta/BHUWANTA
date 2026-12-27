@@ -10,7 +10,13 @@ export interface SmtpAccountRow {
 }
 
 export interface SmtpConn { host: string; port: number; secure: boolean; username: string; password: string }
-export interface MailOut { to: string; subject: string; html: string; text: string }
+export interface MailOut {
+  to: string | string[]; subject: string; html?: string; text?: string
+  /** Replaces the account's own sender line */
+  from?: string
+  cc?: string | string[]; bcc?: string | string[]; replyTo?: string | string[]
+  attachments?: { filename: string; content?: Buffer; contentType?: string }[]
+}
 export type SendResult = { ok: boolean; error?: string; id?: string }
 
 /**
@@ -103,7 +109,7 @@ export async function sendViaSmtp(c: SmtpConn, from: string, emails: MailOut[]):
   try {
     return await Promise.all(emails.map(async (e) => {
       try {
-        const info = await t.sendMail({ from, to: e.to, subject: safeSubject(e.subject), html: e.html, text: e.text })
+        const info = await t.sendMail({ ...e, from: e.from || from, subject: safeSubject(e.subject) })
         return { ok: true, id: info.messageId }
       } catch (err) { return { ok: false, error: friendlySmtpError(err) } }
     }))

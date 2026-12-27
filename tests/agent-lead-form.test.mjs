@@ -170,6 +170,9 @@ test('leads. and receipt.bhuwanta.com open only their own page; the main website
   assert.equal(await open('receipt.bhuwanta.com', '/'), 'rewrite /receipt')
   assert.equal(await open('receipt.bhuwanta.com', '/', 'text/x-component'), 'rewrite /receipt')
   assert.equal(await open('receipt.bhuwanta.com', '/projects'), 'redirect https://bhuwanta.com/projects')
+  assert.equal(await open('crm.bhuwanta.com', '/'), 'redirect https://bhuwanta.com/crm/login')
+  assert.equal(await open('CRM.bhuwanta.com', '/crm/leads?page=2'), 'redirect https://bhuwanta.com/crm/leads?page=2')
+  assert.equal(await open('crm.bhuwanta.com', '//evil.com/x'), 'redirect https://bhuwanta.com//evil.com/x')
   assert.equal(await open('bhuwanta.com', '/'), 'next')
   assert.equal(await open('bhuwanta.com', '/crm/leads'), 'session')
 })
@@ -193,13 +196,13 @@ test('the Agent filter on Leads asks only for that agent, together with the othe
   assert.ok(!asked.some(a => a[1] === 'referred_by'))
 })
 
-function leadActions({ listed = ['Rama Krishna'], current = null } = {}) {
+function leadActions({ listed = ['Rama Krishna'], current = null, superAdmin = true } = {}) {
   const saved = []
   const agents = { select: () => ({ eq: (_, name) => ({ is: () => ({ limit: async () => ({ data: listed.filter(n => n === name) }) }) }) }) }
   const leads = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { referred_by: current } }) }) }) }
   const write = row => { saved.push(row); return { select: async () => ({ data: [row], error: null }), eq: () => ({ select: async () => ({ data: [row], error: null }) }) } }
   const a = load('src/app/(CRM_SOFTWARE)/crm/leads/actions.ts', {
-    'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': { requireCrmAction: async () => ({}) },
+    'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': { requireCrmAction: async () => ({ isSuperAdmin: superAdmin }) },
     '@/lib/supabase/server': {
       createServiceClient: () => ({ from: table => table === 'lead_agents' ? agents : leads }),
       createClient: async () => ({ from: () => ({ insert: ([row]) => write(row), update: write }) }),
@@ -224,4 +227,13 @@ test('any lead can be given to an agent, moved or unassigned, also without an em
   assert.match((await c.createLead(c.form({ agent: 'Old Agent' }))).error, /not in the list/)
   assert.match((await c.updateLead('1', c.form({ phone: '' }))).error, /phone number or an email/)
   assert.equal(c.saved.length, count)
+})
+
+test('only the Super Admin gives a lead to an agent; for a telecaller the lead keeps the agent it has', async () => {
+  const c = leadActions({ current: 'Rama Krishna', superAdmin: false })
+  assert.ok((await c.updateLead('1', c.form({ agent: 'Rama Krishna', message: 'Called' }))).success)
+  assert.ok((await c.updateLead('1', c.form({ agent: '' }))).success)
+  assert.ok(c.saved.every(row => !('referred_by' in row)))
+  assert.ok((await c.createLead(c.form({ agent: 'Rama Krishna' }))).success)
+  assert.equal(c.saved.at(-1).referred_by, null)
 })

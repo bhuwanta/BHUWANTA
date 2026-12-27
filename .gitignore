@@ -42,6 +42,7 @@
 !/tests/lead-activity.test.mjs
 !/tests/agent-lead-form.test.mjs
 !/tests/assigned-leads.test.mjs
+!/tests/email-fallback.test.mjs
 
 # next.js
 /.next/

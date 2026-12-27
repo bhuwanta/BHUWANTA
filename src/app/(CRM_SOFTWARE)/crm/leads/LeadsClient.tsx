@@ -149,6 +149,7 @@ export default function LeadsClient({
 }) {
   const router = useRouter()
   const canDelete = userRole === 'Super Admin'
+  /** Choosing agents and giving leads to people: the Agent and Assigned to filters, the Agent field and the Assign button */
   const canAssign = userRole === 'Super Admin'
   /** Add Lead and the Edit popup */
   const canEditDetails = canEdit && !ownLeadsOnly
@@ -958,7 +959,7 @@ export default function LeadsClient({
           </div>
 
           {/* Agent filter: whose leads, by the name chosen on the lead form */}
-          {agentNames.length > 0 && (
+          {canAssign && agentNames.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
               <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
                 Agent:
@@ -1704,11 +1705,13 @@ export default function LeadsClient({
                   <CrmSelect name="project" ariaLabel="Project" placeholder="Select project" value={formProject} onChange={setFormProject} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
                     options={[{ value: '', label: 'Select project' }, ...(formProject && !formOptions.projects.some(p => p.name === formProject && (!formLocation || p.location === formLocation)) ? [{ value: formProject, label: formProject }] : []), ...formOptions.projects.filter(p => !formLocation || p.location === formLocation).map(p => ({ value: p.name, label: p.name }))]} />
                 </div>
+                {canAssign && (
                 <div>
                   <label htmlFor="agent" className="block text-sm font-medium text-[#0f1d33] mb-1">Agent</label>
                   <CrmSelect name="agent" ariaLabel="Agent" value={formAgent} onChange={setFormAgent} buttonClassName="w-full rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-3 py-2.5 text-sm text-[#0f1d33] outline-none focus:border-[#1e3a5f] flex items-center justify-between gap-2 text-left cursor-pointer"
                     options={[{ value: '', label: 'Not assigned' }, ...(formAgent && !agents.includes(formAgent) ? [{ value: formAgent, label: formAgent }] : []), ...agents.map((n) => ({ value: n, label: n }))]} />
                 </div>
+                )}
                               </div>
               
               <div>
