@@ -7,7 +7,7 @@ import { getRolePermissions, updateRolePermissions, setRoleOwnLeadsOnly, getUser
 const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'leads', label: 'Leads' },
-  { id: 'whatsapp', label: 'WhatsApp Leads' },
+  { id: 'whatsapp', label: 'WhatsApp Chats', hint: 'View: open a lead’s WhatsApp chat with the green icon on the Leads page.' },
   { id: 'projects', label: 'Projects' },
   { id: 'reports', label: 'Reports' },
   { id: 'receipts', label: 'Receipts' },

@@ -100,6 +100,8 @@ const nextConfig: NextConfig = {
     return [
       { source: '/projects/vian-valley', destination: '/projects/vian-vally', permanent: true },
       { source: '/projects/s-v-kanaka-maple-homes', destination: '/projects/sv-kanaka-maple-homes', permanent: true },
+      // The WhatsApp Leads page was removed: those leads are on the Leads page (old bookmarks)
+      { source: '/crm/whatsapp', destination: '/crm/leads', permanent: false },
       {
         source: '/login',
         destination: '/REALESTATE_SOFTWARE/login',
