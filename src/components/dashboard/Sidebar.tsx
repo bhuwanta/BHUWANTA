@@ -56,7 +56,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
   const showName = !!branding.name && !isCollapsed;
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto border-r border-[#e8ecf2] bg-white">
+    <div className="flex h-full flex-col overflow-hidden border-r border-[#e8ecf2] bg-white">
       {/* Brand header: centered circular logo (or monogram fallback) synced from Settings → Branding & Appearance */}
       <div className={cn("flex shrink-0 items-center justify-center", showName ? "" : "border-b border-[#e8ecf2]", isCollapsed ? "h-14 px-2 pt-3" : "h-[4.25rem] px-4 pt-4")}>
         <Link href="/crm" onClick={() => onNavigate?.()} title="Home" className="flex items-center justify-center transition-opacity hover:opacity-90 max-w-full">
@@ -64,7 +64,8 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
         </Link>
       </div>
 
-      <nav className={cn("flex-1 space-y-1 pb-3 pt-0.5", isCollapsed ? "px-2" : "px-3")}>
+      {/* Stays put: only the menu below scrolls */}
+      <div className={cn("shrink-0 pt-0.5", isCollapsed ? "px-2" : "px-3")}>
         {/* Company name (Settings → Company Branding), line below only */}
         {showName && (
           <div className="mb-1.5 pb-1.5 border-b border-[#e8ecf2]/80">
@@ -74,7 +75,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
           </div>
         )}
         {/* Collapse toggle, centered just above Dashboard */}
-        <div className="hidden md:flex mb-2 pb-2 border-b border-[#e8ecf2]/80 justify-center">
+        <div className="hidden md:flex pb-2 border-b border-[#e8ecf2]/80 justify-center">
           <button
             onClick={toggleCollapse}
             className={cn("flex h-7 items-center justify-center gap-1.5 rounded-lg border border-transparent text-xs font-semibold text-[#5a6a82] transition-colors hover:border-[#e8ecf2] hover:bg-[#f3f5f8] hover:text-[#0f1d33]", isCollapsed ? "w-8" : "px-3")}
@@ -84,6 +85,9 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
             {isCollapsed ? <ChevronRight className="h-4 w-4" /> : (<><ChevronLeft className="h-3.5 w-3.5" /><span className="text-xs font-medium">Collapse</span></>)}
           </button>
         </div>
+      </div>
+
+      <nav className={cn("min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-2 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]", isCollapsed ? "px-2" : "px-3")}>
         {isLoading ? (
           // Skeleton loaders
           Array.from({ length: 6 }).map((_, i) => (
@@ -123,7 +127,7 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
           })
         )}
       </nav>
-      <div className={cn("border-t border-[#e8ecf2] p-4 flex flex-col gap-3", isCollapsed ? "items-center" : "")}>
+      <div className={cn("shrink-0 border-t border-[#e8ecf2] p-4 flex flex-col gap-3", isCollapsed ? "items-center" : "")}>
         {!isCollapsed && userEmail && (
           <div className="flex flex-col gap-1.5 px-1">
             <span className="text-sm font-semibold text-[#0f1d33] truncate">
