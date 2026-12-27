@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { failCall } from '@/lib/calls/server'
-import { isUuid, phoneFromRequest, phoneRefused, readJson } from '@/lib/calls/phone'
+import { isUuid, phoneFromRequest, phoneRefused, phoneSeen, readJson } from '@/lib/calls/phone'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +12,6 @@ export async function POST(request: Request) {
   if (!phone) return phoneRefused()
   const { callId, reason } = await readJson(request)
   if (!isUuid(callId) || !REASONS.includes(reason)) return NextResponse.json({ error: 'invalid' }, { status: 400 })
-  await failCall(phone.id, callId, reason)
+  await Promise.all([failCall(phone.id, callId, reason), phoneSeen(phone.id)])
   return NextResponse.json({ ok: true })
 }

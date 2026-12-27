@@ -1,10 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Smartphone, Trash2 } from 'lucide-react'
-import { createPairingCode, getMyPhone, removeMyPhone, type MyPhone as Phone } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
+import { Loader2, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
+import { checkMyPhone, createPairingCode, getMyPhone, removeMyPhone, type MyPhone as Phone } from '@/app/(CRM_SOFTWARE)/crm/leads/call-actions'
 import { formatAgo } from '@/lib/calls/shared'
 import CallModal from './CallModal'
+
+/** How long a phone that is on and online may take to answer "Check now" */
+const CHECK_SECONDS = 25
 
 /** "My phone" chip: is the company phone ready? Opens the pairing popup. */
 export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
@@ -14,6 +17,8 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [removed, setRemoved] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [answered, setAnswered] = useState<boolean | null>(null)
 
   const load = useCallback(() => getMyPhone().then((p) => { setPhone(p); return p }).catch(() => null), [])
   useEffect(() => {
@@ -43,6 +48,20 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
       if ('error' in r) setError(r.error); else setPair(r)
     } catch { setError('Could not make a code. Please try again.') } finally { setBusy(false) }
   }
+  /** Signals the phone and waits for it to report back */
+  const check = async () => {
+    setChecking(true); setError(''); setAnswered(null)
+    try {
+      const r = await checkMyPhone()
+      if (!r.ok) { setError(r.error); await load(); return }
+      for (const until = Date.now() + CHECK_SECONDS * 1000; Date.now() < until;) {
+        await new Promise((done) => setTimeout(done, 1500))
+        const p = await load()
+        if (p && p.lastSeen !== r.lastSeen) { setAnswered(true); return }
+      }
+      setAnswered(false)
+    } catch { setError('Could not check the phone. Please try again.') } finally { setChecking(false) }
+  }
   const remove = async () => {
     setBusy(true); setError('')
     try {
@@ -53,10 +72,10 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
       setConfirming(false); setRemoved(model)
     } catch { setError('Could not remove the phone. Please try again.') } finally { setBusy(false) }
   }
-  const close = () => { setPair(null); setError(''); setConfirming(false); setRemoved(''); onClose() }
+  const close = () => { setPair(null); setError(''); setConfirming(false); setRemoved(''); setAnswered(null); onClose() }
 
   const ready = phone?.paired && phone.connected && !phone.problems.length
-  const label = !phone ? 'My phone' : !phone.paired ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
+  const label = !phone ? 'My phone' : !phone.paired || phone.movedTo ? 'Pair phone' : !phone.connected ? 'Phone offline' : phone.problems.length ? 'Phone needs attention' : 'Phone connected'
   return (
     <>
       <button type="button" onClick={onOpen} className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#e8ecf2] bg-white px-4 py-2 text-sm font-semibold text-[#0f1d33] transition-colors hover:bg-[#f3f5f8] sm:w-auto">
@@ -68,9 +87,20 @@ export default function MyPhone({ open, onOpen, onClose }: { open: boolean; onOp
           <div className="flex flex-col gap-4 text-sm text-[#334155]">
             {phone?.paired && (
               <div className={`rounded-xl border p-3 ${ready ? 'border-emerald-200 bg-emerald-50' : 'border-orange-200 bg-orange-50'}`}>
-                <p className="font-semibold text-[#0f1d33]">{phone.model || 'Android phone'}</p>
-                <p className="text-xs">{phone.connected ? 'Connected' : 'Offline'}{phone.lastSeen ? ` · last seen ${formatAgo(phone.lastSeen)}` : ''}</p>
-                {phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-semibold text-[#0f1d33]">{phone.model || 'Android phone'}</p>
+                  {!phone.movedTo && (
+                    <button type="button" onClick={check} disabled={checking || busy} className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d0d7e2] bg-white px-3 text-xs font-semibold text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:cursor-wait disabled:opacity-70">
+                      <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} /> {checking ? 'Checking…' : 'Check now'}
+                    </button>
+                  )}
+                </div>
+                {phone.movedTo ? <p className="mt-1 text-xs">This phone is now paired with <b>{phone.movedTo}</b>’s login. A phone works for one login at a time. Pair it again here to use it for yours.</p> : <p className="text-xs">{phone.connected ? 'Connected' : 'Offline'}{phone.lastSeen ? ` · last seen ${formatAgo(phone.lastSeen)}` : ''}</p>}
+                <div aria-live="polite">
+                  {answered === true && <p className="mt-2 text-xs font-semibold text-emerald-700">The phone answered. It is on and online.</p>}
+                  {answered === false && <p className="mt-2 text-xs font-semibold text-orange-800">No answer. Check that the phone is on and has internet, then open the Bhuwanta Caller app on it once.</p>}
+                </div>
+                {!phone.movedTo && phone.problems.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs font-medium text-orange-800">{phone.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
               </div>
             )}
             {removed && !phone?.paired && !pair && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 font-semibold text-emerald-800">{removed} was removed. You can pair a new phone now.</p>}
