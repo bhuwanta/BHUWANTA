@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react'
 import { BrandLogo } from '@/components/branding/BrandLogo'
 import { AGENT_LEAD_LIMITS, checkAgentLead, type AgentLeadField } from '@/lib/agent-lead'
 
@@ -12,7 +12,7 @@ const ORDER: AgentLeadField[] = ['name', 'phone', 'email', 'agent', 'notes']
 const inputClass = (bad: boolean) =>
   `w-full rounded-lg border bg-white px-3.5 py-3 text-base text-[#12392c] outline-none transition-colors placeholder:text-[#8b978f] focus:border-[#174d39] focus:ring-2 focus:ring-[#174d39]/20 ${bad ? 'border-red-500' : 'border-[#cfd6cf]'}`
 
-export default function LeadFormClient() {
+export default function LeadFormClient({ agents }: { agents: string[] | null }) {
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState<Partial<Record<AgentLeadField, string>>>({})
   const [failure, setFailure] = useState('')
@@ -21,15 +21,15 @@ export default function LeadFormClient() {
   const trap = useRef<HTMLInputElement>(null)
   const savedHeading = useRef<HTMLHeadingElement>(null)
 
-  // The agent types their own name once; this phone remembers it for the next lead.
+  // The agent chooses their own name once; this phone remembers it for the next lead.
   useEffect(() => {
     try {
       const agent = localStorage.getItem(AGENT_KEY)
       // Must wait for the browser: the server cannot read this phone's storage.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (agent) setForm((f) => (f.agent ? f : { ...f, agent }))
-    } catch { /* private browsing: they type it again */ }
-  }, [])
+      if (agent && agents?.includes(agent)) setForm((f) => (f.agent ? f : { ...f, agent }))
+    } catch { /* private browsing: they choose it again */ }
+  }, [agents])
 
   useEffect(() => { if (savedName) savedHeading.current?.focus() }, [savedName])
 
@@ -96,6 +96,10 @@ export default function LeadFormClient() {
     </div>
   )
 
+  const agentHelp = agents === null ? 'The agent names could not be loaded. Refresh the page.'
+    : agents.length === 0 ? 'No agent names have been added yet. Ask the Bhuwanta office to add yours.'
+    : errors.agent
+
   return (
     <main className="flex min-h-dvh flex-col items-center bg-[#f7f4eb] px-4 py-8 sm:justify-center sm:py-12">
       <div className="w-full max-w-md">
@@ -120,7 +124,26 @@ export default function LeadFormClient() {
               {field('name', 'Customer name', { type: 'text', autoComplete: 'off', autoCapitalize: 'words' })}
               {field('phone', 'Mobile number', { type: 'tel', inputMode: 'tel', autoComplete: 'off', placeholder: '98765 43210' })}
               {field('email', 'Email', { type: 'email', inputMode: 'email', autoComplete: 'off' }, true)}
-              {field('agent', 'Agent name', { type: 'text', autoComplete: 'off', autoCapitalize: 'words' })}
+              <div>
+                <label htmlFor="lead-agent" className="mb-1.5 block text-sm font-semibold text-[#12392c]">Agent name</label>
+                <div className="relative">
+                  <select
+                    id="lead-agent"
+                    value={form.agent}
+                    onChange={(e) => set('agent', e.target.value)}
+                    disabled={!agents?.length}
+                    required
+                    aria-invalid={Boolean(errors.agent)}
+                    aria-describedby={agentHelp ? 'lead-agent-error' : undefined}
+                    className={`${inputClass(Boolean(errors.agent))} appearance-none truncate pr-11 disabled:opacity-60 ${form.agent ? '' : 'text-[#5c695f]'}`}
+                  >
+                    <option value="" disabled>Choose agent name</option>
+                    {agents?.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#5c695f]" aria-hidden />
+                </div>
+                {agentHelp && <p id="lead-agent-error" className="mt-1.5 text-sm text-red-700">{agentHelp}</p>}
+              </div>
               <div>
                 <label htmlFor="lead-notes" className="mb-1.5 block text-sm font-semibold text-[#12392c]">
                   Notes<span className="font-normal text-[#5c695f]"> (optional)</span>
@@ -144,7 +167,7 @@ export default function LeadFormClient() {
 
               {failure && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800">{failure}</p>}
 
-              <button type="submit" disabled={saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#00291e] px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-[#174d39] disabled:opacity-60">
+              <button type="submit" disabled={saving || !agents?.length} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#00291e] px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-[#174d39] disabled:opacity-60">
                 {saving && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
                 {saving ? 'Saving...' : 'Save lead'}
               </button>

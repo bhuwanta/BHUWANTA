@@ -25,7 +25,7 @@ export function checkAgentLead(input: Partial<Record<AgentLeadField, unknown>>):
   if (!phoneText) errors.phone = 'Enter the customer’s mobile number.'
   else if (!phone) errors.phone = 'Enter a valid mobile number. For numbers outside India, start with + and the country code.'
   if (email && (email.length > AGENT_LEAD_LIMITS.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) errors.email = 'Enter a valid email address, or leave it empty.'
-  if (!agent) errors.agent = 'Enter the agent’s name.'
+  if (!agent) errors.agent = 'Choose the agent’s name.'
   else if (agent.length > AGENT_LEAD_LIMITS.agent) errors.agent = `Keep the agent name under ${AGENT_LEAD_LIMITS.agent} characters.`
   if (notes.length > AGENT_LEAD_LIMITS.notes) errors.notes = `Keep the notes under ${AGENT_LEAD_LIMITS.notes} characters.`
 

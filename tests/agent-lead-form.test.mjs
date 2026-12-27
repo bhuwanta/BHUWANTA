@@ -25,13 +25,14 @@ function load(path, mocks = {}) {
 
 const good = { name: '  Ravi   Kumar ', phone: '+91 98765 43210', email: 'Ravi@Example.com', agent: ' Suresh ', notes: ' Wants 200 sq yds\nCall after 6 ' }
 
-function api({ existing = [], insertError = null, allowed = true } = {}) {
+function api({ existing = [], insertError = null, allowed = true, agents = ['Suresh'], agentError = null } = {}) {
   const saved = [], limited = []
+  const agentQuery = { select: () => ({ eq: (_, name) => ({ limit: async () => ({ data: agents.filter(a => a === name).map(id => ({ id })), error: agentError }) }) }) }
   const query = { select: () => query, eq: () => query, gte: () => query, limit: async () => ({ data: existing }) }
   const { POST } = load('src/app/api/lead-form/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
     '@/lib/redis': { agentLeadRateLimiter: { limit: async ip => { limited.push(ip); return { success: allowed } } } },
-    '@/lib/supabase/server': { createServiceClient: () => ({ from: table => ({
+    '@/lib/supabase/server': { createServiceClient: () => ({ from: table => table === 'lead_agents' ? agentQuery : ({
       ...query, insert: async row => { saved.push({ table, row }); return { error: insertError } },
     }) }) },
   })
@@ -83,6 +84,46 @@ test('a failed save or too many leads is never reported as saved', async () => {
   const limited = api({ allowed: false })
   assert.equal((await limited.send(good)).status, 429)
   assert.equal(limited.saved.length, 0)
+})
+
+test('only an agent name from the CRM list is accepted', async () => {
+  const removed = api({ agents: ['Lakshmi'] })
+  const response = await removed.send(good)
+  assert.equal(response.status, 400)
+  assert.deepEqual(Object.keys(response.body.errors), ['agent'])
+  assert.equal(removed.saved.length, 0)
+  const broken = api({ agentError: new Error('database down') })
+  assert.equal((await broken.send(good)).status, 500)
+  assert.equal(broken.saved.length, 0)
+})
+
+function agentActions({ mayEdit = true, insertError = null } = {}) {
+  const calls = []
+  const actions = load('src/app/(CRM_SOFTWARE)/crm/modules/lead-agents-actions.ts', {
+    'next/cache': { revalidatePath() {} },
+    '@/lib/auth/permissions': { requireCrmAction: async (module, level) => { calls.push(['access', module, level]); if (!mayEdit) throw new Error('No access') } },
+    '@/lib/supabase/server': { createServiceClient: () => ({ from: () => ({
+      insert: async row => { calls.push(['insert', row]); return { error: insertError } },
+      delete: () => ({ eq: async (_, id) => { calls.push(['delete', id]); return { error: null } } }),
+    }) }) },
+  })
+  return { ...actions, calls }
+}
+
+test('agent names are added and removed only by people who can edit Modules', async () => {
+  const ok = agentActions()
+  assert.deepEqual(await ok.createLeadAgent('  Suresh   Kumar '), { success: true })
+  assert.deepEqual(await ok.deleteLeadAgent('a1'), { success: true })
+  assert.deepEqual(ok.calls, [['access', 'modules', 'edit'], ['insert', { name: 'Suresh Kumar' }], ['access', 'modules', 'edit'], ['delete', 'a1']])
+  assert.equal((await ok.createLeadAgent('  ')).success, false)
+  assert.equal((await ok.createLeadAgent('x'.repeat(101))).success, false)
+
+  const no = agentActions({ mayEdit: false })
+  assert.equal((await no.createLeadAgent('Suresh')).success, false)
+  assert.equal((await no.deleteLeadAgent('a1')).success, false)
+  assert.ok(no.calls.every(([kind]) => kind === 'access'))
+
+  assert.match((await agentActions({ insertError: { code: '23505' } }).createLeadAgent('suresh')).error, /already/)
 })
 
 test('leads. and receipt.bhuwanta.com open only their own page; the main website is untouched', async () => {

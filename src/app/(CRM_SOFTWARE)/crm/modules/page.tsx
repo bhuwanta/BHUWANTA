@@ -3,6 +3,7 @@ import { getOtpDownloadEnabled } from '@/lib/otp-config'
 import { requireAccess, getCrmStaff } from '@/lib/auth/permissions'
 import { getReportRecipients, getWaRecipients, getLeadStatuses, getAlertRecipients } from './actions'
 import { getLeadSources } from './lead-sources-actions'
+import { getLeadAgents } from './lead-agents-actions'
 import { getMessageTemplates } from './templates-actions'
 import { getRoles, listAdminUsers } from '../users/actions'
 
@@ -22,6 +23,7 @@ export default async function ModulesPage() {
   const { data: initialLeadStatuses } = await getLeadStatuses()
   const { data: initialAlertRecipients } = await getAlertRecipients()
   const { data: initialLeadSources } = await getLeadSources()
+  const { data: initialLeadAgents } = await getLeadAgents()
   const templates = await getMessageTemplates()
   const staff = await getCrmStaff()
   // Only the Super Admin sets permissions. These two need Users access and stop the page
@@ -33,6 +35,7 @@ export default async function ModulesPage() {
   return (
     <ModulesClient 
       initialLeadSources={initialLeadSources}
+      initialLeadAgents={initialLeadAgents}
       initialTemplates={templates.data}
       templatesConfigured={templates.configured}
       initialOtpEnabled={initialOtpEnabled} 
