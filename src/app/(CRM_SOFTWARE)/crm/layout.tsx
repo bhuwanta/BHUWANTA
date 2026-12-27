@@ -106,7 +106,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 pt-20 md:px-6 lg:p-8 w-full flex flex-col min-h-0">
-        <div className="mx-auto max-w-7xl w-full flex-1 flex flex-col min-h-0">
+        {/* On phones this grows with the page, so the space under the last card is kept */}
+        <div className="mx-auto max-w-7xl w-full flex-1 flex flex-col min-h-fit lg:min-h-0">
           {children}
         </div>
       </main>

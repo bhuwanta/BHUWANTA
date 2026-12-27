@@ -5,6 +5,10 @@
   .crm-themed select,
   .crm-themed textarea { font-size: 16px; }
 
+  /* The page is exactly as tall as the screen. The site-wide 100vh also counts the space behind a
+     phone's address bar, which left an empty white strip under every CRM page. */
+  body:has(> .crm-themed) { min-height: 0; background: #f7f8fa; }
+
   /* Boxes inside a bold label must not turn bold */
   .crm-themed label :is(input, textarea) { font-weight: 400; }
 

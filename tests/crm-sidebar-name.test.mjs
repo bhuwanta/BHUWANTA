@@ -44,3 +44,8 @@ test('the top bar on phones shows the company name saved in Settings', () => {
   assert.match(layout, /const \{ branding \} = useBranding\(\)/)
   assert.match(layout, /\{branding\.name \? <span className="truncate">\{branding\.name\}<\/span>/)
 })
+
+test('phones: no empty strip under CRM pages, and the last card keeps its space below', () => {
+  assert.match(read('src/app/(CRM_SOFTWARE)/crm/crm-mobile.css'), /body:has\(> \.crm-themed\) \{ min-height: 0;/)
+  assert.match(read('src/app/(CRM_SOFTWARE)/crm/layout.tsx'), /min-h-fit lg:min-h-0/)
+})
