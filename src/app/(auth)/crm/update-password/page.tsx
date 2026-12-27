@@ -16,6 +16,7 @@ export default function UpdatePasswordPage() {
   // link opened while signed in would change the signed-in person's password.
   const [account, setAccount] = useState<{ id: string; email: string } | null>(null)
   const [isChecking, setIsChecking] = useState(true)
+  const [isUpdated, setIsUpdated] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -61,9 +62,17 @@ export default function UpdatePasswordPage() {
   async function handleSubmit(formData: FormData) {
     setIsPending(true)
     setError(null)
-    const result = await updatePassword(formData)
-    if (result?.error) {
-      setError(result.error)
+    try {
+      const result = await updatePassword(formData)
+      if (result.error) {
+        setError(result.error)
+      } else {
+        sessionStorage.removeItem(LINK_USER_KEY)
+        setIsUpdated(true)
+      }
+    } catch {
+      setError('Something went wrong. Please try again.')
+    } finally {
       setIsPending(false)
     }
   }
@@ -74,6 +83,26 @@ export default function UpdatePasswordPage() {
   const isLengthValid = password.length >= 8 && password.length <= 20;
   const passwordsMatch = password.length > 0 && password === confirmPassword;
   const confirmStarted = confirmPassword.length > 0;
+
+  if (isUpdated) {
+    return (
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 py-16">
+        <div role="status" className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8 text-center">
+          <div className="flex justify-center mb-6">
+            <BrandLockup priority />
+          </div>
+          <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" />
+          <h1 className="mt-4 text-2xl font-bold text-[#0f1d33]">Password updated</h1>
+          <p className="mt-2 text-sm text-[#5a6a82]">
+            You can now log in with <strong className="text-[#0f1d33] [overflow-wrap:anywhere]">{account?.email}</strong> and your new password.
+          </p>
+          <Link href="/crm/login" className="mt-6 flex min-h-[44px] w-full items-center justify-center rounded-lg gradient-gold font-semibold text-white shadow-lg shadow-[#c4a55a]/20">
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">

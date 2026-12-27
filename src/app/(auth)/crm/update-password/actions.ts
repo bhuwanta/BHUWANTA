@@ -1,7 +1,6 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
 
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
 
@@ -47,5 +46,5 @@ export async function updatePassword(formData: FormData) {
 
   // Force them to sign in again with the new password
   await supabase.auth.signOut()
-  redirect('/crm/login')
+  return { success: true }
 }

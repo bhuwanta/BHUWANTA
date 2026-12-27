@@ -55,16 +55,15 @@ test('a password is changed only for the account the link was opened for', async
     const changed = []
     const { updatePassword } = load('app/(auth)/crm/update-password/actions', {
       '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'super-admin' } } }), updateUser: async v => { changed.push(v); return {} }, signOut: async () => {} } }) },
-      'next/navigation': { redirect: () => {} },
       '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy': { validatePassword: () => null },
     })
     const result = await updatePassword(form({ password: 'Test@1234', confirmPassword: 'Test@1234', ...(userId && { userId }) }))
-    return { changed: changed.length, error: result?.error }
+    return { changed: changed.length, error: result.error, success: result.success }
   }
   assert.match((await run('telecaller')).error, /no longer matches/)
   assert.equal((await run('telecaller')).changed, 0)
   assert.equal((await run()).changed, 0)
-  assert.deepEqual(await run('super-admin'), { changed: 1, error: undefined })
+  assert.deepEqual(await run('super-admin'), { changed: 1, error: undefined, success: true })
 })
 
 test('account emails share one look and sender name, and names cannot inject HTML', async () => {
