@@ -28,3 +28,13 @@ test('phones and tablets: boxes do not zoom on iPhone, and every list switches t
     assert.doesNotMatch(code, /\bmd:hidden\b|hidden md:block/, page)
   }
 })
+
+test('phones: the keyboard never hides the box being typed in, and Users emails are not cut in the middle', () => {
+  assert.match(read('src/app/(CRM_SOFTWARE)/layout.tsx'), /interactiveWidget: 'resizes-content'/)
+  assert.match(read('src/app/(CRM_SOFTWARE)/crm/layout.tsx'), /shorter && window\.innerWidth < 1024 && box\?\.matches\('input, textarea'\)\) box\.scrollIntoView/)
+  const users = read('src/app/(CRM_SOFTWARE)/crm/users/UsersClient.tsx')
+  assert.match(users, /<wbr \/>@\{user\.email\.split\('@'\)/)
+  // The two password boxes on the set-password page are 16px on phones too
+  const password = read('src/app/(auth)/crm/update-password/page.tsx')
+  assert.equal(password.match(/text-base lg:text-sm/g)?.length, 2)
+})

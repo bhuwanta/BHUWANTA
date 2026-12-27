@@ -449,7 +449,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           )
         })}
         {canEdit && (
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center gap-2 ml-auto max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:justify-center">
             <button
               onClick={() => {
                 setDeleteRoleError('')
@@ -474,7 +474,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
       </div>
 
       <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-[#e8ecf2] bg-white flex flex-col sm:flex-row gap-4 justify-between items-center">
+        <div className="p-4 border-b border-[#e8ecf2] bg-white flex flex-col sm:flex-row gap-3 sm:gap-4 justify-between items-start sm:items-center">
           <div className="relative w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5a6a82]" />
             <input
@@ -670,18 +670,20 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
               ) : (
                 paginatedUsers.map((user, index) => (
                   <div key={`mobile-${user.id}`} className="p-4 flex flex-col gap-3 hover:bg-[#f3f5f8] transition-colors">
-                    <div className="flex items-center gap-3">
-                      {canPick(user) && <label className="crm-tap -m-2.5 shrink-0"><input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-5 w-5 shrink-0 accent-[#1e3a5f]" /></label>}
-                      <div className="h-10 w-10 rounded-full bg-[#e8ecf2] flex items-center justify-center flex-shrink-0">
+                    <div className="flex items-start gap-3 sm:items-center">
+                      {/* The same space with or without a checkbox, so every name and email starts on one line */}
+                      {canPick(user) ? <label className="crm-tap -m-2.5 shrink-0"><input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-5 w-5 shrink-0 accent-[#1e3a5f]" /></label> : canEdit && pickable.length > 0 && <span className="w-5 shrink-0" aria-hidden="true" />}
+                      <div className="h-10 w-10 rounded-full bg-[#e8ecf2] hidden sm:flex items-center justify-center flex-shrink-0">
                         <Shield className="h-5 w-5 text-[#1e3a5f]" />
                       </div>
                       <div className="flex-1 min-w-0">
                         {user.name && <div className="break-words font-semibold text-[#0f1d33] text-base">{user.name}</div>}
-                        <div className={`break-all ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email}</div>
+                        {/* A very long email moves to a second line at the @, never in the middle of a word */}
+                        <div className={`[overflow-wrap:anywhere] ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email?.split('@')[0]}{user.email?.includes('@') && <><wbr />@{user.email.split('@').slice(1).join('@')}</>}</div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2 text-sm">
+                    <div className={`grid grid-cols-[1.4fr_1fr_1fr] gap-2 text-sm ${canEdit && pickable.length > 0 ? 'pl-8' : ''}`}>
                       <div className="flex min-w-0 flex-col items-start gap-1">
                         <span className="text-xs text-[#5a6a82]">Role</span>
                         <span className="inline-flex max-w-full items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 border border-blue-200 capitalize">

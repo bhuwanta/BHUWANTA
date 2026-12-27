@@ -37,6 +37,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => window.removeEventListener('keydown', onKey)
   }, [isMobileMenuOpen])
 
+  // Phones and tablets: when the keyboard opens the page gets shorter (see interactiveWidget in
+  // the layout above this one), so bring the box being typed in back into view
+  useEffect(() => {
+    let height = window.innerHeight
+    const onResize = () => {
+      const shorter = window.innerHeight < height
+      height = window.innerHeight
+      const box = document.activeElement
+      if (shorter && window.innerWidth < 1024 && box?.matches('input, textarea')) box.scrollIntoView({ block: 'center' })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   useEffect(() => {
     async function fetchRole() {
       const supabase = createClient()
