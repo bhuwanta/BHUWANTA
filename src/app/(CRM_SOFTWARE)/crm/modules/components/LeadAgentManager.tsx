@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2, Plus, Trash2, Users } from 'lucide-react'
 import { createLeadAgent, deleteLeadAgent, getAgentLogins, getLeadAgents, setAgentLogin, type LeadAgent } from '../lead-agents-actions'
-import { getAssignees, type Assignee } from '../../leads/assign-actions'
+import { getCrmLogins, type CrmLogin } from '../../leads/assign-actions'
 import CrmSelect from '@/components/ui/CrmSelect'
 
 export default function LeadAgentManager({ initialAgents, canLink = false }: { initialAgents: LeadAgent[]; /** Super Admin: connect a name to a login */ canLink?: boolean }) {
@@ -12,16 +12,16 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  const [people, setPeople] = useState<Assignee[]>([])
+  const [people, setPeople] = useState<CrmLogin[]>([])
   const [logins, setLogins] = useState<Record<string, string>>({})
   useEffect(() => {
-    if (canLink) Promise.all([getAssignees(), getAgentLogins()]).then(([p, l]) => { setPeople(p); setLogins(l) }).catch(() => {})
+    if (canLink) Promise.all([getCrmLogins(), getAgentLogins()]).then(([p, l]) => { setPeople(p); setLogins(l) }).catch(() => {})
   }, [canLink])
 
   async function link(a: LeadAgent, userId: string) {
     if (busy || userId === (logins[a.id] || '')) return
     const person = people.find((p) => p.id === userId)?.name
-    const done = person ? `${person} now gets every lead of “${a.name}”, old and new.` : `“${a.name}” is no longer connected to a login. Its leads were taken back.`
+    const done = person ? `${person} now sees every lead of “${a.name}”, old and new.` : `“${a.name}” is no longer connected to a login. The leads stay with the agent, but that login no longer has them.`
     if (await run(() => setAgentLogin(a.id, userId || null), done)) setLogins((l) => ({ ...l, [a.id]: userId }))
   }
 
@@ -44,7 +44,7 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
     e.preventDefault()
     const clean = name.trim()
     if (busy || !clean) return
-    if (await run(() => createLeadAgent(clean), `Added “${clean}”. The name now shows on the lead form and in Edit Lead.`)) setName('')
+    if (await run(() => createLeadAgent(clean), `Added “${clean}”. The name now shows on the lead form and under “Assigned to” on Leads.`)) setName('')
   }
 
   async function remove(a: LeadAgent) {
@@ -61,7 +61,7 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
           <h2 className="text-lg font-medium text-[#0f1d33]">Agent Names</h2>
         </div>
         <p className="mt-1 text-sm text-[#5a6a82]">
-          These names show on the lead form at leads.bhuwanta.com and in the Edit Lead popup. Removing a name doesn’t change the leads that agent already has.
+          These names show on the lead form at leads.bhuwanta.com and under “Assigned to” on Leads, where you give leads to them. Removing a name doesn’t change the leads that agent already has.
           {canLink && people.length > 0 && ' Connect a name to a login, and that person sees its leads as soon as they come in.'}
         </p>
       </div>

@@ -14,6 +14,7 @@ const CRM = 'src/app/(CRM_SOFTWARE)/crm/'
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [SUPER, DIRECTOR, SELLER] = [uuid(1), uuid(2), uuid(3)]
 const [MINE, THEIRS, SAME_PERSON] = [uuid(11), uuid(12), uuid(13)]
+const [ASHA, RAVI, GONE] = [uuid(31), uuid(32), uuid(33)] // agents in Modules → Agent Names
 const AUDIO_MINE = uuid(21), AUDIO_THEIRS = uuid(22)
 
 function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
@@ -27,13 +28,13 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
       { id: THEIRS, name: 'B', phone: '+919876500000', status: 'new', follow_up_at: null },
       { id: SAME_PERSON, name: 'A again', phone: '98765 43210', status: 'new', follow_up_at: null },
     ],
-    lead_assignments: [{ lead_id: MINE, user_id: DIRECTOR }, { lead_id: THEIRS, user_id: SELLER }],
+    lead_assignments: [{ lead_id: MINE, agent_id: ASHA, user_id: DIRECTOR }, { lead_id: THEIRS, agent_id: RAVI, user_id: null }],
     lead_statuses: [{ key: 'new' }, { key: 'contacted' }],
     lead_calls: [
       { id: AUDIO_MINE, lead_id: MINE, phone_key: '+919876543210', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f1' },
       { id: AUDIO_THEIRS, lead_id: THEIRS, phone_key: '+919876500000', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f2' },
     ],
-    call_devices: [], lead_activities: [], call_recording_access_log: [], lead_agents: [], lead_sources: [],
+    call_devices: [], lead_activities: [], call_recording_access_log: [], lead_agents: [{ id: ASHA, name: 'Asha', user_id: DIRECTOR }, { id: RAVI, name: 'Ravi', user_id: null }, { id: GONE, name: 'Gone', user_id: null, removed_at: '2026-12-01' }], lead_sources: [],
   }
   const writes = []; const rpc = []
   const client = (via) => ({
@@ -143,21 +144,42 @@ test('with Call Recordings on View, a director plays only recordings of assigned
   assert.equal(await play(AUDIO_THEIRS, SUPER), 200)
 })
 
-test('only the Super Admin assigns, and the choice reaches the database as made', async () => {
+test('only the Super Admin assigns, only to agents from Modules, and the choice reaches the database as made', async () => {
   for (const who of [DIRECTOR, SELLER]) {
     const c = crm(who)
-    assert.equal((await c.assign.assignLeads([MINE], [DIRECTOR], { split: true, keep: false })).ok, false)
-    assert.deepEqual([c.rpc, await c.assign.getAssignees()], [[], []])
+    assert.equal((await c.assign.assignLeads([MINE], [ASHA], { split: true, keep: false })).ok, false)
+    assert.deepEqual([c.rpc, await c.assign.getAssignees(), await c.assign.getCrmLogins()], [[], [], []])
   }
   assert.deepEqual(await crm(DIRECTOR).assign.getLeadAssignments([MINE, THEIRS]), {})
   const c = crm(SUPER)
-  assert.deepEqual(await c.assign.assignLeads([MINE, THEIRS, MINE], [DIRECTOR, SELLER], { split: true, keep: false }), { ok: true, count: 2 })
-  assert.deepEqual(c.rpc[0], ['crm_assign_leads', { p_leads: [MINE, THEIRS], p_users: [DIRECTOR, SELLER], p_split: true, p_move: true, p_by: SUPER }])
-  assert.equal((await c.assign.assignLeads([MINE], [uuid(99)], { split: true, keep: false })).ok, false)
-  assert.equal((await c.assign.assignLeads(['x'], [DIRECTOR], { split: true, keep: false })).ok, false)
+  assert.deepEqual(await c.assign.assignLeads([MINE, THEIRS, MINE], [ASHA, RAVI], { split: true, keep: false }), { ok: true, count: 2 })
+  assert.deepEqual(c.rpc[0], ['crm_assign_leads', { p_leads: [MINE, THEIRS], p_agents: [ASHA, RAVI], p_split: true, p_move: true, p_by: SUPER }])
+  for (const not of [uuid(99), GONE, DIRECTOR]) assert.match((await c.assign.assignLeads([MINE], [not], { split: true, keep: false })).error, /not in the list/)
+  assert.equal((await c.assign.assignLeads(['x'], [ASHA], { split: true, keep: false })).ok, false)
   assert.equal(c.rpc.length, 1)
-  assert.deepEqual((await c.assign.getAssignees()).map((p) => [p.name, p.seesAll, p.problem]), [['Asha', false, null], ['Tele', true, null]])
-  assert.deepEqual(await c.assign.getLeadAssignments([MINE, THEIRS]), { [MINE]: ['Asha'], [THEIRS]: ['Tele'] })
+  assert.deepEqual(await c.assign.assignLeads([MINE], [], { split: false, keep: false }), { ok: true, count: 1 }, 'taking leads back')
+  assert.deepEqual((await c.assign.getAssignees()).map((a) => [a.name, a.login?.name, a.removed]), [['Asha', 'Asha', false], ['Ravi', undefined, false]])
+  c.tables.lead_assignments.push({ lead_id: SAME_PERSON, agent_id: GONE })
+  assert.equal((await c.assign.getAssignees()).at(-1).removed, true, 'a removed agent who still has leads stays in the filter')
+  assert.deepEqual((await c.assign.getCrmLogins()).map((p) => [p.name, p.seesAll, p.problem]), [['Asha', false, null], ['Tele', true, null]])
+  assert.deepEqual(await c.assign.getLeadAssignments([MINE, THEIRS]), { [MINE]: [{ id: ASHA, name: 'Asha' }], [THEIRS]: [{ id: RAVI, name: 'Ravi' }] })
+})
+
+test('Add and Edit Lead: "Assigned to" gives the lead to that agent, only when changed and only for the Super Admin', async () => {
+  const f = (agent) => { const x = form(); if (agent !== undefined) x.set('agent', agent); return x }
+  const c = crm(SUPER)
+  assert.ok((await c.leads.updateLead(MINE, f())).success)
+  assert.equal(c.rpc.length, 0, 'a saved note does not touch who has the lead')
+  assert.ok((await c.leads.updateLead(MINE, f(RAVI))).success)
+  assert.ok((await c.leads.updateLead(MINE, f(''))).success)
+  assert.deepEqual(c.rpc.map(([, a]) => [a.p_agents, a.p_move]), [[[RAVI], true], [[], true]])
+  assert.match((await c.leads.updateLead(MINE, f(GONE))).error, /not in the list/)
+  assert.ok(c.tables.leads.every((l) => !('referred_by' in l)), 'who brought the lead is never overwritten')
+  const nobody = f(RAVI); nobody.set('phone', ''); assert.match((await c.leads.updateLead(MINE, nobody)).error, /phone number or an email/)
+  const s = crm(SELLER)
+  assert.ok((await s.leads.updateLead(MINE, f(RAVI))).success)
+  assert.ok((await s.leads.createLead(f(RAVI))).success)
+  assert.equal(s.rpc.length, 0)
 })
 
 test('Reports counts the director’s own leads, and every lead for everyone else', async () => {
@@ -176,5 +198,6 @@ test('the database itself limits the browser, not only the screen', () => {
   const sql = readFileSync(resolve(root, 'supabase/migrations/20270109_assigned_leads.sql'), 'utf8')
   for (const cmd of ['select', 'insert', 'update']) assert.match(sql, new RegExp(`on public\\.leads for ${cmd} to authenticated[^;]*crm_sees_all_leads`))
   assert.match(sql, /revoke all on public\.lead_assignments from anon, authenticated/)
-  assert.match(sql, /revoke all on function public\.crm_assign_leads\([^)]*\) from public, anon, authenticated/)
+  const agents = readFileSync(resolve(root, 'supabase/migrations/20270111_assign_to_agents.sql'), 'utf8')
+  for (const one of [sql, agents]) assert.match(one, /revoke all on function public\.crm_assign_leads\([^)]*\) from public, anon, authenticated/)
 })

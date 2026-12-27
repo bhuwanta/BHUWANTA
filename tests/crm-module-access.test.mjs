@@ -107,7 +107,7 @@ test('lead actions follow Leads access, and only the Super Admin can delete', as
   const run = async options => {
     const p = person(options)
     const a = load(CRM + 'leads/actions.ts', {
-      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions, '@/lib/auth/lead-access': { canSeeLead: async () => true },
+      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, './assign-actions': {}, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions, '@/lib/auth/lead-access': { canSeeLead: async () => true },
     })
     for (const call of [() => a.createLead(form), () => a.updateLead(id, form), () => a.updateLeadStatus(id, 'new'), () => a.deleteLead(id), () => a.deleteMultipleLeads([id]), () => a.addMetaForm('1')]) await call()
     return p.writes
