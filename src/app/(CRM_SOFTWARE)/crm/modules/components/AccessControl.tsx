@@ -310,13 +310,13 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
             </div>
           )}
           
-          <table className="w-full text-left text-xs sm:text-sm min-w-[460px]">
+          <table className="w-full text-left text-xs sm:min-w-[460px] sm:text-sm">
             <thead className="bg-[#f8fafc] border-b border-[#e8ecf2]">
               <tr>
                 <th className="px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-[#0f1d33]">Module / Page</th>
-                <th className="px-2 sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-red-600">No Access</th>
-                <th className="px-2 sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-amber-600">View Only</th>
-                <th className="px-2 sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-emerald-600">Edit Access</th>
+                <th className="w-[60px] px-1 sm:w-auto sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-red-600">No Access</th>
+                <th className="w-[60px] px-1 sm:w-auto sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-amber-600">View Only</th>
+                <th className="w-[60px] px-1 sm:w-auto sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-emerald-600">Edit Access</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e8ecf2]">
@@ -350,8 +350,8 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                       </div>
                     </td>
 
-                    <td className="px-2 sm:px-6 py-2 sm:py-4 text-center bg-red-50/30">
-                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[40px]">
+                    <td className="px-1 sm:px-6 py-2 sm:py-4 text-center bg-red-50/30">
+                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[44px]">
                         <input 
                           type="radio" 
                           name={`${mod.id}-access`} 
@@ -363,8 +363,8 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                       </label>
                     </td>
                     
-                    <td className="px-2 sm:px-6 py-2 sm:py-4 text-center bg-amber-50/30">
-                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[40px]">
+                    <td className="px-1 sm:px-6 py-2 sm:py-4 text-center bg-amber-50/30">
+                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[44px]">
                         <input 
                           type="radio" 
                           name={`${mod.id}-access`} 
@@ -376,8 +376,8 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                       </label>
                     </td>
                     
-                    <td className="px-2 sm:px-6 py-2 sm:py-4 text-center bg-emerald-50/30">
-                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[40px]">
+                    <td className="px-1 sm:px-6 py-2 sm:py-4 text-center bg-emerald-50/30">
+                      <label className="flex items-center justify-center p-2 cursor-pointer min-h-[44px]">
                         <input 
                           type="radio" 
                           name={`${mod.id}-access`} 

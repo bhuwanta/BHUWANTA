@@ -30,7 +30,7 @@ export default function ResendQuotaCard() {
           <span>This month <strong className={tone(q.monthlyUsed, q.monthlyLimit)}>{left(q.monthlyUsed, q.monthlyLimit)}</strong> / {q.monthlyLimit.toLocaleString('en-IN')}</span>
         </>
       )}
-      <button onClick={load} disabled={loading} aria-label="Refresh email quota" className="ml-auto rounded p-1 hover:bg-[#e8ecf2] disabled:opacity-50">
+      <button onClick={load} disabled={loading} aria-label="Refresh email quota" className="crm-tap ml-auto rounded p-1 hover:bg-[#e8ecf2] disabled:opacity-50">
         <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
       </button>
     </div>

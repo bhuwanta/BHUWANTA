@@ -73,7 +73,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
           <div className="md:hidden flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
             <button
               onClick={() => setSelectedCategory(null)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors shadow-xs ${
+              className={`min-h-10 px-4 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors shadow-xs ${
                 selectedCategory === null 
                   ? 'bg-[#1e3a5f] text-white shadow-xs' 
                   : 'bg-white border border-[#e8ecf2] text-[#5a6a82] hover:bg-[#f7f8fa]'
@@ -85,7 +85,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
               <button
                 key={category}
                 onClick={() => setSelectedCategory(category)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors shadow-xs ${
+                className={`min-h-10 px-4 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors shadow-xs ${
                   selectedCategory === category 
                     ? 'bg-[#1e3a5f] text-white' 
                     : 'bg-white border border-[#e8ecf2] text-[#5a6a82] hover:bg-[#f7f8fa]'
@@ -174,7 +174,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
                         href={project.googleMapsUrl} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 text-xs font-medium text-[#1e3a5f] hover:bg-[#f3f5f8] transition-colors whitespace-nowrap shadow-xs"
+                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 max-lg:min-h-10 text-xs font-medium text-[#1e3a5f] hover:bg-[#f3f5f8] transition-colors whitespace-nowrap shadow-xs"
                       >
                         <ExternalLink className="w-3.5 h-3.5 mr-1 shrink-0" />
                         <span className="truncate">Google Maps</span>
@@ -185,7 +185,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
                         href={project.brochureUrl} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center bg-gradient-to-r from-[#c4a55a] to-[#b3954c] rounded-lg px-2.5 py-2 text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity whitespace-nowrap"
+                        className="inline-flex items-center justify-center bg-gradient-to-r from-[#c4a55a] to-[#b3954c] rounded-lg px-2.5 py-2 max-lg:min-h-10 text-xs font-semibold text-white shadow-xs hover:opacity-90 transition-opacity whitespace-nowrap"
                       >
                         <FileText className="w-3.5 h-3.5 mr-1 shrink-0" />
                         <span className="truncate">Brochure</span>
@@ -196,7 +196,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
                         href={project.layoutPdfUrl} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center bg-[#1e3a5f] rounded-lg px-2.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0f1d33] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center bg-[#1e3a5f] rounded-lg px-2.5 py-2 max-lg:min-h-10 text-xs font-semibold text-white shadow-xs hover:bg-[#0f1d33] transition-colors whitespace-nowrap"
                       >
                         <LayoutTemplate className="w-3.5 h-3.5 mr-1 shrink-0" />
                         <span className="truncate">Layout PDF</span>
@@ -207,7 +207,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
                         href={project.reraCertificateUrl} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 text-xs font-medium text-[#1e3a5f] shadow-xs hover:bg-[#f3f5f8] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 max-lg:min-h-10 text-xs font-medium text-[#1e3a5f] shadow-xs hover:bg-[#f3f5f8] transition-colors whitespace-nowrap"
                       >
                         <ShieldCheck className="w-3.5 h-3.5 mr-1 shrink-0 text-emerald-600" />
                         <span className="truncate">RERA Cert</span>
@@ -218,7 +218,7 @@ export default function ProjectsClient({ projects }: ProjectsClientProps) {
                         href={project.hmdaDtcpCertificateUrl} 
                         target="_blank" 
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 text-xs font-medium text-[#1e3a5f] shadow-xs hover:bg-[#f3f5f8] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center bg-white border border-[#e8ecf2] rounded-lg px-2.5 py-2 max-lg:min-h-10 text-xs font-medium text-[#1e3a5f] shadow-xs hover:bg-[#f3f5f8] transition-colors whitespace-nowrap"
                       >
                         <FileBadge className="w-3.5 h-3.5 mr-1 shrink-0 text-[#c4a55a]" />
                         <span className="truncate">{project.approvalCertificateLabel || "HMDA/DTCP"}</span>

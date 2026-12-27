@@ -14,3 +14,17 @@ test('the sidebar shows the name saved in Users (profiles), not only the copy in
   assert.match(users, /\.upsert\(\{ id: data\.user\.id, email, role: role, name: name \}/)
   assert.match(users, /\.update\(\{ role, name \}\)/)
 })
+
+test('phones and tablets: boxes do not zoom on iPhone, and every list switches to cards with the menu', () => {
+  const crm = 'src/app/(CRM_SOFTWARE)/crm/'
+  assert.match(read(crm + 'layout.tsx'), /import '\.\/crm-mobile\.css'/)
+  const css = read(crm + 'crm-mobile.css')
+  assert.match(css, /@media \(max-width: 1023px\)/)
+  assert.match(css, /\.crm-themed textarea \{ font-size: 16px; \}/)
+  // The menu is a drawer below 1024px (lg). A table that appears earlier would be cut off on a tablet.
+  for (const page of ['DashboardClient.tsx', 'leads/LeadsClient.tsx', 'users/UsersClient.tsx', 'receipts/ReceiptsClient.tsx', 'recordings/RecordingsClient.tsx', 'modules/components/Alerts.tsx']) {
+    const code = read(crm + page)
+    assert.match(code, /lg:hidden/, page)
+    assert.doesNotMatch(code, /\bmd:hidden\b|hidden md:block/, page)
+  }
+})

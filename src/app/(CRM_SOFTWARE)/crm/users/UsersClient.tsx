@@ -499,12 +499,12 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
             </button>
           </div>
         ) : (
-          <label className="flex cursor-pointer items-center gap-2.5 border-b border-[#e8ecf2] px-4 py-3 text-sm font-medium text-[#5a6a82] md:hidden">
+          <label className="flex cursor-pointer items-center gap-2.5 border-b border-[#e8ecf2] px-4 py-3 text-sm font-medium text-[#5a6a82] lg:hidden">
             <input type="checkbox" checked={false} onChange={toggleAll} className="h-4 w-4 accent-[#1e3a5f]" /> Select all to set a password
           </label>
         ))}
 
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden lg:block overflow-x-auto">
           {isLoading ? (
             <div className="p-12 flex justify-center items-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#c4a55a]" />
@@ -652,7 +652,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
         </div>
 
         {/* Mobile Card View */}
-        <div className="md:hidden">
+        <div className="lg:hidden">
           {isLoading ? (
             <div className="p-12 flex justify-center items-center">
               <Loader2 className="w-8 h-8 animate-spin text-[#c4a55a]" />
@@ -671,35 +671,36 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                 paginatedUsers.map((user, index) => (
                   <div key={`mobile-${user.id}`} className="p-4 flex flex-col gap-3 hover:bg-[#f3f5f8] transition-colors">
                     <div className="flex items-center gap-3">
-                      {canPick(user) && <input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-5 w-5 shrink-0 accent-[#1e3a5f]" />}
+                      {canPick(user) && <label className="crm-tap -m-2.5 shrink-0"><input type="checkbox" aria-label={`Select ${user.name || user.email}`} checked={pickedIds.includes(user.id)} onChange={() => togglePick(user.id)} className="h-5 w-5 shrink-0 accent-[#1e3a5f]" /></label>}
                       <div className="h-10 w-10 rounded-full bg-[#e8ecf2] flex items-center justify-center flex-shrink-0">
                         <Shield className="h-5 w-5 text-[#1e3a5f]" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        {user.name && <div className="font-semibold text-[#0f1d33] text-base truncate">{user.name}</div>}
-                        <div className={`truncate ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email}</div>
-                      </div>
-                      <div>
-                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200 capitalize">
-                          {user.role || 'admin'}
-                        </span>
+                        {user.name && <div className="break-words font-semibold text-[#0f1d33] text-base">{user.name}</div>}
+                        <div className={`break-all ${user.name ? 'text-sm text-[#5a6a82]' : 'font-semibold text-[#1e3a5f] text-base'}`}>{user.email}</div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-sm ml-[3.25rem]">
-                      <div className="flex flex-col gap-0.5">
+                    <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2 text-sm">
+                      <div className="flex min-w-0 flex-col items-start gap-1">
+                        <span className="text-xs text-[#5a6a82]">Role</span>
+                        <span className="inline-flex max-w-full items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 border border-blue-200 capitalize">
+                          {user.role || 'admin'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
                         <span className="text-xs text-[#5a6a82]">Status</span>
                         {user.is_disabled ? (
-                          <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-600 border border-red-200 w-fit">
+                          <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600 border border-red-200 w-fit">
                             Disabled
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600 border border-emerald-200 w-fit">
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-600 border border-emerald-200 w-fit">
                             Active
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col gap-1">
                         <span className="text-xs text-[#5a6a82]">Last Sign In</span>
                         <span className="text-[#0f1d33] font-medium">
                           {user.last_sign_in_at ? (
@@ -715,12 +716,12 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                     </div>
 
                     {canEdit && (
-                      <div className="flex justify-end gap-2 mt-2 pt-3 border-t border-[#e8ecf2]">
+                      <div className="flex justify-end gap-1 pt-2 border-t border-[#e8ecf2]">
                         <button
                           onClick={() => handleToggleStatus(user.id, user.is_disabled || false)}
                           disabled={actionLoadingId === user.id}
                           title={user.is_disabled ? "Enable user" : "Disable user"}
-                          className={`p-1.5 rounded transition-all disabled:opacity-50 disabled:pointer-events-none ${
+                          className={`crm-tap p-1.5 rounded transition-all disabled:opacity-50 disabled:pointer-events-none ${
                             user.is_disabled 
                               ? "text-emerald-600 hover:bg-emerald-50" 
                               : "text-amber-600 hover:bg-amber-50"
@@ -735,7 +736,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           }}
                           disabled={actionLoadingId === user.id}
                           title="Edit user"
-                          className="p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -743,7 +744,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           onClick={() => openPasswordModal(user.id)}
                           disabled={actionLoadingId === user.id}
                           title="Change password"
-                          className="p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-[#1e3a5f] hover:bg-[#1e3a5f]/10 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           <Key className="w-4 h-4" />
                         </button>
@@ -751,7 +752,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
                           onClick={() => handleDelete(user.id)}
                           disabled={actionLoadingId === user.id}
                           title="Delete user"
-                          className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          className="crm-tap p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-all disabled:opacity-50 disabled:pointer-events-none"
                         >
                           {actionLoadingId === user.id ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -1092,18 +1093,19 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
         >
           <div className="bg-white rounded-2xl w-full max-w-md overflow-visible shadow-xl border border-[#e8ecf2]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#e8ecf2] bg-[#f8fafc] rounded-t-2xl">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <div className="bg-[#e8ecf2] p-2 rounded-lg">
                   <Pencil className="w-5 h-5 text-[#1e3a5f]" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-lg font-bold text-[#0f1d33]">Edit User</h2>
-                  <p className="text-xs text-[#5a6a82]">Update {selectedUserToEdit.email}</p>
+                  <p className="break-all text-xs text-[#5a6a82]">Update {selectedUserToEdit.email}</p>
                 </div>
               </div>
               <button 
                 onClick={() => setIsEditModalOpen(false)}
-                className="text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33] rounded-lg p-2 transition-colors"
+                aria-label="Close"
+                className="crm-tap shrink-0 text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33] rounded-lg p-2 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>

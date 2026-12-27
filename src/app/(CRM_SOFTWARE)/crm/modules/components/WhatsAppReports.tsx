@@ -231,7 +231,7 @@ function WhatsAppRecipientsModal({
                     <button
                       type="button"
                       onClick={onCancelEditWa}
-                      className="text-xs text-gray-400 hover:text-gray-600 p-1"
+                      className="crm-tap text-xs text-gray-400 hover:text-gray-600 p-1"
                     >
                       <X className="w-4 h-4" />
                     </button>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, UserPlus } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -105,7 +105,7 @@ const SourceBadge = ({ source }: { source: string }) => {
   }
   
   return (
-    <span className="inline-flex items-center rounded-full bg-[#f3f5f8] px-2.5 py-0.5 text-[10px] font-medium text-[#1e3a5f]">
+    <span className="inline-flex items-center rounded-lg bg-[#f3f5f8] px-2.5 py-0.5 text-[10px] font-medium text-[#1e3a5f] max-lg:text-[11px] lg:rounded-full">
       {source}
     </span>
   );
@@ -200,7 +200,11 @@ export default function LeadsClient({
   const handlePageChange = (newPage: number) => {
     if (newPage < 1 || newPage > Math.ceil(totalLeadsCount / pageSize)) return;
     setCurrentPage(newPage);
+    // Phones and tablets scroll the whole page, so start the new page of leads from its top
+    if (window.matchMedia('(max-width: 1023px)').matches) listRef.current?.scrollIntoView({ block: 'start' });
   };
+  const listRef = useRef<HTMLDivElement>(null)
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false)
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [selectedSources, setSelectedSources] = useState<string[]>([])
   // Who the lead is assigned to: an agent's id, 'none' for nobody, '' for everyone
@@ -715,11 +719,12 @@ export default function LeadsClient({
   }, [debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   const assigneeLabel = selectedAssignee === 'none' ? 'Not assigned' : `Assigned to: ${assignees.find((p) => p.id === selectedAssignee)?.name || ''}`
+  const activeFilterCount = (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + (selectedAssignee ? 1 : 0) + (startDate || endDate ? 1 : 0)
   const filteredLeads = leads; // We now use the server-filtered leads directly
 
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Leads</h1>
@@ -727,7 +732,7 @@ export default function LeadsClient({
             {ownLeadsOnly ? 'Leads assigned to you. Call them and update the status.' : 'Manage and view your leads from all sources.'}
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+        <div className="grid w-full grid-cols-2 items-stretch gap-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 max-sm:[&>a]:min-h-11 max-sm:[&>button]:min-h-11 max-sm:[&>a]:px-2 max-sm:[&>button]:px-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
           {selectedLeadIds.length > 0 && canAssign && (
             <button
               type="button"
@@ -774,7 +779,22 @@ export default function LeadsClient({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm">
+      {/* Phones: the filters stay closed so the leads come first */}
+      <button
+        type="button"
+        onClick={() => setIsFiltersOpen((v) => !v)}
+        aria-expanded={isFiltersOpen}
+        aria-controls="lead-filters"
+        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#e8ecf2] bg-white px-4 text-sm font-semibold text-[#0f1d33] shadow-sm sm:hidden"
+      >
+        <span className="inline-flex items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 text-[#5a6a82]" /> Filters
+          {activeFilterCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1e3a5f] px-1.5 text-xs text-white">{activeFilterCount}</span>}
+        </span>
+        <ChevronDown className={`h-4 w-4 text-[#5a6a82] transition-transform ${isFiltersOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      <div id="lead-filters" className={`${isFiltersOpen ? 'flex' : 'hidden'} flex-col gap-3.5 bg-white p-3.5 sm:flex sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm`}>
         {/* Source & Date Filters */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Source Filter Group */}
@@ -783,11 +803,11 @@ export default function LeadsClient({
               Filter by Source:
             </span>
 
-            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+            <div className="flex items-center gap-2 min-w-0 w-full max-sm:flex-wrap sm:w-auto">
               {/* All Sources: the default (nothing selected), fixed outside the scroll like All Statuses */}
               <button
                 onClick={() => setSelectedSources([])}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
                   selectedSources.length === 0
                     ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
                     : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
@@ -795,15 +815,15 @@ export default function LeadsClient({
               >
                 All Sources
               </button>
-              <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
+              <div className="hidden sm:block w-px h-5 bg-[#e8ecf2] shrink-0" />
             <div 
-                className="overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
+                className="max-sm:contents overflow-x-auto pb-1 pt-0 w-full sm:w-auto min-w-0"
                 style={{
                   scrollbarWidth: 'thin',
                   scrollbarColor: '#94a3b8 #f1f5f9'
                 }}
               >
-                <div className="flex items-center gap-1.5 min-w-max px-1 py-1">
+                <div className="flex items-center gap-1.5 max-sm:contents min-w-max px-1 py-1">
                   {initialSources.map(src => {
                     const on = selectedSources.includes(src.key)
                     // Icons only for the three built-in channels; everything else is a plain text pill.
@@ -815,7 +835,7 @@ export default function LeadsClient({
                       <button
                         key={src.key}
                         onClick={() => toggleSourceFilter(src.key)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border shrink-0 ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 rounded-full text-xs font-medium transition-colors border shrink-0 ${
                           on ? `${tone} font-semibold ring-1` : 'bg-[#f3f5f8] border-transparent text-[#5a6a82] hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
                         }`}
                       >
@@ -857,11 +877,11 @@ export default function LeadsClient({
             Filter by Status:
           </span>
 
-          <div className="flex items-center gap-2 min-w-0 w-full flex-1">
+          <div className="flex items-center gap-2 min-w-0 w-full flex-1 max-sm:flex-wrap">
             {/* All Statuses Button - Fixed outside scroll so it never moves */}
             <button
               onClick={() => setSelectedStatus('all')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 rounded-full text-xs font-medium transition-all border shrink-0 select-none ${
                 selectedStatus === 'all'
                   ? 'bg-[#1e3a5f] text-white border-[#1e3a5f] shadow-xs font-semibold'
                   : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
@@ -870,17 +890,17 @@ export default function LeadsClient({
               All Statuses
             </button>
 
-            <div className="w-px h-5 bg-[#e8ecf2] shrink-0" />
+            <div className="hidden sm:block w-px h-5 bg-[#e8ecf2] shrink-0" />
 
             {/* Dynamic Status Pills from Database (Horizontally Scrollable) */}
             <div 
-              className="overflow-x-auto pb-1.5 pt-0.5 flex-1 min-w-0"
+              className="max-sm:contents overflow-x-auto pb-1.5 pt-0.5 flex-1 min-w-0"
               style={{
                 scrollbarWidth: 'thin',
                 scrollbarColor: '#94a3b8 #f1f5f9'
               }}
             >
-              <div className="flex items-center gap-2 min-w-max py-0.5">
+              <div className="flex items-center gap-2 max-sm:contents min-w-max py-0.5">
                 {/* Dynamic Status Pills from Database */}
                 {statuses.map((st: any) => {
                   const isSelected = selectedStatus.toLowerCase() === st.key.toLowerCase()
@@ -888,7 +908,7 @@ export default function LeadsClient({
                     <button
                       key={st.id || st.key}
                       onClick={() => setSelectedStatus(isSelected ? 'all' : st.key)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 rounded-full text-xs font-medium transition-all border shrink-0 ${
                         isSelected
                           ? `${st.color_bg || 'bg-blue-50'} ${st.color_text || 'text-blue-700'} ${st.color_border || 'border-blue-300'} ring-2 ring-current/25 font-semibold shadow-xs`
                           : 'bg-[#f3f5f8] text-[#5a6a82] border-transparent hover:bg-[#e8ecf2] hover:text-[#0f1d33]'
@@ -918,7 +938,7 @@ export default function LeadsClient({
                     setDateFilterType('single')
                     setEndDate('')
                   }}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  className={`px-2.5 py-1 max-lg:min-h-9 text-xs font-medium rounded-md transition-colors ${
                     dateFilterType === 'single'
                       ? 'bg-[#0f1d33] text-white shadow-xs'
                       : 'text-[#5a6a82] hover:text-[#0f1d33]'
@@ -928,7 +948,7 @@ export default function LeadsClient({
                 </button>
                 <button
                   onClick={() => setDateFilterType('range')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                  className={`px-2.5 py-1 max-lg:min-h-9 text-xs font-medium rounded-md transition-colors ${
                     dateFilterType === 'range'
                       ? 'bg-[#0f1d33] text-white shadow-xs'
                       : 'text-[#5a6a82] hover:text-[#0f1d33]'
@@ -942,7 +962,7 @@ export default function LeadsClient({
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
+                className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 max-lg:min-h-10 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
               />
 
               {dateFilterType === 'range' && (
@@ -952,7 +972,7 @@ export default function LeadsClient({
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
+                    className="rounded-lg border border-[#e8ecf2] bg-[#f3f5f8] px-2.5 py-1 max-lg:min-h-10 text-xs text-[#0f1d33] outline-none focus:border-[#1e3a5f] shrink-0 flex-1 sm:flex-initial"
                   />
                 </>
               )}
@@ -966,7 +986,7 @@ export default function LeadsClient({
                 Assigned to:
               </span>
               <CrmSelect ariaLabel="Filter by who the lead is assigned to" value={selectedAssignee} onChange={setSelectedAssignee} className="w-full sm:w-48"
-                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedAssignee ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
+                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 max-lg:min-h-10 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedAssignee ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
                 options={[{ value: '', label: 'Anyone' }, { value: 'none', label: 'Not assigned' }, ...assignees.map((p) => ({ value: p.id, label: p.removed ? `${p.name} (removed)` : p.name }))]} />
             </div>
           )}
@@ -1026,7 +1046,7 @@ export default function LeadsClient({
               setEndDate('')
               setSearchQuery('')
             }}
-            className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline shrink-0 ml-2"
+            className="max-lg:min-h-10 text-xs font-semibold text-red-600 hover:text-red-700 hover:underline shrink-0 ml-2"
           >
             Clear Filters
           </button>
@@ -1034,10 +1054,10 @@ export default function LeadsClient({
       </div>
       )}
 
-      <div className="rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden h-[65vh] md:h-[75vh]">
+      <div ref={listRef} className="scroll-mt-20 rounded-xl border border-[#e8ecf2] bg-white shadow-sm flex flex-col overflow-hidden lg:h-[75vh]">
         {/* Search sits with the table it filters */}
-        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3 flex items-center gap-3">
-          <div className="relative flex-1 min-w-0">
+        <div className="shrink-0 border-b border-[#e8ecf2] bg-[#fafbfc] p-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:flex-nowrap">
+          <div className="relative w-full min-w-0 sm:flex-1">
             <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
               <Search className="h-4 w-4 text-[#5a6a82]" />
             </div>
@@ -1050,7 +1070,7 @@ export default function LeadsClient({
             />
           </div>
           {/* Lead count for the current filters */}
-          <div className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-xs sm:flex">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs">
             <span className="text-[#5a6a82]">Showing</span>
             <span className="inline-flex items-center justify-center rounded-md border border-[#d8e2ed] bg-[#f0f4f9] px-2.5 py-0.5 text-xs font-bold text-[#0f1d33]">
               {isPageLoading ? <span className="inline-block h-3 w-4 animate-pulse rounded bg-gray-200" /> : totalLeadsCount}
@@ -1065,7 +1085,7 @@ export default function LeadsClient({
                 onClick={() => handlePageChange(currentPage - 1)}
                 disabled={currentPage === 1 || isPageLoading}
                 aria-label="Previous page"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+                className="inline-flex h-9 w-9 max-lg:h-10 max-lg:w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -1077,7 +1097,7 @@ export default function LeadsClient({
                 onClick={() => handlePageChange(currentPage + 1)}
                 disabled={currentPage * pageSize >= totalLeadsCount || isPageLoading}
                 aria-label="Next page"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
+                className="inline-flex h-9 w-9 max-lg:h-10 max-lg:w-10 items-center justify-center rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -1085,7 +1105,7 @@ export default function LeadsClient({
           )}
         </div>
         {/* Desktop Table View */}
-        <div className="hidden md:block overflow-auto">
+        <div className="hidden lg:block overflow-auto">
           <table className="w-full text-xs text-left relative">
             <thead className="bg-[#f7f8fa] text-[#5a6a82] sticky top-0 z-10">
               {/* Each cell has its own solid colour: with only the row coloured, scrolled buttons showed through while a cell faded to its hover colour */}
@@ -1271,22 +1291,25 @@ export default function LeadsClient({
 
 
         {/* Mobile Card View */}
-        <div className="md:hidden flex flex-col divide-y divide-[#e8ecf2] overflow-y-auto">
+        <div className="lg:hidden flex flex-col divide-y divide-[#e8ecf2]">
           {filteredLeads && filteredLeads.length > 0 ? (
             filteredLeads.map((lead: any) => (
               <div key={`mobile-${lead.id}`} className="p-4 flex flex-col gap-3 hover:bg-[#f7f8fa] transition-colors">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     {!ownLeadsOnly && (
-                    <input
-                      type="checkbox"
-                      checked={selectedLeadIds.includes(lead.id)}
-                      onChange={() => toggleSelect(lead.id)}
-                      className="mt-1 rounded border-[#e8ecf2] text-[#1e3a5f] focus:ring-[#1e3a5f]"
-                    />
+                    <label className="crm-tap -m-2.5 -mt-2 shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedLeadIds.includes(lead.id)}
+                        onChange={() => toggleSelect(lead.id)}
+                        aria-label={`Select ${lead.name || 'lead'}`}
+                        className="rounded border-[#e8ecf2] text-[#1e3a5f] focus:ring-[#1e3a5f]"
+                      />
+                    </label>
                     )}
-                    <div>
-                      <div className="font-semibold text-[#0f1d33] text-base">{lead.name}</div>
+                    <div className="min-w-0">
+                      <div className="break-words font-semibold text-[#0f1d33] text-base">{lead.name}</div>
                       <div className="text-sm text-[#5a6a82] mt-0.5">
                         {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                         {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
@@ -1302,13 +1325,13 @@ export default function LeadsClient({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-sm ml-7">
-                  <div className="flex flex-col">
+                <div className={`grid grid-cols-2 gap-3 text-sm ${ownLeadsOnly ? '' : 'ml-8'}`}>
+                  <div className="flex min-w-0 flex-col">
                     <span className="text-xs text-[#5a6a82] mb-0.5">Contact</span>
                     <span className="text-[#0f1d33] font-medium">{lead.phone || '-'}</span>
                     <span className="text-xs text-[#5a6a82] truncate block max-w-full overflow-hidden" title={lead.email}>{lead.email}</span>
                   </div>
-                  <div className="flex flex-col">
+                  <div className="flex min-w-0 flex-col">
                     <span className="text-xs text-[#5a6a82] mb-0.5">Source</span>
                     <div className="flex flex-wrap gap-1">
                       <SourceBadge source={lead.source_page} />
@@ -1322,12 +1345,13 @@ export default function LeadsClient({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 ml-7 mt-2 pt-3 border-t border-[#e8ecf2]">
+                <div className={`flex flex-wrap items-center gap-2 pt-3 border-t border-[#e8ecf2] ${ownLeadsOnly ? '' : 'sm:ml-8'}`}>
                   <select
                     value={lead.status || 'new'}
                     disabled={!canEdit}
                     onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                    className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
+                    aria-label={`Status of ${lead.name || 'lead'}`}
+                    className={`min-h-10 min-w-[140px] max-w-full flex-1 rounded-full px-4 font-semibold capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 sm:flex-none ${getStatusBadgeStyle(lead.status)}`}
                   >
                     {statuses.length > 0 ? (
                       statuses.map(s => (
@@ -1356,12 +1380,12 @@ export default function LeadsClient({
                   <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 
                   {showActions && (
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center gap-1 max-sm:ml-auto">
                       {callsButton(lead, 'md')}
                       {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
-                          className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+                          className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
                           title="WhatsApp History"
                           aria-label="WhatsApp History"
                         >
@@ -1371,7 +1395,7 @@ export default function LeadsClient({
                       {canEditDetails && (
                         <button 
                           onClick={() => openEditModal(lead)} 
-                          className="text-[#1e3a5f] hover:text-[#0f1d33] p-2 hover:bg-[#f3f5f8] rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+                          className="text-[#1e3a5f] hover:text-[#0f1d33] p-2 hover:bg-[#f3f5f8] rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
                           title="Edit Lead"
                           aria-label="Edit Lead"
                         >
@@ -1381,7 +1405,7 @@ export default function LeadsClient({
                       {canDelete && (
                         <button 
                           onClick={() => handleDelete(lead)} 
-                          className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+                          className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
                           title="Delete Lead"
                           aria-label="Delete Lead"
                         >

@@ -53,7 +53,7 @@ export default function AdminLoginPage() {
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
       <BackToWebsiteButton />
 
-      <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8">
+      <div className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-6 sm:p-8">
 
         <div className="flex justify-center mb-6">
           <BrandLockup priority className="!h-24" />
@@ -104,7 +104,7 @@ export default function AdminLoginPage() {
                 id="reset-email"
                 required
                 placeholder="e.g. admin@bhuwanta.com"
-                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 text-[#0f1d33] text-base lg:text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
               />
             </div>
 
@@ -142,7 +142,7 @@ export default function AdminLoginPage() {
                 id="email"
                 required
                 placeholder="e.g. admin@bhuwanta.com"
-                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+                className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 text-[#0f1d33] text-base lg:text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
               />
             </div>
 
@@ -155,7 +155,7 @@ export default function AdminLoginPage() {
                   type="button"
                   tabIndex={-1}
                   onClick={() => setIsForgotPassword(true)}
-                  className="text-xs text-[#c4a55a] hover:text-[#a38848] font-medium"
+                  className="-my-2 py-2 text-xs text-[#c4a55a] hover:text-[#a38848] font-medium max-sm:text-sm"
                 >
                   Forgot password?
                 </button>
@@ -167,12 +167,13 @@ export default function AdminLoginPage() {
                   id="password"
                   required
                   placeholder="Enter your password"
-                  className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-10 text-[#0f1d33] text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
+                  className="w-full bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg px-3 py-2.5 pr-10 text-[#0f1d33] text-base lg:text-sm focus:outline-none focus:border-[#c4a55a] focus:ring-1 focus:ring-[#c4a55a]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5a6a82] hover:text-[#0f1d33]"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-[#5a6a82] hover:text-[#0f1d33]"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>

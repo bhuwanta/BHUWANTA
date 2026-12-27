@@ -79,7 +79,7 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
                     options={[{ value: '', label: 'No login' }, ...people.map((p) => ({ value: p.id, label: `${p.name} (${p.role})` }))]} />
                 )}
                 <button onClick={() => remove(a)} disabled={busy} aria-label={`Remove ${a.name}`}
-                  className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
+                  className="crm-tap rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>

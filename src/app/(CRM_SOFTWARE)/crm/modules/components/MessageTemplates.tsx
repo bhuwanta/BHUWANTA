@@ -125,20 +125,20 @@ export default function MessageTemplates({ initialTemplates, configured }: { ini
             {templates.map((t) => (
               <li key={t.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#0f1d33]">{t.display_name || t.name}</p>
-                    <p className="truncate text-xs text-[#8a99ad]">{t.name} · {t.category === 'UTILITY' ? 'Utility' : 'Marketing'} · {t.language}{t.is_imported ? ' · made outside the CRM' : ''}</p>
+                  <div className="min-w-0 max-sm:basis-full sm:flex-1">
+                    <p className="break-words text-sm font-semibold text-[#0f1d33] sm:truncate">{t.display_name || t.name}</p>
+                    <p className="break-words text-xs text-[#8a99ad] sm:truncate">{t.name} · {t.category === 'UTILITY' ? 'Utility' : 'Marketing'} · {t.language}{t.is_imported ? ' · made outside the CRM' : ''}</p>
                   </div>
                   <span className="flex items-center gap-1 text-[#8a99ad]" aria-label="Channels">
                     {t.channels.includes('whatsapp') && <MessageSquareText className="h-4 w-4" />}
                     {t.channels.includes('email') && <Mail className="h-4 w-4" />}
                   </span>
                   <StatusBadge t={t} now={now} />
-                  <div className="flex">
+                  <div className="flex max-sm:ml-auto">
                     {SYSTEM_TEMPLATES[t.name]
                       ? <span title={`Used by: ${SYSTEM_TEMPLATES[t.name]}`} className="inline-flex items-center gap-1 px-1.5 text-[11px] text-[#5a6a82]"><Lock className="h-3 w-3" /> Used by CRM</span>
-                      : <button type="button" onClick={() => openEdit(t)} aria-label={`Edit ${t.name}`} className="rounded p-1.5 text-[#1e3a5f] hover:bg-[#f3f5f8]"><Pencil className="h-4 w-4" /></button>}
-                    <button type="button" onClick={() => remove(t)} aria-label={`Delete ${t.name}`} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                      : <button type="button" onClick={() => openEdit(t)} aria-label={`Edit ${t.name}`} className="crm-tap rounded p-1.5 text-[#1e3a5f] hover:bg-[#f3f5f8]"><Pencil className="h-4 w-4" /></button>}
+                    <button type="button" onClick={() => remove(t)} aria-label={`Delete ${t.name}`} className="crm-tap rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 </div>
                 <p className="mt-1.5 line-clamp-2 whitespace-pre-line text-xs text-[#5a6a82]">{t.body}</p>
