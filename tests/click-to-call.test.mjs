@@ -488,17 +488,19 @@ test('"Check now" wakes the phone, which answers and never dials', async () => {
   assert.equal((await c.actions.checkMyPhone()).ok, false)
 })
 
-test('a phone paired again with another login says so on the first login, instead of only "offline"', async () => {
+test('everyone sees only their own phone: one paired again with another login is gone from the first login', async () => {
   const c = crm(); const first = c.pair('priya'); const second = c.pair('boss')
   const at = (m) => new Date(Date.now() - m * 60_000).toISOString()
   Object.assign(first.row, { created_at: at(140), last_seen_at: at(5), push_token: 'same-app' })
   Object.assign(second.row, { created_at: at(120), last_seen_at: at(5), push_token: 'same-app' })
   const mine = await c.actions.getMyPhone()
-  assert.deepEqual([mine.movedTo, mine.connected], ['Boss', false])
-  assert.match((await c.actions.checkMyPhone()).error, /Boss/)
+  assert.deepEqual([mine.moved, mine.paired, mine.model], [true, false, ''])
+  assert.doesNotMatch(JSON.stringify(mine), /boss|vivo/i, 'nothing about the other person or their phone')
+  assert.match((await c.actions.checkMyPhone()).error, /another login/)
   const call = await c.actions.startCall(LEAD)
-  assert.equal(call.needsPhone, true); assert.match(call.error, /Boss/)
+  assert.equal(call.needsPhone, true); assert.match(call.error, /another login/)
   assert.equal(google.signals.length, 0)
   c.access.user = 'boss'
-  assert.deepEqual([(await c.actions.getMyPhone()).movedTo, (await c.actions.getMyPhone()).connected], [null, true])
+  const own = await c.actions.getMyPhone()
+  assert.deepEqual([own.moved, own.paired, own.connected], [undefined, true, true])
 })

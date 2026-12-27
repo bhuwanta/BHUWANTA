@@ -22,28 +22,29 @@ const MAX_CALLS_PER_MINUTE = 6
 const RECENT_CALL_MINUTES = 30
 
 /**
- * Who a phone belongs to now, when it was paired again with another login after this one. The app keeps one
- * login at a time, so the earlier pairing never answers again.
+ * True when this phone was paired again with another login after this one. The app keeps one login at a time, so
+ * the phone is that person's now: it is never shown here, nor whose it is. Everyone sees only their own phone.
  */
-async function phoneMovedTo(db: ReturnType<typeof createServiceClient>, phone: { id: string; push_token: string | null; created_at: string }): Promise<string | null> {
-  if (!phone.push_token) return null
-  const { data } = await db.from('call_devices').select('user_id, created_at').eq('push_token', phone.push_token).is('revoked_at', null)
-    .neq('id', phone.id).gt('created_at', phone.created_at).order('created_at', { ascending: false }).limit(1)
-  return data?.[0] ? staffName(db, data[0].user_id) : null
+async function phoneMoved(db: ReturnType<typeof createServiceClient>, phone: { id: string; push_token: string | null; created_at: string }): Promise<boolean> {
+  if (!phone.push_token) return false
+  const { data } = await db.from('call_devices').select('id').eq('push_token', phone.push_token).is('revoked_at', null)
+    .neq('id', phone.id).gt('created_at', phone.created_at).limit(1)
+  return !!data?.length
 }
-const movedMessage = (name: string) => `This phone is now paired with ${name}’s login. A phone works for one login at a time: pair it again here to use it for yours.`
+const MOVED = 'The phone you paired before is now used with another login. Pair your phone again to call from the CRM.'
 
-export interface MyPhone { /** Set when the phone was later paired with someone else's login */ movedTo?: string | null; paired: boolean; connected: boolean; model: string; lastSeen: string | null; problems: string[]; /** recordings still on the phone */ waiting: number }
+export interface MyPhone { /** The phone paired before is now used with another login */ moved?: boolean; paired: boolean; connected: boolean; model: string; lastSeen: string | null; problems: string[]; /** recordings still on the phone */ waiting: number }
 
 export async function getMyPhone(): Promise<MyPhone | null> {
   let staff
   try { staff = await requireCrmAction('leads', 'edit') } catch { return null }
   const db = createServiceClient()
   const { data } = await db.from('call_devices').select('id, model, created_at, last_seen_at, push_token, health').eq('user_id', staff.id).is('revoked_at', null).maybeSingle()
-  if (!data) return { paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 }
-  const movedTo = await phoneMovedTo(db, data)
+  const none = { paired: false, connected: false, model: '', lastSeen: null, problems: [], waiting: 0 }
+  if (!data) return none
+  if (await phoneMoved(db, data)) return { ...none, moved: true }
   return {
-    movedTo, paired: true, connected: !movedTo && isPhoneConnected(data.last_seen_at), model: data.model, lastSeen: data.last_seen_at,
+    paired: true, connected: isPhoneConnected(data.last_seen_at), model: data.model, lastSeen: data.last_seen_at,
     problems: phoneProblems(data.health, !!data.push_token), waiting: Number(data.health?.waiting) || 0,
   }
 }
@@ -59,8 +60,7 @@ export async function checkMyPhone(): Promise<{ ok: true; lastSeen: string } | {
   const { data: phone } = await db.from('call_devices').select('id, created_at, last_seen_at, push_token').eq('user_id', staff.id).is('revoked_at', null).maybeSingle()
   if (!phone) return { ok: false, error: 'No phone is paired with your login yet.' }
   if (!phone.push_token) return { ok: false, error: 'Finish the setup in the Bhuwanta Caller app on your phone.' }
-  const movedTo = await phoneMovedTo(db, phone)
-  if (movedTo) return { ok: false, error: movedMessage(movedTo) }
+  if (await phoneMoved(db, phone)) return { ok: false, error: MOVED }
   const sent = await sendDialSignal(phone.push_token, randomUUID())
   if (sent.ok) return { ok: true, lastSeen: phone.last_seen_at }
   if (sent.gone) await db.from('call_devices').update({ push_token: null }).eq('id', phone.id)
@@ -118,8 +118,8 @@ export async function startCall(leadId: string, callAnyway = false): Promise<Sta
   if (!phone) return { ok: false, needsPhone: true, error: 'No phone is paired with your login yet.' }
   if (!phone.push_token) return { ok: false, needsPhone: true, error: 'Finish the setup in the Bhuwanta Caller app on your phone.' }
 
-  const [movedTo] = await Promise.all([phoneMovedTo(db, phone), expireRequests(db, { deviceId: phone.id })])
-  if (movedTo) return { ok: false, needsPhone: true, error: movedMessage(movedTo) }
+  const [moved] = await Promise.all([phoneMoved(db, phone), expireRequests(db, { deviceId: phone.id })])
+  if (moved) return { ok: false, needsPhone: true, error: MOVED }
   const since = (ms: number) => new Date(Date.now() - ms).toISOString()
   const { data: lately } = await db.from('lead_calls').select('status, requested_at').eq('user_id', staff.id).eq('source', 'crm').gte('requested_at', since(60_000))
   if ((lately || []).length >= MAX_CALLS_PER_MINUTE) return { ok: false, error: 'Too many calls in one minute. Please wait a moment.' }
