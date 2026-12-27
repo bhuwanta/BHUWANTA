@@ -129,6 +129,14 @@ export const EXPORTABLE_COLUMNS: ExportColumnDef[] = [
     minWidth: 75,
     align: 'left',
     getValue: (lead) => lead.downloaded_item ? String(lead.downloaded_item).trim() : '-'
+  },
+  {
+    key: 'referred_by',
+    label: 'Agent / Referred By',
+    defaultSelected: false,
+    minWidth: 80,
+    align: 'left',
+    getValue: (lead) => lead.referred_by ? String(lead.referred_by).trim() : '-'
   }
 ];
 

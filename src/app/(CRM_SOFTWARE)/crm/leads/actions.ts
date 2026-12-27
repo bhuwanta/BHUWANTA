@@ -39,7 +39,7 @@ export async function getLeads(
     const cleanSearch = filters.searchQuery.replace(/[,()"]/g, ' ').replace(/\s+/g, ' ').trim();
     if (cleanSearch) {
       const q = `%${cleanSearch}%`;
-      query = query.or(`name.ilike.${q},email.ilike.${q},phone.ilike.${q},project.ilike.${q}`);
+      query = query.or(`name.ilike.${q},email.ilike.${q},phone.ilike.${q},project.ilike.${q},referred_by.ilike.${q}`);
     }
   }
 

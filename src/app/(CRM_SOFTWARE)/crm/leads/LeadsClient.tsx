@@ -15,6 +15,7 @@ import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-act
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
 import { activeLabel } from '@/lib/lead-activity'
+import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
 import { normalizeIndianPhoneInput } from '@/lib/phone-input'
@@ -23,6 +24,9 @@ import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
 import ExportLeadsModal from './components/ExportLeadsModal'
+
+/** Who sent the lead: the agent on the lead form, or "Referred by" from the website form. */
+const referredLabel = (lead: any) => `${lead.source_page === AGENT_LEAD_SOURCE ? 'Agent' : 'Referred by'}: ${lead.referred_by}`
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -937,7 +941,7 @@ export default function LeadsClient({
             </div>
             <input
               type="text"
-              placeholder="Search leads by name, email, phone, or project..."
+              placeholder="Search leads by name, email, phone, project, or agent..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="block w-full rounded-lg border border-[#e8ecf2] bg-[#f9fafb] py-2 pl-10 pr-4 text-sm text-[#0f1d33] placeholder-[#5a6a82] outline-none focus:border-[#1e3a5f] focus:ring-1 focus:ring-[#1e3a5f] transition-shadow"
@@ -1055,6 +1059,7 @@ export default function LeadsClient({
                           </span>
                         )}
                       </div>
+                      {lead.referred_by && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{referredLabel(lead)}</div>}
                     </td>
                     <td className="px-3 py-2">
                       <div className="text-[#0f1d33] whitespace-nowrap">{lead.phone || '-'}</div>
@@ -1177,6 +1182,7 @@ export default function LeadsClient({
                         {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
                         {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
                       </div>
+                      {lead.referred_by && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{referredLabel(lead)}</div>}
                     </div>
                   </div>
                   {lead.bot_interactions_count > 1 && (
