@@ -29,7 +29,10 @@ const shabad = compile('lib/shabad-plot')()
 const site = shabad.shabadWhatsAppMessage(null)
 const marker = '\n[Bhuwanta website source: Google Ads]'
 const phone = '919000000001'
-const project = { name: 'COLLABORATE COUNTY', googleMapsUrl: 'https://example.test/map' }
+const links = compile('lib/project-links')({ '@/lib/project-contact-visibility': compile('lib/project-contact-visibility')() })
+const project = { name: 'COLLABORATE COUNTY', location: 'SHABAD', area: 'Shabad ', googleMapsUrl: 'https://example.test/map' }
+const arudra = { name: 'ARUDRA EXOTICA EARTHSTAY VILLAS', location: 'Banglore Highway near to Kothur', area: 'Bangalore Highway', brochureUrl: 'https://example.test/arudra.pdf' }
+const vaibhav = { name: 'VAIBHAV COUNTY ', location: 'SADASHIVPET ', area: 'Mumbai Highway', googleMapsUrl: 'https://example.test/v' }
 const select = id => ({ type: 'interactive', interactive: { type: 'list_reply', list_reply: { id } } })
 const callback = select('action_callback_' + project.name)
 
@@ -49,11 +52,23 @@ function checkPriceReply(message, plot) {
   assert.ok(action.sections[0].rows.some(row => row.id === 'action_callback_' + project.name))
 }
 
+function checkList(message) {
+  assert.equal(message.interactive.header.text, 'Bhuwanta Developers')
+  assert.equal(message.interactive.action.button, 'Select Project')
+  const rows = message.interactive.action.sections[0].rows
+  assert.deepEqual(rows.map(row => [row.title, row.description]), [
+    ['Arudra Exotica Earthstay', 'Bangalore Highway near to Kothur'],
+    ['Collaborate County', 'Shabad'],
+    ['Vaibhav County', 'Sadashivpet, Mumbai Highway'],
+  ].filter(([title]) => rows.some(row => row.title === title)))
+  assert.ok(rows.length)
+}
+
 function bot() {
   const seen = new Set()
   const state = {
-    areas: ['SHABAD', 'Shadnagar'], projects: [project], hidden: false,
-    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], legacy: [], errors: [], interest: [],
+    projects: [arudra, project, vaibhav], hidden: false,
+    session: { step: 'INIT', phone }, messages: [], alerts: [], activities: [], errors: [], interest: [], choices: [],
   }
   const { POST } = createRoute({
     'next/server': { NextResponse: Response },
@@ -61,6 +76,7 @@ function bot() {
     '@/lib/whatsapp-templates': { applyTemplateWebhookChange: async () => false },
     '@/data/collaborateCounty': county,
     '@/lib/shabad-plot': shabad,
+    '@/lib/project-links': links,
     '@/lib/project-visibility': { isProjectHidden: async () => state.hidden },
     '@/lib/whatsapp/state': {
       getSession: async () => structuredClone(state.session),
@@ -68,10 +84,9 @@ function bot() {
       clearSession: async () => { state.session = { step: 'INIT', phone } },
     },
     '@/lib/whatsapp/sanity': {
-      getActiveAreas: async () => state.areas,
-      getProjectsByArea: async area => {
+      getActiveProjects: async () => {
         if (state.cmsError) throw Error('offline')
-        return area === 'SHABAD' ? state.projects : []
+        return state.projects
       },
       getProjectDetails: async name => state.projects.find(p => p.name === name),
     },
@@ -86,8 +101,8 @@ function bot() {
         state.evidence = details
         return true
       },
+      recordProjectChoice: async (_, name, area) => state.choices.push([name, area]),
       logLeadActivity: async (_, action) => state.activities.push(action),
-      triggerSalesNotification: async (_, name) => state.legacy.push(name),
     },
     '@/lib/resend': { sendContactNotification: async lead => {
       state.alerts.push(lead)
@@ -159,13 +174,14 @@ test('a price follow-up cannot replace a plot reference or quote another project
   assert.deepEqual(b.alerts, [])
 })
 
-test('plain, negative, ambiguous and invalid greetings keep the original area menu', async () => {
+test('plain, negative, ambiguous and invalid greetings get the project list', async () => {
   for (const text of ['Hi', 'Hello Shabad', 'Hi, interested in Arudra', site + ' Or another project?',
     site.replace('am interested', 'am not interested'), site + ' No calls please.', site + ' Selected plot: 39.',
     site + ' Selected plot: 255.', site + ' Selected plot: 150. No thanks.', site + marker + ' stop']) {
     const b = bot()
     await b.send(text)
-    assert.equal(b.session.step, 'AWAITING_AREA', text)
+    assert.equal(b.session.step, 'AWAITING_PROJECT', text)
+    checkList(b.messages[0])
     assert.doesNotMatch(b.messages[0].interactive.body.text, /₹|#site-visit/)
     assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
@@ -173,12 +189,19 @@ test('plain, negative, ambiguous and invalid greetings keep the original area me
 })
 
 test('inactive, hidden, ambiguous and unavailable CMS entries fall back to normal navigation', async () => {
-  for (const config of [{ hidden: true }, { areas: ['Other'] }, { projects: [] }, { projects: [project, project] }, { cmsError: true }]) {
+  for (const config of [{ hidden: true }, { projects: [{ ...project, area: 'Other' }] }, { projects: [arudra] }, { projects: [project, project] }]) {
     const b = Object.assign(bot(), config)
     await b.send(site)
-    assert.equal(b.session.step, 'AWAITING_AREA')
+    assert.equal(b.session.step, 'AWAITING_PROJECT')
     assert.deepEqual(b.interest, [])
     assert.equal(b.alerts.length, 0)
+  }
+  for (const [config, reply] of [[{ projects: [] }, /don't have any active projects/], [{ cmsError: true }, /couldn't load our projects/]]) {
+    const b = Object.assign(bot(), config)
+    await b.send(site)
+    assert.equal(b.messages.length, 1)
+    assert.match(b.messages[0].text.body, reply)
+    assert.equal(b.session.step, 'INIT', 'the next message tries the list again')
   }
 })
 
@@ -204,7 +227,6 @@ test('only a fresh signed callback tap sends an internal email, once, with a saf
   assert.equal(b.activities.filter(a => a === 'Requested Callback').length, 1)
   assert.deepEqual(b.interest, [['test', true], ['test', false]])
   assert.equal(b.session.step, 'INIT')
-  assert.deepEqual(b.legacy, [])
 })
 
 test('reselecting via the usual menus clears prior plot and keeps the same callback options', async () => {
@@ -223,28 +245,28 @@ test('reselecting via the usual menus clears prior plot and keeps the same callb
 test('a fresh project selection shows prices just once and leaves sales alerts to the callback button', async () => {
   const b = bot()
   await b.send('Hi')
-  await b.send(select('area_SHABAD'))
   const selection = select('proj_' + project.name)
   await b.send(selection, 'select')
   await b.send(selection, 'select')
-  assert.equal(b.messages.length, 3)
-  checkPriceReply(b.messages[2])
+  assert.equal(b.messages.length, 2)
+  checkPriceReply(b.messages[1])
   assert.deepEqual(b.alerts, [])
-  assert.deepEqual(b.legacy, [])
 })
 
 test('other projects, stale selections and typed command text never receive the Shabad price reply', async () => {
-  for (const config of [
-    { projects: [{ name: 'Arudra' }], selection: select('proj_Arudra') },
-    { hidden: true }, { projects: [] }, { projects: [project, project] },
-    { area: 'Other' }, { selection: 'proj_' + project.name },
+  for (const [config, expected] of [
+    [{ selection: select('proj_' + arudra.name) }, /What would you like to do next/],
+    [{ hidden: true }, /What would you like to do next/], [{ projects: [project, project] }, /What would you like to do next/],
+    [{ projects: [{ ...project, area: 'Other' }] }, /What would you like to do next/],
+    [{ projects: [arudra] }, /isn't available right now[^]*choose another project/],
+    [{ selection: 'proj_' + project.name }, /type 'Hi' anytime/],
   ]) {
     const b = Object.assign(bot(), config)
-    b.session = { step: 'AWAITING_PROJECT', selectedArea: config.area ?? 'SHABAD' }
+    b.session = { step: 'AWAITING_PROJECT' }
     await b.send(config.selection ?? select('proj_' + project.name))
     assert.equal(b.messages.length, 1)
-    const body = b.messages[0].interactive.body.text
-    assert.match(body, /What would you like to do next/)
+    const body = (b.messages[0].interactive?.body ?? { text: b.messages[0].text.body }).text
+    assert.match(body, expected)
     assert.doesNotMatch(body, /₹|#site-visit/)
     assert.equal(b.alerts.length, 0)
   }
@@ -261,10 +283,54 @@ test('hidden, mismatched and non-Shabad callbacks never issue a Shabad alert', a
     assert.equal(b.alerts.length, 0)
   }
   const b = bot()
-  b.session = { step: 'AWAITING_ACTION', selectedArea: 'Shadnagar', selectedProject: 'Arudra' }
-  await b.send(select('action_callback_Arudra'))
-  assert.deepEqual(b.legacy, ['Arudra'])
+  await b.send(select('proj_' + arudra.name))
+  await b.send('action_callback_' + arudra.name)
+  assert.equal(b.alerts.length, 0, 'typed text is not a tap')
+  await b.send(select('action_callback_' + arudra.name), 'tap')
+  await b.send(select('action_callback_' + arudra.name), 'tap')
+  assert.equal(b.alerts.length, 1)
+  assert.deepEqual([b.alerts[0].project, b.alerts[0].location, b.alerts[0].sourcePage, b.alerts[0].phone],
+    ['Arudra Exotica Earthstay Villas', 'Bangalore Highway', 'WhatsApp | Arudra Exotica Earthstay Villas', '+' + phone])
+  assert.match(b.messages.at(-1).text.body, /sales executive will contact you/)
+})
+
+test('the first reply lists every project with its location, and buttons in old messages open the same list', async () => {
+  const b = bot()
+  await b.send('Good morning')
+  checkList(b.messages[0])
+  assert.equal(b.messages[0].interactive.action.sections[0].rows.length, 3)
+  assert.match(b.messages[0].interactive.body.text, /Welcome to Bhuwanta Developers[^]*privacy policy/)
+  for (const id of ['action_all_projects', 'action_main_menu', 'action_back_to_areas', 'action_back_to_projects_Shabad ', 'area_Mumbai Highway']) {
+    await b.send(select('proj_' + arudra.name))
+    await b.send(select(id))
+    checkList(b.messages.at(-1))
+    assert.equal(b.messages.at(-1).interactive.body.text, 'Please choose a project.')
+  }
+  await b.send('what is this')
+  assert.match(b.messages.at(-1).text.body, /https:\/\/bhuwanta\.com[^]*type 'Hi'/)
+  assert.doesNotMatch(JSON.stringify(b.messages), /Bhuwanta Projects/)
+})
+
+test('a buyer can pick one project after another from the same list, and even after the chat expired', async () => {
+  const b = bot()
+  await b.send('Hi')
+  await b.send(select('proj_' + arudra.name))
+  await b.send(select('proj_VAIBHAV COUNTY')) // without the stray space
+  assert.match(b.messages[1].interactive.body.text, /You selected \*Arudra Exotica Earthstay Villas\*/)
+  assert.match(b.messages[2].interactive.body.text, /You selected \*Vaibhav County\*/)
+  assert.deepEqual(b.choices, [[arudra.name, 'Bangalore Highway'], [vaibhav.name, 'Mumbai Highway']])
+  assert.equal(b.activities.filter(a => a === 'Area Selected').length, 2)
+  assert.deepEqual(b.messages[2].interactive.action.sections[0].rows.map(row => row.title),
+    ['📄 Brochure', '🏗 Layout', '📍 Location Map', '📞 Request Callback', '⬅️ All Projects'])
+  // Callback in the first project's older menu: open that project again, then the tap counts.
+  await b.send(select('action_callback_' + arudra.name))
+  assert.match(b.messages[3].interactive.body.text, /You selected \*Arudra/)
   assert.equal(b.alerts.length, 0)
+  await b.send(select('action_callback_' + arudra.name))
+  assert.equal(b.alerts.length, 1)
+  b.session = { step: 'INIT', phone }
+  await b.send(select('proj_' + project.name))
+  checkPriceReply(b.messages.at(-1))
 })
 
 test('provider failure preserves CRM callback activity and duplicate protection', async () => {

@@ -1,30 +1,27 @@
 import { client } from '@/lib/sanity'
 
-// Fetch unique categories (Areas) that have at least one active project
-export async function getActiveAreas(): Promise<string[]> {
-  const query = `
-    *[_type == "projects"][0] {
-      "areas": projectEntries[coalesce(isActive, true)].category->title
-    }
-  `
-  const result = await client.fetch(query)
-  const areas = result?.areas || []
-  
-  // Return unique areas
-  return Array.from(new Set(areas)) as string[]
+export interface BotProject {
+  name: string
+  location?: string | null
+  /** The Sanity category, e.g. "Mumbai Highway" */
+  area?: string | null
+  brochureUrl?: string | null
+  layoutUrl?: string | null
+  googleMapsUrl?: string | null
 }
 
-export async function getProjectsByArea(areaName: string) {
-  const query = `
-    *[_type == "projects"][0].projectEntries[coalesce(isActive, true) && category->title == $areaName] {
+/** Every active project, in Sanity's order. */
+export async function getActiveProjects(): Promise<BotProject[]> {
+  const projects = await client.fetch(`
+    *[_type == "projects"][0].projectEntries[coalesce(isActive, true) && defined(name)] {
       name,
       location,
+      "area": category->title,
       "brochureUrl": brochure[0].asset->url,
       "layoutUrl": layoutPdf[0].asset->url,
       googleMapsUrl
     }
-  `
-  const projects = await client.fetch(query, { areaName })
+  `)
   return projects || []
 }
 

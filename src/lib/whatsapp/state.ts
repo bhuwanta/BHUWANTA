@@ -7,7 +7,6 @@ const redis = new Redis({
 
 export type ConversationStep = 
   | 'INIT' 
-  | 'AWAITING_AREA' 
   | 'AWAITING_PROJECT' 
   | 'AWAITING_ACTION'
 

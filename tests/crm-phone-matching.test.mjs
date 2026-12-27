@@ -135,6 +135,19 @@ test('Shabad context only fills blank WhatsApp leads and never changes qualifica
   assert.equal(tables.lead_activities[0].details, 'COLLABORATE COUNTY')
 })
 
+test('the first project picked in the bot fills only empty fields, and only on WhatsApp leads', async () => {
+  const from = (id, source_page, project, location) => ({ ...lead(id, '+919876543210'), source_page, project, location })
+  const { whatsapp, tables } = crmFixture([
+    from('a', 'WhatsApp Bot', null, null), from('b', 'WhatsApp Bot | Google Ads (website message hint)', '', 'Kompally'),
+    from('c', 'WhatsApp Bot', 'Typed by sales', null), from('d', 'Website Popup', null, null),
+  ])
+  for (const id of ['a', 'b', 'c', 'd']) await whatsapp.recordProjectChoice(id, 'VAIBHAV COUNTY ', 'Mumbai Highway')
+  await whatsapp.recordProjectChoice('a', 'COLLABORATE COUNTY', 'Shabad ')
+  assert.deepEqual(tables.leads.map(l => [l.project, l.location]), [
+    ['VAIBHAV COUNTY ', 'Mumbai Highway'], ['VAIBHAV COUNTY ', 'Kompally'], ['Typed by sales', 'Mumbai Highway'], [null, null],
+  ])
+})
+
 test('phone aliases preserve the country and support E.164, WhatsApp and legacy Indian formats', () => {
   assert.equal(canonicalPhoneNumber('971501234567'), '+971501234567')
   const uae = phoneNumberStorageVariants('+971501234567')
