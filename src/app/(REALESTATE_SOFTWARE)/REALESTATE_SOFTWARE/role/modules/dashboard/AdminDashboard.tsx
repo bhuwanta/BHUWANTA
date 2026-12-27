@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, MapPin, Building2, ClipboardList, Clock, CheckCircle2, Ban, IndianRupee, Percent, Loader2, Network, Mail } from 'lucide-react';
+import { Users, MapPin, Building2, ClipboardList, Clock, CheckCircle2, Ban, IndianRupee, Percent, Loader2, Mail } from 'lucide-react';
 import { getAdminDashboardStatsAction, getMyEarningsAction, getEmailQuotaAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/dashboard/admin-actions';
 import { isCommissionEligible, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
 
@@ -59,7 +59,6 @@ export default function AdminDashboard({ currentUserRole, currentUserId }: Admin
           <p className="text-[#5a6a82] text-sm mt-1">System-wide overview.</p>
         </div>
         {currentUserRole === 'it' && (
-          <div className="flex items-center gap-3 flex-wrap">
           <div
             className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl px-4 py-2 flex items-center gap-3"
             title={
@@ -90,16 +89,6 @@ export default function AdminDashboard({ currentUserRole, currentUserId }: Admin
                 )}
               </p>
             </div>
-          </div>
-          <a
-            href="/REALESTATE_SOFTWARE/role/hierarchy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold gradient-gold text-white shadow-lg shadow-[#c4a55a]/20 hover:opacity-90 transition-premium"
-          >
-            <Network className="w-4 h-4" />
-            Visualize Hierarchy
-          </a>
           </div>
         )}
       </div>

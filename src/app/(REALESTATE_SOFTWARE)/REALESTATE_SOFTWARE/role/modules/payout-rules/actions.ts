@@ -15,8 +15,9 @@ import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { isAdminPeer, isCommissionEligible, getSalesRoleOrder, ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
-import { getUplineChain, getSubtreePendingSales } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
-import { computeCommissionBreakdown, computePool, type CommissionRatesMap } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
+import { getSubtreePendingSales } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { buildPayoutPlan } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/payout-engine'
+import { computePlannedPayouts, computePool } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
 
 type PayoutScope = 'chain' | 'company_wide' | 'director_assigned' | 'company_wide_split'
 
@@ -151,7 +152,7 @@ export async function setUserEarnsCommissionAction(userId: string, earns: boolea
       success: true,
       message: earns
         ? `${target.full_name || 'This person'} will earn commission again on future sales.`
-        : `${target.full_name || 'This person'} will no longer earn commission on future sales.`,
+        : `${target.full_name || 'This person'} will no longer earn commission on future sales, including their own.`,
     }
   } catch (error: any) {
     console.error('Error setting earns_commission:', error)
@@ -162,10 +163,9 @@ export async function setUserEarnsCommissionAction(userId: string, earns: boolea
 /** Dry-run of a sale by `sellerId`, against a nominal pool, so a change
  * can be checked BEFORE it costs anything on a real sale.
  *
- * Runs the actual production path — getUplineChain + computePool +
- * computeCommissionBreakdown, plus runCommissionPayout's zero-amount
- * filter — rather than reimplementing the math here, so the preview
- * can't drift away from what really gets written. */
+ * Runs the actual production path — buildPayoutPlan + computePool +
+ * computePlannedPayouts — rather than reimplementing the math here, so
+ * the preview can't drift away from what really gets written. */
 const PREVIEW_POOL = 100000
 
 export async function previewPayoutAction(sellerId: string) {
@@ -179,61 +179,23 @@ export async function previewPayoutAction(sellerId: string) {
     if (!seller) return { success: false, error: 'Seller not found.' }
 
     const sellerRole = seller.role as RealEstateRole
-    const uplineChain = await getUplineChain(supabaseAdmin, seller.id, sellerRole)
-
-    const { data: ratesData } = await supabaseAdmin.from('s_commission_rates').select('role, percentage')
-    const rates: CommissionRatesMap = {}
-    ;(ratesData || []).forEach((r: any) => {
-      rates[r.role as RealEstateRole] = Number(r.percentage)
-    })
-
-    // Same filter-then-zip ordering runCommissionPayout uses, so indices
-    // stay aligned with the returned lines.
-    const fullChain = [{ id: seller.id, role: sellerRole }, ...uplineChain]
-    const eligibleChain = fullChain.filter((p) => rates[p.role] != null)
-    if (eligibleChain.length === 0) {
-      return { success: false, error: 'Nobody in this chain has a commission rate set — this sale would pay out nothing.' }
+    const plan = await buildPayoutPlan(supabaseAdmin, seller.id, sellerRole)
+    const lines = computePlannedPayouts(plan, computePool(PREVIEW_POOL, 1))
+    if (lines.length === 0) {
+      return { success: false, error: 'Nobody in this chain can earn commission — this sale would pay out nothing.' }
     }
 
-    const pool = computePool(PREVIEW_POOL, 1)
-    const lines = computeCommissionBreakdown(
-      eligibleChain[0].role,
-      eligibleChain.slice(1).map((c) => c.role),
-      pool,
-      rates
-    )
-
-    // Same 'company_wide_split' division runCommissionPayout applies
-    // (payout-engine.ts) — otherwise this preview would show each CEO
-    // earning the full marginal cut, which the real payout no longer
-    // does once that role is split-scoped (migration 013).
-    const { data: splitScopeRows } = await supabaseAdmin.from('s_payout_rules').select('role_code').eq('scope', 'company_wide_split')
-    const splitRoles = new Set((splitScopeRows || []).map((r: any) => r.role_code as string))
-    // Seller (index 0) excluded from the count and the division, same as
-    // payout-engine.ts — see the comment there.
-    const roleCounts = new Map<string, number>()
-    eligibleChain.slice(1).forEach((c) => roleCounts.set(c.role, (roleCounts.get(c.role) || 0) + 1))
-    const splitLines = lines.map((line, i) => {
-      const n = roleCounts.get(line.role) || 1
-      if (i === 0 || !splitRoles.has(line.role) || n <= 1) return line
-      const rawAmountPaise = Math.round(line.rawAmount * 100) / n
-      return { ...line, percentage: line.percentage / n, rawAmount: rawAmountPaise / 100, amount: Math.ceil(rawAmountPaise / 100) }
-    })
-
-    const ids = eligibleChain.map((c) => c.id)
-    const { data: peopleData } = await supabaseAdmin.from('s_realestate_users').select('id, full_name').in('id', ids)
+    const { data: peopleData } = await supabaseAdmin.from('s_realestate_users').select('id, full_name').in('id', lines.map((l) => l.id))
     const nameById = new Map((peopleData || []).map((p: any) => [p.id as string, p.full_name as string]))
 
-    const payees = splitLines
-      .map((line, i) => ({
-        id: eligibleChain[i].id,
-        full_name: nameById.get(eligibleChain[i].id) || 'Unknown',
-        role: line.role,
-        percentage: line.percentage,
-        amount: line.amount,
-        isSeller: eligibleChain[i].id === seller.id,
-      }))
-      .filter((p) => p.amount > 0)
+    const payees = lines.map((line) => ({
+      id: line.id,
+      full_name: nameById.get(line.id) || 'Unknown',
+      role: line.role,
+      percentage: line.percentage,
+      amount: line.amount,
+      isSeller: line.id === seller.id,
+    }))
 
     const totalAmount = payees.reduce((sum, p) => sum + p.amount, 0)
 
@@ -364,18 +326,14 @@ export async function setDirectorGcAction(directorId: string, gcId: string) {
 
     const [{ data: director }, { data: gc }] = await Promise.all([
       supabaseAdmin.from('s_realestate_users').select('full_name, role').eq('id', directorId).maybeSingle(),
-      supabaseAdmin.from('s_realestate_users').select('full_name, role').eq('id', gcId).maybeSingle(),
+      supabaseAdmin.from('s_realestate_users').select('full_name, role, is_active').eq('id', gcId).maybeSingle(),
     ])
     if (!director || director.role !== 'director') return { success: false, error: 'Director not found.' }
     if (!gc || gc.role !== 'governing_council') return { success: false, error: 'Governing Council member not found.' }
+    if (gc.is_active === false) return { success: false, error: `${gc.full_name || 'This Governing Council member'} is switched off. Choose someone active.` }
 
-    // Blocked, not just warned: reassigning this Director changes which
-    // Governing Council member gets paid on every sale from their WHOLE
-    // wing (findUplineDirectorId + S_director_gc resolve GC per-sale off
-    // the seller's own Director) — including sales already submitted but
-    // not yet "Registration Done", since that's when the chain actually
-    // gets walked and locked in, not at submission time. See
-    // getSubtreePendingSales for the full reasoning.
+    // Blocked, not just warned, while this Director's wing has sales
+    // still pending — see getSubtreePendingSales.
     const pendingSales = await getSubtreePendingSales(supabaseAdmin, directorId)
     if (pendingSales.length > 0) {
       return {

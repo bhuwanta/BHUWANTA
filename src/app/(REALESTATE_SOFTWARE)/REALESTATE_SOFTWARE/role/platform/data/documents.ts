@@ -23,6 +23,17 @@ export async function getDocumentsForProjectsAction(projectIds: string[]) {
     if (!gate.ok) return { success: false, data: [] as any[], error: gate.error }
 
     const supabaseAdmin = createServiceClient()
+
+    // A customer reads documents only for projects they have booked,
+    // whatever ids were sent.
+    if (caller.role === 'customer') {
+      const { data: bookings, error: bookingsError } = await supabaseAdmin.from('s_new_registrations').select('project_id').eq('customer_user_id', caller.id)
+      if (bookingsError) throw bookingsError
+      const booked = new Set((bookings || []).map((b: any) => b.project_id as string))
+      projectIds = projectIds.filter((id) => booked.has(id))
+      if (projectIds.length === 0) return { success: true, data: [] as any[] }
+    }
+
     const { data, error } = await supabaseAdmin
       .from('s_project_documents')
       .select('id, project_id, document_type, file_url, file_name, created_at')

@@ -39,9 +39,12 @@ interface AdminLayoutProps {
    * role rather than shared with the other admin peers. CEO/Governing
    * Council still manage the rates themselves on Roles / Commissions. */
   showPayoutRules?: boolean;
+  /** Roles & Commission: IT and Company only, so Governing Council passes
+   * false (it has no such page, and the server refuses it the rates). */
+  showCommissionRates?: boolean;
 }
 
-export default function AdminLayout({ children, basePath, roleLabel, showModules = true, showWallet = false, showNewRegistration = false, showPayoutRules = false }: AdminLayoutProps) {
+export default function AdminLayout({ children, basePath, roleLabel, showModules = true, showWallet = false, showNewRegistration = false, showPayoutRules = false, showCommissionRates = true }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -74,7 +77,7 @@ export default function AdminLayout({ children, basePath, roleLabel, showModules
     ...(on(PAGE_MODULES.dashboard) ? [{ path: '', label: 'Dashboard', icon: LayoutDashboard, exact: true }] : []),
     { path: '/users', label: 'User Management', icon: Users },
     ...(on(PAGE_MODULES.areasProjects) ? [{ path: '/areas-projects', label: 'Areas & Projects', icon: Building2 }] : []),
-    { path: '/commission-rates', label: 'Roles & Commission', icon: Percent },
+    ...(showCommissionRates ? [{ path: '/commission-rates', label: 'Roles & Commission', icon: Percent }] : []),
     ...(showPayoutRules ? [{ path: '/payout-rules', label: 'Payout Rules', icon: Scale }] : []),
     ...(showNewRegistration && on('new_registration') ? [{ path: '/new-registration', label: 'New Registration', icon: ClipboardPlus }] : []),
     ...(on('registration_status') ? [{ path: '/registrations', label: 'Registration Status', icon: ClipboardList }] : []),

@@ -12,14 +12,14 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { isAdminPeer, ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 
 const RENAMEABLE_FIXED_ROLES: RealEstateRole[] = ['ceo', 'governing_council']
 
-async function requireAdminPeer() {
+async function requireRoleManager() {
   const caller = await verifyCaller()
-  if (!caller || !isAdminPeer(caller.role)) {
-    return { ok: false as const, error: 'Only IT, CEO, or Governing Council can manage role names.' }
+  if (!caller || (caller.role !== 'it' && caller.role !== 'ceo')) {
+    return { ok: false as const, error: 'Only IT Admin and Company can manage role names.' }
   }
   return { ok: true as const, id: caller.id }
 }
@@ -59,7 +59,7 @@ export async function getFixedRoleLabelsAction(): Promise<{ success: boolean; da
  * string throughout; this only changes what's displayed. */
 export async function renameFixedRoleAction(roleCode: string, newLabel: string) {
   try {
-    const verified = await requireAdminPeer()
+    const verified = await requireRoleManager()
     if (!verified.ok) return { success: false, error: verified.error }
 
     if (!RENAMEABLE_FIXED_ROLES.includes(roleCode as RealEstateRole)) {

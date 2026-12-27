@@ -43,6 +43,11 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const sortDir: 'asc' | 'desc' = 'asc';
   const [markingId, setMarkingId] = useState<string | null>(null);
+  // The payout waiting in the "Mark as paid?" popup. Marking one paid is
+  // permanent, so the money having moved must be ticked first.
+  const [payingLine, setPayingLine] = useState<any | null>(null);
+  const [transferTicked, setTransferTicked] = useState(false);
+  const [payError, setPayError] = useState('');
   // Only one sale's detail is ever open at a time — the Expand action
   // opens it as a popup rather than inline, so there's no need for a Set
   // of open ids any more.
@@ -97,13 +102,27 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
     load();
   }, []);
 
-  const handleMarkPaid = async (id: string) => {
-    const confirmed = window.confirm('Confirm this payout has actually been transferred? This marks it completed and cannot be undone.');
-    if (!confirmed) return;
-    setMarkingId(id);
-    const res = await markPayoutCompletedAction(id);
-    if (res.success) load();
-    else alert(res.error);
+  const askMarkPaid = (line: any) => {
+    setPayingLine(line);
+    setTransferTicked(false);
+    setPayError('');
+  };
+
+  const handleMarkPaid = async () => {
+    if (!payingLine || !transferTicked) return;
+    setMarkingId(payingLine.id);
+    setPayError('');
+    try {
+      const res = await markPayoutCompletedAction(payingLine.id);
+      if (res.success) {
+        setPayingLine(null);
+        load();
+      } else {
+        setPayError(res.error || 'Could not mark this payout as paid.');
+      }
+    } catch {
+      setPayError('Lost connection. Reload the page to see whether it was marked paid before trying again.');
+    }
     setMarkingId(null);
   };
 
@@ -136,10 +155,9 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
 
   const saleGroups = Array.from(groupsMap.values())
     .map((group) => {
-      // Seller's own line is always rank 0 in their own chain by
-      // definition (everyone else present outranks them) — so after this
-      // sort, index 0 is always the seller, and the list reads bottom-up
-      // through the real hierarchy ending at CEO. previousRoleLabel is
+      // Everyone else present outranks the seller, so after this sort
+      // the list reads bottom-up through the real hierarchy ending at
+      // CEO. previousRoleLabel is
       // attached here so the "X% − Y%" caption can name the real role
       // compared against, straight from the DB role field.
       //
@@ -150,8 +168,10 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
       // which lines within an already-expanded sale are visible. Hiding
       // individual lines by status broke "who's the seller" (whichever
       // line happened to survive the filter became index 0), so identity
-      // is now read from previous_tier_percentage === 0 — a real DB fact,
-      // not an array position — and every line always renders.
+      // is read from who submitted the sale, not an array position or a
+      // zero baseline (a seller whose earnings are off has no line here
+      // at all) — and every line always renders.
+      const sellerId = group.registration?.submitted_by;
       const lines = group.lines
         .slice()
         .sort((a, b) => chainRank.indexOf(a.role) - chainRank.indexOf(b.role))
@@ -168,9 +188,9 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
           // itself excludes it from the split — theirs is a personal
           // full-rate commission, not a share of the role's band.
           splitCount:
-            Number(p.previous_tier_percentage) === 0
+            p.payee_id === sellerId
               ? 1
-              : arr.filter((x) => x.role === p.role && Number(x.previous_tier_percentage) !== 0).length,
+              : arr.filter((x) => x.role === p.role && x.payee_id !== sellerId).length,
         }));
 
       return {
@@ -441,10 +461,9 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
                 const wasRounded = Number(p.amount) !== Number(p.computed_amount);
                 const isPending = p.payout_status === 'pending' || p.payout_status === 'processing';
                 const isLast = i === detailGroup.lines.length - 1;
-                // A real DB fact (nobody below them in this chain), not
-                // an array position — stays correct regardless of which
-                // lines are pending/completed/filtered.
-                const isSeller = Number(p.previous_tier_percentage) === 0;
+                // A real DB fact, not an array position — stays correct
+                // regardless of which lines are pending/completed/filtered.
+                const isSeller = p.payee_id === detailGroup.registration?.submitted_by;
 
                 // The tree always shows the whole real chain — a line
                 // that doesn't match the active status tab is dimmed
@@ -462,6 +481,11 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
                       <p className="text-[11px] text-[#a0abbb] italic mb-1.5">
                         {isSeller ? (
                           <>Made the sale — earns their full {Number(p.tier_percentage)}% {roleLabel(p.role)} rate</>
+                        ) : Number(p.previous_tier_percentage) === 0 ? (
+                          <>
+                            Nobody below them earns on this sale — full {Number(p.tier_percentage)}% {roleLabel(p.role)} rate
+                            {p.splitCount > 1 && <>, shared equally {p.splitCount} ways = {Number(p.commission_percentage)}% each</>}
+                          </>
                         ) : (
                           <>
                             {roleLabel(p.role)} rate {Number(p.tier_percentage)}% − {p.previousRoleLabel} rate {Number(p.previous_tier_percentage)}% ={' '}
@@ -498,7 +522,7 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
                           </span>
                           {isPending && canApprove && (
                             <button
-                              onClick={() => handleMarkPaid(p.id)}
+                              onClick={() => askMarkPaid(p)}
                               disabled={markingId === p.id}
                               className="gradient-gold text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center gap-1.5"
                             >
@@ -512,6 +536,39 @@ export default function PayoutsPage({ currentUserRole }: PayoutsPageProps = {}) 
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Mark Paid confirmation ---------- */}
+      {payingLine && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="mark-paid-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-5">
+            <h3 id="mark-paid-title" className="text-lg font-bold text-[#0f1d33]">Mark this payout as paid?</h3>
+            <div className="mt-4 rounded-lg border border-[#e8ecf2] bg-[#f7f8fa] p-4">
+              <p className="text-2xl font-bold text-[#0f1d33]">{formatCurrency(Number(payingLine.amount))}</p>
+              <p className="text-sm text-[#0f1d33] mt-1">
+                to <span className="font-semibold">{payingLine.payee?.full_name || 'Unknown'}</span> ({roleLabel(payingLine.role)})
+              </p>
+              <p className="text-xs text-[#5a6a82] mt-2">
+                {payingLine.s_new_registrations?.s_projects?.name || 'Unknown project'} · {payingLine.s_new_registrations?.plot_size_sqyd} sq.yd · Customer: {payingLine.s_new_registrations?.customer_name || '—'}
+              </p>
+            </div>
+            <label className="mt-4 flex items-start gap-2.5 cursor-pointer text-sm text-[#0f1d33]">
+              <input type="checkbox" checked={transferTicked} onChange={(e) => setTransferTicked(e.target.checked)} disabled={markingId !== null} className="mt-0.5 w-4 h-4 accent-[#c4a55a] shrink-0" />
+              I have checked the name and amount, and the money has been transferred.
+            </label>
+            <p className="text-xs text-red-600 mt-2">This cannot be undone.</p>
+            {payError && <p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg p-2.5">{payError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" autoFocus onClick={() => setPayingLine(null)} disabled={markingId !== null} className="px-4 py-2 rounded-lg border border-[#e8ecf2] text-sm font-semibold text-[#5a6a82] hover:bg-[#f3f5f8] transition-colors disabled:opacity-50">
+                Go back
+              </button>
+              <button type="button" onClick={handleMarkPaid} disabled={!transferTicked || markingId !== null} className="gradient-gold text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5">
+                {markingId !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                Yes, mark as paid
+              </button>
             </div>
           </div>
         </div>

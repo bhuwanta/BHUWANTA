@@ -10,7 +10,6 @@ export function ModuleCard({
   mod,
   icon: Icon,
   onUpdate,
-  excludeBottomTier,
   includeAdminPeers,
   audience = 'sales',
   dependsOn,
@@ -21,10 +20,6 @@ export function ModuleCard({
   mod: any;
   icon: LucideIcon;
   onUpdate: () => void;
-  /** Drops the lowest-ranked sales tier (LIA/LA) from the toggle list —
-   * for a module whose whole point is acting on a downline, offering it
-   * to the one tier that never has one is a dead option. */
-  excludeBottomTier?: boolean;
   /** Who this module can be toggled for. 'sales' (default) is the
    * sales cascade; 'customer' is the Customer role alone (its own
    * pages); 'adminPeers' is Company + Governing Council alone (Payouts,
@@ -40,10 +35,9 @@ export function ModuleCard({
    * modules (User Management, Passwords) don't need this — IT/CEO/GC
    * already get unconditional access as admin peers (§2 peer rule) at
    * the actual page/action level, so toggling would do nothing. But a
-   * few modules (Visualize Hierarchy, Bulk Change Passwords) only
-   * unconditionally exempt IT itself — CEO/GC still have to be
-   * explicitly enabled here like any sales-tier role, same as this
-   * session's live-verified Director test for Bulk Change Passwords. */
+   * few modules (Visualize Hierarchy) only unconditionally exempt IT
+   * itself — CEO/GC still have to be explicitly enabled here like any
+   * sales-tier role. */
   includeAdminPeers?: boolean;
   /** Shows the lowest sales tier (Land Advisor) but locked OFF, with an
    * info note on why. User Management: if that tier could create users,
@@ -133,14 +127,14 @@ export function ModuleCard({
       setLockedRows(locked);
       // A locked bottom tier is drawn separately (always off), so it's
       // never a toggle and can never be saved as on.
-      const roles = excludeBottomTier || lockBottomTier ? order.slice(0, -1) : order;
+      const roles = lockBottomTier ? order.slice(0, -1) : order;
       const adminPeerRoles = includeAdminPeers
         ? fixedLabelsRes.data.filter((r) => r.role_code === 'ceo' || r.role_code === 'governing_council').map((r) => ({ id: r.role_code, label: r.label }))
         : [];
       if (includeOperationManager) adminPeerRoles.push({ id: 'operation_manager', label: labelOf('operation_manager') });
       setToggleableRoles([...adminPeerRoles, ...roles.map((r) => ({ id: r.role_code, label: r.label }))]);
     });
-  }, [excludeBottomTier, includeAdminPeers, audience, lockBottomTier, lockedAdminRoles, mod.module_name, includeOperationManager]);
+  }, [includeAdminPeers, audience, lockBottomTier, lockedAdminRoles, mod.module_name, includeOperationManager]);
 
   useEffect(() => {
     if (!dependsOn) {

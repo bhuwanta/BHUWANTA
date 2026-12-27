@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { IndianRupee, Loader2, CheckCircle2, AlertCircle, Ban, Search, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
+import { IndianRupee, Loader2, CheckCircle2, AlertCircle, Search, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 import { getMyRegistrationsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/customer-registrations';
-import { markPaymentPaidAction, cancelRegistrationAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/actions';
+import { markPaymentPaidAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/actions';
 import { STATUS_LABEL } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/status-badges';
 
 const PAGE_SIZE = 10;
@@ -46,17 +46,6 @@ export default function PaymentPage() {
     setBusyId(null);
   };
 
-  const handleCancel = async (id: string) => {
-    const confirmed = window.confirm("Decline this payment? This cancels the registration and cannot be undone. Once you've paid, it can no longer be cancelled here.");
-    if (!confirmed) return;
-    setBusyId(id);
-    setMessage(null);
-    const res = await cancelRegistrationAction(id);
-    setMessage(res.success ? { type: 'success', text: res.message! } : { type: 'error', text: res.error! });
-    if (res.success) load();
-    setBusyId(null);
-  };
-
   const byStatus = statusFilter === 'all' ? registrations : registrations.filter((r) => r.status === statusFilter);
   const q = searchQuery.trim().toLowerCase();
   const filtered = q
@@ -74,7 +63,7 @@ export default function PaymentPage() {
             <IndianRupee className="w-6 h-6 text-[#c4a55a]" />
             Payment
           </h1>
-          <p className="text-[#5a6a82] text-sm mt-1">Every booking of yours, with its payment status — confirm payment before a registration can be finalized.</p>
+          <p className="text-[#5a6a82] text-sm mt-1">Every booking of yours, with its payment status — confirm payment before a registration can be finalized. To cancel a booking, contact the person who sold it to you.</p>
         </div>
         <div className="relative shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5a6a82]" />
@@ -182,14 +171,6 @@ export default function PaymentPage() {
                     <td className="py-2.5 px-3 text-right align-top">
                       {canAct ? (
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleCancel(reg.id)}
-                            disabled={busyId === reg.id}
-                            className="text-red-500 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            Cancel
-                          </button>
                           <button
                             onClick={() => handlePay(reg.id)}
                             disabled={busyId === reg.id}

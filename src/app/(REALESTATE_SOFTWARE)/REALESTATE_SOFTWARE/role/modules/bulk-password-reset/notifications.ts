@@ -7,7 +7,9 @@
 // reachable only from server code that already holds a client.
 
 import { createServiceClient } from '@/lib/supabase/server'
+import { fetchByIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 import { sendPasswordChangedEmail } from '@/lib/emails/resend'
+import { getSetPasswordUrl } from '@/lib/site-url'
 
 /** Every real login email for a set of profile ids, paginated past
  * Supabase's 1000-per-call listUsers cap — same reasoning as
@@ -37,14 +39,10 @@ export async function getAuthEmailMap(supabaseAdmin: ReturnType<typeof createSer
   return map
 }
 
-/** Emails everyone in `succeededIds` their new password directly (an
- * Email/Password block, at the sender's explicit request — this used to
- * withhold the password and say "ask your admin", not anymore). Shared
- * between anything that runs a bulk password reset; today that's only
- * the streaming route (api/bulk-password-reset/route.ts), which calls
- * this via next/server's after(), once the reset itself has already
- * responded to the caller — Resend's own pace shouldn't hold up
- * confirming the actual password change succeeded.
+/** Emails everyone in `succeededIds` a private link to choose their own
+ * password (see sendPasswordChangedEmail for why not the password).
+ * Called by the bulk reset route after every password change is done, so
+ * Resend's own pace never holds those up.
  *
  * Resend's send endpoint allows 10 req/s (confirmed live against this
  * project's key); 2 concurrent here is comfortably under that. The real
@@ -53,11 +51,11 @@ export async function getAuthEmailMap(supabaseAdmin: ReturnType<typeof createSer
  * hundreds of real recipients can exhaust that outright, in which case
  * the remaining sends fail individually below rather than affecting the
  * password changes that already succeeded. */
-export async function sendBulkPasswordChangeNotifications(supabaseAdmin: ReturnType<typeof createServiceClient>, succeededIds: string[], newPassword: string) {
+export async function sendBulkPasswordChangeNotifications(supabaseAdmin: ReturnType<typeof createServiceClient>, succeededIds: string[]) {
   if (succeededIds.length === 0) return
   try {
     const [{ data: profiles }, emailById] = await Promise.all([
-      supabaseAdmin.from('s_realestate_users').select('id, full_name').in('id', succeededIds),
+      fetchByIds(succeededIds, (ids) => supabaseAdmin.from('s_realestate_users').select('id, full_name').in('id', ids)),
       getAuthEmailMap(supabaseAdmin, succeededIds),
     ])
     const nameById = new Map<string, string>()
@@ -71,7 +69,9 @@ export async function sendBulkPasswordChangeNotifications(supabaseAdmin: ReturnT
           const email = emailById.get(id)
           if (!email) return
           try {
-            await sendPasswordChangedEmail(email, nameById.get(id) || '', newPassword)
+            const { data, error } = await supabaseAdmin.auth.admin.generateLink({ type: 'recovery', email, options: { redirectTo: getSetPasswordUrl() } })
+            if (error || !data?.properties?.action_link) throw error || new Error('No link returned')
+            await sendPasswordChangedEmail(email, nameById.get(id) || '', data.properties.action_link)
           } catch (e) {
             console.error(`Error sending password-changed email to ${email}:`, e)
           }

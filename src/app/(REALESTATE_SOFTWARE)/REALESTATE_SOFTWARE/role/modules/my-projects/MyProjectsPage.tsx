@@ -13,9 +13,7 @@ export default function MyProjectsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   // Which project's real, already-fetched documents are showing in the
-  // popup right now — null means closed. The Map action alongside it
-  // has no destination wired up yet (no functionality for now), so it's
-  // deliberately left inert rather than faked.
+  // popup right now — null means closed.
   const [docsProjectId, setDocsProjectId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,13 +106,25 @@ export default function MyProjectsPage() {
                       <td className="p-3 text-sm text-[#0f1d33] font-medium whitespace-nowrap">{formatPrice(project.mrp_default)}/sq.yd</td>
                       <td className="p-3">
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            title="Map view — coming soon"
-                            disabled
-                            className="p-2 rounded-lg border border-[#e8ecf2] text-[#a0abbb] cursor-not-allowed shrink-0"
-                          >
-                            <MapPin className="w-4 h-4" />
-                          </button>
+                          {project.google_maps_url ? (
+                            <a
+                              href={project.google_maps_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open in Google Maps"
+                              className="p-2 rounded-lg border border-[#e8ecf2] text-[#c4a55a] hover:bg-[#f3f5f8] transition-colors shrink-0"
+                            >
+                              <MapPin className="w-4 h-4" />
+                            </a>
+                          ) : (
+                            <button
+                              title="No map link added for this project yet"
+                              disabled
+                              className="p-2 rounded-lg border border-[#e8ecf2] text-[#a0abbb] cursor-not-allowed shrink-0"
+                            >
+                              <MapPin className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             onClick={() => setDocsProjectId(project.id)}
                             title="Documents"

@@ -58,8 +58,11 @@ export default function RegistrationStatusPage() {
                   {cancelled ? (
                     <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 p-3 rounded-lg">
                       <Ban className="w-4 h-4 shrink-0" />
-                      Cancelled on {reg.cancelled_at ? new Date(reg.cancelled_at).toLocaleDateString() : '—'}.
-                      {reg.refund_status === 'pending' && ' A refund is pending.'}
+                      <div>
+                        Cancelled on {reg.cancelled_at ? new Date(reg.cancelled_at).toLocaleDateString() : '—'}.
+                        {reg.refund_status === 'pending' && ' A refund is pending.'}
+                        {reg.refund_status === 'completed' && ' Your money has been refunded.'}
+                      </div>
                     </div>
                   ) : (
                     <div className="flex items-center">

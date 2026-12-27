@@ -173,36 +173,6 @@ export async function updateSession(request: NextRequest) {
   // cookies) against S_realestate_users' "Users can view own profile" RLS
   // policy (auth.uid() = id) — deliberately NOT the service-role client,
   // since that requires a Node `require()` that Edge middleware can't run.
-  // Bulk password reset lives under role/it/modules for file
-  // organization (it's an it/modules capability, same family as the
-  // Visualize Hierarchy module), but — unlike everything else under
-  // role/it/* — it's reachable by any authenticated, active role, not
-  // just IT: a sales-tier role gets in once IT switches the "Bulk
-  // Change Passwords" module on for them. The segment-based check below
-  // can't express that (it only sees segment[3] === 'it', with no idea
-  // this one path is different), so it's special-cased here — skipping
-  // the coarse "must be IT" guard for this one path, not all of
-  // role/it/*. The REAL, fine-grained decision (IT gets everyone,
-  // everyone else only their own downline if enabled) is
-  // requireBulkPasswordAccess() inside the route itself; this is only
-  // the same "authenticated and active" floor every other role/* route
-  // already gets.
-  if (request.nextUrl.pathname === '/REALESTATE_SOFTWARE/role/it/modules/bulk-password-reset') {
-    const loginUrl = request.nextUrl.clone()
-    loginUrl.pathname = '/REALESTATE_SOFTWARE/login'
-
-    if (!user) {
-      return NextResponse.redirect(loginUrl)
-    }
-
-    const { data: profile } = await supabase.from('s_realestate_users').select('is_active').eq('id', user.id).maybeSingle()
-    if (!profile || !profile.is_active) {
-      return NextResponse.redirect(loginUrl)
-    }
-
-    return supabaseResponse
-  }
-
   if (request.nextUrl.pathname.startsWith('/REALESTATE_SOFTWARE/role/')) {
     const segment = request.nextUrl.pathname.split('/')[3]
     // Falls back to the raw segment itself for any role not in the
@@ -232,7 +202,8 @@ export async function updateSession(request: NextRequest) {
         .eq('id', user.id)
         .maybeSingle()
 
-      if (!profile || !expectedRoles.includes(profile.role) || !profile.is_active) {
+      const roleAllowed = expectedRoleEntry === ANY_STAFF ? !!profile?.role && profile.role !== 'customer' : expectedRoles.includes(profile?.role)
+      if (!profile || !roleAllowed || !profile.is_active) {
         return NextResponse.redirect(loginUrl)
       }
     }
@@ -240,6 +211,10 @@ export async function updateSession(request: NextRequest) {
 
   return supabaseResponse
 }
+
+/** Every role except Customer, including sales roles created later on the
+ * Roles & Commission page, which a fixed list would lock out. */
+const ANY_STAFF = 'any_staff'
 
 const REALESTATE_ROLE_BY_PATH_SEGMENT: Record<string, string | string[]> = {
   it: 'it',
@@ -256,7 +231,7 @@ const REALESTATE_ROLE_BY_PATH_SEGMENT: Record<string, string | string[]> = {
   // doesn't do — it stays the coarse layer (authenticated + active),
   // and the page's own guard plus getHierarchyChildrenAction's
   // requireCanViewHierarchy enforce the real module rule.
-  hierarchy: ['it', 'ceo', 'governing_council', 'operation_manager', 'director', 'sr_core', 'core', 'gm', 'agm', 'rm', 'lio', 'lia'],
+  hierarchy: ANY_STAFF,
   // Same reasoning as 'hierarchy' above. IT and Operation Manager can
   // always open this (the per-transaction "Visualize" button on the
   // Payouts page); any other role can open it ONLY with ?scope=mine
@@ -266,7 +241,7 @@ const REALESTATE_ROLE_BY_PATH_SEGMENT: Record<string, string | string[]> = {
   // getMySaleLineageAction's own re-derivation of the caller enforce the
   // real rule: scope=mine only ever returns THAT caller's own payout
   // line, never anyone else's.
-  'payouts-visualize': ['it', 'ceo', 'governing_council', 'operation_manager', 'director', 'sr_core', 'core', 'gm', 'agm', 'rm', 'lio', 'lia'],
+  'payouts-visualize': ANY_STAFF,
   GoverningCouncil: 'governing_council',
   OperationManager: 'operation_manager',
   Customer: 'customer',

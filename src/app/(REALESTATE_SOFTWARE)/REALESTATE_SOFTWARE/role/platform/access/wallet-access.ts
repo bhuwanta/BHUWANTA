@@ -24,7 +24,11 @@ export async function requireCanViewWallet() {
   if (!governed) return { ok: true as const, caller }
 
   const supabaseAdmin = createServiceClient()
-  const { data } = await supabaseAdmin.from('s_modules').select('enabled_roles').eq('module_key', 'wallet').maybeSingle()
+  const { data, error } = await supabaseAdmin.from('s_modules').select('enabled_roles').eq('module_key', 'wallet').maybeSingle()
+  if (error) {
+    console.error('Error checking the wallet module:', error)
+    return { ok: false as const, error: 'Could not check your access. Please try again.' }
+  }
   if (data && !((data.enabled_roles as string[]) || []).includes(caller.role)) {
     return { ok: false as const, error: 'The My Wallet module is not enabled for your role.' }
   }

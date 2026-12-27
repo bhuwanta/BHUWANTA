@@ -18,6 +18,8 @@ import {
   Search,
   Users,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   createAreaAction,
@@ -41,10 +43,12 @@ import {
 import SearchableSelect from "@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/SearchableSelect";
 import MultiSelectFilter from "@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/MultiSelectFilter";
 
+const PROJECTS_PER_PAGE = 10;
+
 type Message = { type: "success" | "error"; text: string } | null;
 
 interface AreasProjectsPageProps {
-  /** Only IT/CEO/Governing Council pass true (see requireManagePermission
+  /** Only IT and Company (ceo) pass true (see requireManagePermission
    * in actions.ts, which enforces the same rule server-side regardless of
    * this prop — this only controls whether the create/edit/delete/upload
    * UI renders at all). Every other role gets a read-only browse view. */
@@ -137,6 +141,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
   const [bulkDeletingAreas, setBulkDeletingAreas] = useState(false);
   const [areaSearchQuery, setAreaSearchQuery] = useState("");
   const [projectSearchQuery, setProjectSearchQuery] = useState("");
+  const [projectPage, setProjectPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<Message>(null);
 
@@ -156,6 +161,10 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     fetchData();
   }, []);
+
+  // Sales roles aren't sent which Directors a project has.
+  const showDirectors =
+    canManage || projects.some((p) => p.s_director_projects);
 
   const resetProjectForm = () => {
     setProjectName("");
@@ -260,9 +269,13 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
   const handleBulkDeleteProjects = async () => {
     const ids = [...projectDeleteIds];
     if (ids.length === 0) return;
+    // Named, because some may have been ticked on another page.
+    const names = ids
+      .map((id) => projects.find((p) => p.id === id)?.name || "Unknown")
+      .join("\n");
     if (
       !window.confirm(
-        `Delete ${ids.length} project${ids.length === 1 ? "" : "s"}? This cannot be undone.\n\nProjects that already have registrations will be skipped.`,
+        `Delete ${ids.length} project${ids.length === 1 ? "" : "s"}? This cannot be undone.\n\n${names}\n\nProjects that already have registrations will be skipped.`,
       )
     )
       return;
@@ -327,12 +340,14 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
       googleMapsUrl: projectGoogleMapsUrl.trim() || undefined,
       basePrice: basePrice ? parseFloat(basePrice) : undefined,
       mrpDefault: mrpDefault ? parseFloat(mrpDefault) : undefined,
-      directorIds: selectedDirectorIds,
     };
 
     const res = editingProjectId
       ? await updateProjectAction(editingProjectId, payload)
-      : await createProjectAction(payload);
+      : await createProjectAction({
+          ...payload,
+          directorIds: selectedDirectorIds,
+        });
 
     if (res.success) {
       setMessage({ type: "success", text: res.message! });
@@ -354,9 +369,6 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
     setBasePrice(project.base_price != null ? String(project.base_price) : "");
     setMrpDefault(
       project.mrp_default != null ? String(project.mrp_default) : "",
-    );
-    setSelectedDirectorIds(
-      (project.s_director_projects || []).map((dp: any) => dp.director_id),
     );
     setMessage(null);
     setIsProjectModalOpen(true);
@@ -431,6 +443,18 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
       );
     });
 
+  const totalProjectPages = Math.max(
+    1,
+    Math.ceil(filteredProjects.length / PROJECTS_PER_PAGE),
+  );
+  // Deleting the last project on the last page leaves that page gone.
+  const currentProjectPage = Math.min(projectPage, totalProjectPages);
+  const firstProjectIndex = (currentProjectPage - 1) * PROJECTS_PER_PAGE;
+  const pagedProjects = filteredProjects.slice(
+    firstProjectIndex,
+    firstProjectIndex + PROJECTS_PER_PAGE,
+  );
+
   return (
     <div className="space-y-6">
       {message && !isAreaModalOpen && !isProjectModalOpen && (
@@ -454,7 +478,10 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                   label="Areas"
                   options={areas.map((a) => a.name)}
                   selected={selectedAreaNames}
-                  onChange={setSelectedAreaNames}
+                  onChange={(names) => {
+                    setSelectedAreaNames(names);
+                    setProjectPage(1);
+                  }}
                 />
               </div>
               <div className="relative w-full sm:w-72">
@@ -463,7 +490,10 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                   type="text"
                   placeholder="Search projects, location..."
                   value={projectSearchQuery}
-                  onChange={(e) => setProjectSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setProjectSearchQuery(e.target.value);
+                    setProjectPage(1);
+                  }}
                   className="w-full bg-white border border-[#e8ecf2] rounded-lg pl-9 pr-3 py-2 text-sm text-[#0f1d33] focus:outline-none focus:ring-1 focus:ring-[#1e3a5f]"
                 />
               </div>
@@ -546,8 +576,8 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                           <input
                             type="checkbox"
                             checked={
-                              filteredProjects.length > 0 &&
-                              filteredProjects.every((p) =>
+                              pagedProjects.length > 0 &&
+                              pagedProjects.every((p) =>
                                 projectDeleteIds.has(p.id),
                               )
                             }
@@ -555,7 +585,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                               const checked = e.target.checked;
                               setProjectDeleteIds((prev) => {
                                 const next = new Set(prev);
-                                filteredProjects.forEach((p) =>
+                                pagedProjects.forEach((p) =>
                                   checked ? next.add(p.id) : next.delete(p.id),
                                 );
                                 return next;
@@ -563,7 +593,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                             }}
                             disabled={bulkDeletingProjects}
                             className="w-4 h-4 accent-[#c4a55a] cursor-pointer"
-                            title="Select all shown"
+                            title="Select all on this page"
                           />
                         </th>
                       )}
@@ -571,12 +601,12 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                       <th className="p-3">Area / Project</th>
                       <th className="p-3">Base Price</th>
                       <th className="p-3">MRP (Default)</th>
-                      <th className="p-3">Director(s)</th>
+                      {showDirectors && <th className="p-3">Director(s)</th>}
                       {canManage && <th className="p-3 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e8ecf2]">
-                    {filteredProjects.map((project, index) => (
+                    {pagedProjects.map((project, index) => (
                       <tr
                         key={project.id}
                         className={`transition-colors ${projectDeleteIds.has(project.id) ? "bg-red-50/60" : "hover:bg-[#f7f8fa]"}`}
@@ -601,7 +631,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                           </td>
                         )}
                         <td className="p-3 align-top text-center text-sm text-[#5a6a82]">
-                          {index + 1}
+                          {firstProjectIndex + index + 1}
                         </td>
                         <td className="p-3 align-top">
                           <div className="flex flex-col items-start gap-1">
@@ -621,7 +651,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                                 href={project.google_maps_url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="flex items-center gap-1 text-xs text-[#5a6a82] hover:text-[#c4a55a] transition-colors"
+                                className="flex items-center gap-1 text-xs font-semibold text-[#c4a55a] hover:underline"
                                 title="Open in Google Maps"
                               >
                                 <MapPin className="w-3.5 h-3.5" />
@@ -636,7 +666,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                         <td className="p-3 align-top text-sm text-[#0f1d33] font-medium whitespace-nowrap">
                           {formatPrice(project.mrp_default)}
                         </td>
-                        <td className="p-3 align-top">
+                        {showDirectors && <td className="p-3 align-top">
                           <button
                             onClick={() => openDirectorsModal(project)}
                             className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-[#e8ecf2] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8] transition-colors whitespace-nowrap"
@@ -653,7 +683,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                               {(project.s_director_projects || []).length}
                             </span>
                           </button>
-                        </td>
+                        </td>}
                         {canManage && (
                           <td className="p-3 align-top text-right whitespace-nowrap">
                             <button
@@ -679,6 +709,38 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
               </div>
             )}
           </div>
+          {!loadingData && filteredProjects.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e8ecf2] px-5 py-3 text-sm text-[#5a6a82]">
+              <p>
+                Showing {firstProjectIndex + 1}–
+                {firstProjectIndex + pagedProjects.length} of{" "}
+                {filteredProjects.length}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  onClick={() => setProjectPage(currentProjectPage - 1)}
+                  disabled={currentProjectPage === 1}
+                  className="p-2 rounded-lg border border-[#e8ecf2] bg-white text-black hover:bg-[#f3f5f8] disabled:opacity-40 disabled:hover:bg-white transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="font-semibold text-[#0f1d33] px-1">
+                  Page {currentProjectPage} of {totalProjectPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  onClick={() => setProjectPage(currentProjectPage + 1)}
+                  disabled={currentProjectPage === totalProjectPages}
+                  className="p-2 rounded-lg border border-[#e8ecf2] bg-white text-black hover:bg-[#f3f5f8] disabled:opacity-40 disabled:hover:bg-white transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -931,11 +993,17 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
 
             <div className="overflow-y-auto flex-1">
               {(() => {
-                // View-only roles see just who's assigned; managers see
-                // every Director so they can add as well as remove.
-                const source = canManage
+                // View-only roles see just who's assigned, from the project
+                // itself; managers see every Director so they can add as
+                // well as remove.
+                const source: { id: string; full_name: string }[] = canManage
                   ? directors
-                  : directors.filter((d) => directorsDraft.includes(d.id));
+                  : (directorsProject.s_director_projects || []).map(
+                      (dp: any) => ({
+                        id: dp.director_id,
+                        full_name: dp.s_realestate_users?.full_name || "Unnamed",
+                      }),
+                    );
                 const q = directorSearch.trim().toLowerCase();
                 const visible = q
                   ? source.filter((d) =>
@@ -943,7 +1011,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                     )
                   : source;
 
-                if (directors.length === 0)
+                if (canManage && directors.length === 0)
                   return (
                     <p className="px-4 py-8 text-center text-sm text-[#5a6a82]">
                       No Director accounts exist yet.
@@ -966,24 +1034,31 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                         <li key={director.id}>
                           <button
                             type="button"
-                            disabled={!canManage}
+                            role={canManage ? "switch" : undefined}
+                            aria-checked={canManage ? assigned : undefined}
+                            disabled={!canManage || savingDirectors}
                             onClick={() => toggleDirectorDraft(director.id)}
                             className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${canManage ? "hover:bg-[#f3f5f8] cursor-pointer" : "cursor-default"}`}
                           >
                             <span className="text-sm font-medium text-[#0f1d33] truncate">
                               {director.full_name}
                             </span>
-                            {assigned ? (
+                            {/* The whole row is the switch. View-only roles
+                                can't change it, so they get a plain label. */}
+                            {canManage ? (
+                              <span
+                                aria-hidden="true"
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${assigned ? "bg-emerald-500" : "bg-[#a0abbb]"}`}
+                              >
+                                <span
+                                  className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${assigned ? "translate-x-6" : "translate-x-1"}`}
+                                />
+                              </span>
+                            ) : (
                               <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
                                 <CheckCircle2 className="w-3 h-3" />
                                 Assigned
                               </span>
-                            ) : (
-                              canManage && (
-                                <span className="shrink-0 text-[11px] font-semibold text-[#1e3a5f]">
-                                  + Add
-                                </span>
-                              )
                             )}
                           </button>
                         </li>
@@ -1119,6 +1194,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                   <input
                     type="number"
                     step="0.01"
+                    min="0.01"
                     value={basePrice}
                     onChange={(e) => setBasePrice(e.target.value)}
                     placeholder="e.g. 8000"
@@ -1138,6 +1214,7 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
                   <input
                     type="number"
                     step="0.01"
+                    min="0.01"
                     value={mrpDefault}
                     onChange={(e) => setMrpDefault(e.target.value)}
                     placeholder="e.g. 20000"
@@ -1147,40 +1224,44 @@ function ProjectsTab({ canManage }: { canManage: boolean }) {
               </div>
             </div>
 
-            <div className="mb-6">
-              <label className="block text-sm font-semibold text-[#0f1d33] mb-2 flex justify-between">
-                <span>Assign Director(s)</span>
-                <span className="text-[#5a6a82] font-normal text-xs">
-                  {selectedDirectorIds.length} selected
-                </span>
-              </label>
-              {directors.length === 0 ? (
-                <div className="bg-[#f3f5f8] border border-[#e8ecf2] p-4 rounded-lg text-[#5a6a82] text-sm">
-                  No Director accounts exist yet — assign later once one is
-                  created.
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {directors.map((director) => {
-                    const selected = selectedDirectorIds.includes(director.id);
-                    return (
-                      <button
-                        key={director.id}
-                        type="button"
-                        onClick={() => toggleDirectorSelection(director.id)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all border ${
-                          selected
-                            ? "bg-[#0f1d33] text-white border-[#0f1d33]"
-                            : "bg-white text-[#5a6a82] border-[#e8ecf2] hover:border-[#c4a55a]"
-                        }`}
-                      >
-                        {director.full_name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            {/* Create only: an existing project's Directors are changed from
+                its own Directors popup. */}
+            {!editingProjectId && (
+              <div className="mb-6">
+                <label className="block text-sm font-semibold text-[#0f1d33] mb-2 flex justify-between">
+                  <span>Assign Director(s)</span>
+                  <span className="text-[#5a6a82] font-normal text-xs">
+                    {selectedDirectorIds.length} selected
+                  </span>
+                </label>
+                {directors.length === 0 ? (
+                  <div className="bg-[#f3f5f8] border border-[#e8ecf2] p-4 rounded-lg text-[#5a6a82] text-sm">
+                    No Director accounts exist yet — assign later once one is
+                    created.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {directors.map((director) => {
+                      const selected = selectedDirectorIds.includes(director.id);
+                      return (
+                        <button
+                          key={director.id}
+                          type="button"
+                          onClick={() => toggleDirectorSelection(director.id)}
+                          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all border ${
+                            selected
+                              ? "bg-[#0f1d33] text-white border-[#0f1d33]"
+                              : "bg-white text-[#5a6a82] border-[#e8ecf2] hover:border-[#c4a55a]"
+                          }`}
+                        >
+                          {director.full_name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex justify-end gap-3">
               <button

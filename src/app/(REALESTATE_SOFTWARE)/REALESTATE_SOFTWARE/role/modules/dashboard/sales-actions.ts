@@ -2,7 +2,8 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { getDownlineIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { teamMembersQuery, teamRegistrationsQuery } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { ROLE_LABELS, getSalesRoleOrder } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 
@@ -25,16 +26,17 @@ export async function getSalesDashboardStatsAction() {
     }
 
     const supabaseAdmin = createServiceClient()
-    const downlineIds = await getDownlineIds(supabaseAdmin, caller.id)
-    const scopeIds = [caller.id, ...downlineIds]
 
     const [usersRes, registrationsRes, rateRes] = await Promise.all([
-      downlineIds.length > 0 ? supabaseAdmin.from('s_realestate_users').select('role').in('id', downlineIds) : Promise.resolve({ data: [] as any[] }),
-      supabaseAdmin.from('s_new_registrations').select('status').in('submitted_by', scopeIds),
+      fetchAllRows(() => teamMembersQuery(supabaseAdmin, caller.id, 'id, role')),
+      fetchAllRows(() => teamRegistrationsQuery(supabaseAdmin, caller.id, 'id, status')),
       // The caller's own tier % (§3a) — their full rate on a sale they
       // close themselves, before any upline's marginal-difference cut.
       supabaseAdmin.from('s_commission_rates').select('percentage').eq('role', caller.role).maybeSingle(),
     ])
+
+    if (usersRes.error) throw usersRes.error
+    if (registrationsRes.error) throw registrationsRes.error
 
     const commissionPercentage = rateRes.data ? Number(rateRes.data.percentage) : null
 
@@ -63,7 +65,7 @@ export async function getSalesDashboardStatsAction() {
     // number, it never adds the three counts itself.
     const totalRegistrations = registrationCounts.pending_registration + registrationCounts.registration_done + registrationCounts.cancelled
 
-    return { success: true, downlineCount: downlineIds.length, usersByRole, registrationCounts, totalRegistrations, commissionPercentage }
+    return { success: true, downlineCount: usersRes.data.length, usersByRole, registrationCounts, totalRegistrations, commissionPercentage }
   } catch (error: any) {
     console.error('Error fetching sales dashboard stats:', error)
     return { success: false, downlineCount: 0, usersByRole: [], registrationCounts: { pending_registration: 0, registration_done: 0, cancelled: 0 }, totalRegistrations: 0, commissionPercentage: null as number | null }

@@ -10,12 +10,13 @@
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { createServiceClient } from '@/lib/supabase/server'
 import { isSalesRole, isOperationManager } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { fetchByIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 import { isMissingTableError, isModuleEnabledFor, getVisiblePendingRegistrationIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/registrations-scope'
 
 /** Registration Status. IT and the Operation Manager always see it —
  * their company-wide oversight view (§7d). Company, Governing Council and
  * the sales tiers have it while IT keeps the module switched on for them
- * (sales tiers see only their own subtree). */
+ * (Governing Council and sales tiers see only their own line). */
 export async function requireCanViewRegistrations() {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated, or your account is inactive.' }
@@ -80,11 +81,11 @@ export async function getPendingRegistrationCountAction() {
     if (pendingIds === null) return { success: true, count: 0 }
     if (pendingIds.length === 0) return { success: true, count: 0 }
 
-    const { data: reads, error: readsError } = await supabaseAdmin
+    const { data: reads, error: readsError } = await fetchByIds(pendingIds, (ids) => supabaseAdmin
       .from('s_registration_reads')
       .select('registration_id')
       .eq('user_id', caller.id)
-      .in('registration_id', pendingIds)
+      .in('registration_id', ids), 'registration_id')
 
     if (readsError) {
       // Table missing (migration 006 not applied yet) — fall back to the

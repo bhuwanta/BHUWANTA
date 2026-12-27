@@ -3,9 +3,9 @@ import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { ROLE_LABELS, getSalesRoleOrder } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { ROLE_LABELS, getSalesRoleOrder, isAdminPeer } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
-import { getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { teamMembersQuery, teamRegistrationsQuery } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 
 /** CEO/GC earn commission (§3a); IT doesn't, so IT's dashboard skips
  * this call entirely (see AdminDashboard.tsx). Deliberately takes no
@@ -43,7 +43,8 @@ export async function getAdminDashboardStatsAction() {
     // Module gate: hiding the nav link isn't enough — a crafted
     // direct call to this action must fail the same way.
     const _mod = await requirePageModule('dashboard')
-    if (!_mod.ok) return { totalUsers: 0, totalAreas: 0, totalProjects: 0, usersByRole: [], registrationCounts: { pending_registration: 0, registration_done: 0, cancelled: 0 }, commissionPercentage: null } as any
+    // Company-wide counts: only the roles that have the admin dashboard.
+    if (!_mod.ok || !isAdminPeer(_mod.caller.role)) return { totalUsers: 0, totalAreas: 0, totalProjects: 0, usersByRole: [], registrationCounts: { pending_registration: 0, registration_done: 0, cancelled: 0 }, commissionPercentage: null } as any
     const caller = await verifyCaller()
     const supabaseAdmin = createServiceClient()
 
@@ -66,6 +67,15 @@ export async function getAdminDashboardStatsAction() {
       registration_done: doneRes.count || 0,
       cancelled: cancelledRes.count || 0,
     };
+    // Governing Council counts only sales made in their own line.
+    if (caller?.role === 'governing_council') {
+      const { data: teamSales, error } = await fetchAllRows(() => teamRegistrationsQuery(supabaseAdmin, caller.id, 'id, status', { assigned: true }))
+      if (error) throw error
+      const countOf = (status: string) => teamSales.filter((r: any) => r.status === status).length
+      registrationCounts.pending_registration = countOf('pending_registration')
+      registrationCounts.registration_done = countOf('registration_done')
+      registrationCounts.cancelled = countOf('cancelled')
+    }
 
     // Present in a stable, meaningful order (admin peers first, then the
     // real sales-tier cascade top-to-bottom — built-in + any
@@ -98,11 +108,11 @@ export async function getAdminDashboardStatsAction() {
     // Management) — never the roles above or beside it.
     let roleCounts: { count: number | null }[]
     if (caller?.role === 'governing_council') {
-      const treeIds = await getVisibleTreeIds(supabaseAdmin, caller)
+      const { data, error } = await fetchAllRows(() => teamMembersQuery(supabaseAdmin, caller.id, 'id, role', { assigned: true }))
+      if (error) throw error
       const byRole = new Map<string, number>()
-      for (let i = 0; i < treeIds.length; i += 200) {
-        const { data } = await supabaseAdmin.from('s_realestate_users').select('role').in('id', treeIds.slice(i, i + 200))
-        for (const r of data || []) byRole.set((r as any).role, (byRole.get((r as any).role) || 0) + 1)
+      for (const r of data) {
+        byRole.set((r as any).role, (byRole.get((r as any).role) || 0) + 1)
       }
       roleCounts = roleOrder.map((role) => ({ count: byRole.get(role) || 0 }))
     } else {

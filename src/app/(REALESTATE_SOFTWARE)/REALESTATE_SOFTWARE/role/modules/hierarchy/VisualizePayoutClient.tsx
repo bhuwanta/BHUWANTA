@@ -25,6 +25,8 @@ interface VisualizePayoutClientProps {
 export default function VisualizePayoutClient({ registrationId, scope = 'all' }: VisualizePayoutClientProps) {
   const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
   const [expandPath, setExpandPath] = useState<string[]>([]);
+  // Only these people are drawn: this page is about one sale.
+  const [saleIds, setSaleIds] = useState<Set<string>>(new Set());
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [rootId, setRootId] = useState<string | null>(null);
   const [financials, setFinancials] = useState<SaleFinancials | null>(null);
@@ -45,6 +47,7 @@ export default function VisualizePayoutClient({ registrationId, scope = 'all' }:
           // Only the viewer's own node is a "payee" here — the rest of
           // the branch is structure, not money.
           setHighlightIds(new Set([res.rootId]));
+          setSaleIds(new Set([res.rootId, ...res.expandPath, ...(res.sellerId ? [res.sellerId] : [])]));
           setExpandPath(res.expandPath);
           setSellerId(res.sellerId);
           setRootId(res.rootId);
@@ -57,6 +60,7 @@ export default function VisualizePayoutClient({ registrationId, scope = 'all' }:
         const res = await getPayoutLineageForRegistrationAction(registrationId);
         if (res.success && res.sellerId) {
           setHighlightIds(new Set([res.sellerId, ...res.payeeIds]));
+          setSaleIds(new Set(res.saleIds));
           setExpandPath(res.expandPath);
           setSellerId(res.sellerId);
           setFinancials(res.financials);
@@ -78,11 +82,11 @@ export default function VisualizePayoutClient({ registrationId, scope = 'all' }:
           {saleInfo ? (
             <p className="text-xs text-[#5a6a82] leading-tight truncate hidden md:block">
               {saleInfo.sellerName} sold {saleInfo.plotSize} sq.yd at {saleInfo.projectName}
-              {scope === 'mine' ? ' — your own position and everything below it.' : ' — green shows who got paid.'}
+              {scope === 'mine' ? ' — from you down to the seller.' : ' — green shows who sold it and who got paid.'}
             </p>
           ) : (
             <p className="text-xs text-[#5a6a82] leading-tight truncate hidden md:block">
-              {scope === 'mine' ? 'Your own position on this sale, and everything below it.' : 'Green shows who got paid on this sale.'}
+              {scope === 'mine' ? 'From you down to the seller on this sale.' : 'Green shows who made this sale and who got paid.'}
             </p>
           )}
         </div>
@@ -101,7 +105,7 @@ export default function VisualizePayoutClient({ registrationId, scope = 'all' }:
             </p>
           </div>
         ) : (
-          <HierarchyGraph highlightIds={highlightIds} expandPath={expandPath} sellerId={sellerId || undefined} financials={financials} rootId={rootId} />
+          <HierarchyGraph onlyIds={saleIds} highlightIds={highlightIds} expandPath={expandPath} sellerId={sellerId || undefined} financials={financials} rootId={rootId} />
         )}
       </div>
     </div>

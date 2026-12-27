@@ -2,7 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { isAdminPeer, getSalesRoleOrder } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { getSalesRoleOrder } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { removeRoleFromAllModulesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/module-maintenance'
 
 /** Client-callable wrapper around permissions.ts's getSalesRoleOrder —
@@ -51,7 +51,7 @@ const FIXED_ROLES = ['it', 'ceo', 'governing_council', 'operation_manager', 'cus
  * role_definitions row is deleted so a role never exists half-created. */
 export async function createSalesRoleAction(input: { label: string; percentage: number; insertAfterRoleCode: string | null }) {
   try {
-    const verified = await requireAdminPeer();
+    const verified = await requireRateManager();
     if (!verified.ok) return { success: false, error: verified.error };
 
     const label = input.label.trim()
@@ -118,7 +118,24 @@ export async function createSalesRoleAction(input: { label: string; percentage: 
       return { success: false, error: 'Failed to set the commission rate — the new role was not created.' }
     }
 
-    return { success: true, message: `Created "${label}" at ${input.percentage}%.`, roleCode }
+    // Start with the same pages as the role next to it (the one above, or
+    // the one below when this is the new top). Without this every page is
+    // switched off for the new role until IT ticks each module.
+    const neighbour = input.insertAfterRoleCode ?? rows[0]?.role_code
+    const { data: moduleRows, error: modulesError } = await supabaseAdmin.from('s_modules').select('id, enabled_roles')
+    const copied = await Promise.all(
+      (moduleRows || [])
+        .filter((m: any) => ((m.enabled_roles as string[]) || []).includes(neighbour))
+        .map((m: any) => supabaseAdmin.from('s_modules').update({ enabled_roles: [...new Set([...(m.enabled_roles as string[]), roleCode])] }).eq('id', m.id))
+    )
+    const copyError = modulesError || copied.find((r: any) => r.error)?.error
+    if (copyError) console.error('Error copying page access to new role:', copyError)
+
+    return {
+      success: true,
+      message: `Created "${label}" at ${input.percentage}%.${copyError ? ' Its pages could not be switched on — ask IT to do it on the Modules page.' : ''}`,
+      roleCode,
+    }
   } catch (error: any) {
     console.error('Error creating sales role:', error)
     return { success: false, error: error.message || 'Failed to create role.' }
@@ -135,7 +152,7 @@ export async function createSalesRoleAction(input: { label: string; percentage: 
  * rows, so there's nothing here to rename them to yet. */
 export async function renameSalesRoleAction(roleCode: string, newLabel: string) {
   try {
-    const verified = await requireAdminPeer();
+    const verified = await requireRateManager();
     if (!verified.ok) return { success: false, error: verified.error };
 
     const label = newLabel.trim()
@@ -153,44 +170,40 @@ export async function renameSalesRoleAction(roleCode: string, newLabel: string) 
 }
 
 /** Lists commission rates for the signed-in caller. The Company (ceo)
- * rate is confidential: it is only ever returned to the Company role
- * itself — every other role (IT, Governing Council, ...) gets the list
- * without it, and `canSeeCompany` tells the page not to draw that row. */
+ * rate is confidential, so only IT and the Company get anything: they are
+ * the only roles with the Roles & Commission page. */
 export async function getCommissionRatesAction() {
   try {
     const caller = await verifyCaller()
-    if (!caller || caller.role === 'customer') return { success: false, data: [], canSeeCompany: false }
-    const canSeeCompany = caller.role === 'ceo'
+    if (!caller || (caller.role !== 'it' && caller.role !== 'ceo')) return { success: false, data: [] }
 
     const supabaseAdmin = createServiceClient()
-    let query = supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('s_commission_rates')
       .select('role, percentage, updated_by, updated_at, updater:s_realestate_users!updated_by(full_name)')
-    if (!canSeeCompany) query = query.neq('role', 'ceo')
-    const { data, error } = await query
 
     if (error) throw error
-    return { success: true, data: data || [], canSeeCompany }
+    return { success: true, data: data || [] }
   } catch (error: any) {
     console.error('Error fetching commission rates:', error)
-    return { success: false, data: [], canSeeCompany: false }
+    return { success: false, data: [] }
   }
 }
 
-/** §2 peer rule: writable by it/ceo/governing_council only. Verified
+/** Rates and roles are writable by IT and Company (ceo) only. Verified
  * against the real session (not a client-supplied role) — see
  * ../../auth.ts's verifyCaller for why that matters. */
-async function requireAdminPeer() {
+async function requireRateManager() {
   const caller = await verifyCaller()
-  if (!caller || !isAdminPeer(caller.role)) {
-    return { ok: false as const, error: 'Only IT, CEO, or Governing Council can manage commission rates.' };
+  if (!caller || (caller.role !== 'it' && caller.role !== 'ceo')) {
+    return { ok: false as const, error: 'Only IT Admin and Company can manage commission rates.' };
   }
   return { ok: true as const, id: caller.id };
 }
 
 export async function updateCommissionRateAction(role: string, percentage: number) {
   try {
-    const verified = await requireAdminPeer();
+    const verified = await requireRateManager();
     if (!verified.ok) return { success: false, error: verified.error };
 
     if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
@@ -218,7 +231,7 @@ export async function updateCommissionRateAction(role: string, percentage: numbe
  * SQL insert if a row is ever missing. */
 export async function createCommissionRateAction(role: string, percentage: number) {
   try {
-    const verified = await requireAdminPeer();
+    const verified = await requireRateManager();
     if (!verified.ok) return { success: false, error: verified.error };
 
     if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
@@ -251,7 +264,7 @@ export async function createCommissionRateAction(role: string, percentage: numbe
  * not just this page. The UI makes the caller confirm explicitly. */
 export async function deleteCommissionRateAction(role: string) {
   try {
-    const verified = await requireAdminPeer();
+    const verified = await requireRateManager();
     if (!verified.ok) return { success: false, error: verified.error };
 
     const supabaseAdmin = createServiceClient()

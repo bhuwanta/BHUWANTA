@@ -3,22 +3,55 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { syncAreasProjectsFromSanity, getSanityId, rememberSanityDeletion } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/areas-projects/sanity-sync'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { isAdminPeer } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { isAdminPeer, isSalesRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 
 /** Areas & Projects is viewable by every non-Customer role (IT through
- * LIA), but only IT/CEO/Governing Council — the same admin-peer set that
- * already manages everything else in this app — can create/edit/delete
- * an Area, Project, or document. The page itself hides that UI for
+ * LIA), but only IT and Company (ceo) can create/edit/delete an Area,
+ * Project, or document. Everyone else, Governing Council included, is
+ * view-only. The page itself hides that UI for
  * everyone else, but a Server Action is a directly POST-able endpoint
  * regardless of which page rendered the button that calls it, so the
  * real gate has to live here. */
 async function requireManagePermission() {
   const caller = await verifyCaller()
-  if (!caller || !isAdminPeer(caller.role)) {
-    return { success: false as const, error: 'Only IT, CEO, or Governing Council can manage Areas & Projects.' }
+  if (!caller || (caller.role !== 'it' && caller.role !== 'ceo')) {
+    return { success: false as const, error: 'Only IT Admin and Company can manage Areas & Projects.' }
   }
   return null
+}
+
+/** Prices are optional, but one that is given must be a real amount: Base
+ * Price is what every commission is worked out from. */
+function priceError(input: { basePrice?: number; mrpDefault?: number }): string | null {
+  for (const [label, value] of [['Base Price', input.basePrice], ['Default MRP', input.mrpDefault]] as const) {
+    if (value != null && (!Number.isFinite(value) || value <= 0)) return `${label} must be more than 0, or left empty.`
+  }
+  return null
+}
+
+/** Makes `directorIds` a Project's exact Director list. New links are
+ * added before old ones are removed, so a failure part-way can leave an
+ * extra Director but never a Project with none, which nobody could sell. */
+async function replaceProjectDirectors(supabaseAdmin: ReturnType<typeof createServiceClient>, projectId: string, directorIds: string[]) {
+  const wanted = [...new Set(directorIds)]
+  const { data: current, error: readError } = await supabaseAdmin.from('s_director_projects').select('director_id').eq('project_id', projectId)
+  if (readError) throw readError
+  const linked = new Set<string>((current || []).map((r: any) => r.director_id as string))
+
+  const added = wanted.filter((id) => !linked.has(id))
+  if (added.length > 0) {
+    const { error } = await supabaseAdmin
+      .from('s_director_projects')
+      .upsert(added.map((directorId) => ({ project_id: projectId, director_id: directorId })), { onConflict: 'project_id,director_id', ignoreDuplicates: true })
+    if (error) throw error
+  }
+
+  const removed = [...linked].filter((id) => !wanted.includes(id))
+  if (removed.length > 0) {
+    const { error } = await supabaseAdmin.from('s_director_projects').delete().eq('project_id', projectId).in('director_id', removed)
+    if (error) throw error
+  }
 }
 
 export async function createAreaAction(name: string) {
@@ -154,6 +187,8 @@ export async function createProjectAction(input: {
     if (!input.areaId) {
       return { success: false, error: 'A Project must belong to exactly one Area.' }
     }
+    const invalidPrice = priceError(input)
+    if (invalidPrice) return { success: false, error: invalidPrice }
 
     const supabaseAdmin = createServiceClient()
 
@@ -217,7 +252,6 @@ export async function updateProjectAction(
     googleMapsUrl?: string
     basePrice?: number
     mrpDefault?: number
-    directorIds?: string[]
   }
 ) {
   const denied = await requireManagePermission()
@@ -226,6 +260,8 @@ export async function updateProjectAction(
     if (!input.areaId) {
       return { success: false, error: 'A Project must belong to exactly one Area.' }
     }
+    const invalidPrice = priceError(input)
+    if (invalidPrice) return { success: false, error: invalidPrice }
 
     const supabaseAdmin = createServiceClient()
 
@@ -243,18 +279,6 @@ export async function updateProjectAction(
 
     if (updateError) throw updateError
 
-    // Replace director assignments wholesale — simpler and safe at this
-    // scale than diffing add/remove.
-    await supabaseAdmin.from('s_director_projects').delete().eq('project_id', projectId)
-    if (input.directorIds && input.directorIds.length > 0) {
-      const mappings = input.directorIds.map((directorId) => ({ project_id: projectId, director_id: directorId }))
-      const { error: mapError } = await supabaseAdmin.from('s_director_projects').insert(mappings)
-      if (mapError) {
-        console.error('Error re-assigning directors:', mapError)
-        return { success: false, error: 'Project updated, but failed to update Director assignments.' }
-      }
-    }
-
     return { success: true, message: 'Project updated successfully.' }
   } catch (error: any) {
     console.error('Error updating project:', error)
@@ -263,10 +287,9 @@ export async function updateProjectAction(
 }
 
 /** Replaces a Project's Director assignments only, without touching any
- * of its other fields. updateProjectAction could do this, but it demands
- * the full project payload (name/area/prices), so driving it from a
- * directors-only dialog would mean echoing those values back and risking
- * clobbering an edit someone else made in between. */
+ * of its other fields. This is the only way an existing Project's Directors
+ * change: updateProjectAction leaves them alone, so saving a price or a
+ * name can't undo an assignment someone else made in between. */
 export async function setProjectDirectorsAction(projectId: string, directorIds: string[]) {
   const denied = await requireManagePermission()
   if (denied) return denied
@@ -276,17 +299,8 @@ export async function setProjectDirectorsAction(projectId: string, directorIds: 
     const { data: project } = await supabaseAdmin.from('s_projects').select('id, name').eq('id', projectId).maybeSingle()
     if (!project) return { success: false, error: 'Project not found.' }
 
-    // Same wholesale replace as updateProjectAction — simpler and safe
-    // at this scale than diffing adds/removes.
-    const { error: deleteError } = await supabaseAdmin.from('s_director_projects').delete().eq('project_id', projectId)
-    if (deleteError) throw deleteError
-
     const unique = Array.from(new Set(directorIds))
-    if (unique.length > 0) {
-      const mappings = unique.map((directorId) => ({ project_id: projectId, director_id: directorId }))
-      const { error: insertError } = await supabaseAdmin.from('s_director_projects').insert(mappings)
-      if (insertError) throw insertError
-    }
+    await replaceProjectDirectors(supabaseAdmin, projectId, unique)
 
     return {
       success: true,
@@ -355,7 +369,13 @@ export async function getProjectsAction() {
       .order('name', { ascending: true })
 
     if (error) throw error
-    return { success: true, data: data || [] }
+    // Directors sit above the other sales roles, who never see the people
+    // above them, so which Directors a project has is left out for them.
+    const projects: any[] = data || []
+    if (isSalesRole(_m.caller.role)) {
+      return { success: true, data: projects.map(({ s_director_projects: _directors, ...project }) => project) }
+    }
+    return { success: true, data: projects }
   } catch (error) {
     console.error('Error fetching projects:', error)
     return { success: false, data: [] }

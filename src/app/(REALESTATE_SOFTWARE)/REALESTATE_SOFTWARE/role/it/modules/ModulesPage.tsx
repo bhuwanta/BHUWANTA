@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Blocks, Users, Key, Network, KeyRound, ClipboardPlus, ClipboardList, Wallet, LayoutDashboard, Map, Landmark, Settings, Building2, IndianRupee, FileText, Phone } from 'lucide-react';
-import { getModulesAction, ensurePasswordsModuleExists, ensureUserManagementModuleExists, ensureHierarchyModuleExists, ensureBulkPasswordResetModuleExists, ensureNewRegistrationModuleExists, ensureRegistrationStatusModuleExists, ensureWalletModuleExists, ensurePageModulesExist } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
+import { Blocks, Users, Key, Network, ClipboardPlus, ClipboardList, Wallet, LayoutDashboard, Map, Landmark, Settings, Building2, IndianRupee, FileText, Phone } from 'lucide-react';
+import { getModulesAction, ensurePasswordsModuleExists, ensureUserManagementModuleExists, ensureHierarchyModuleExists, ensureNewRegistrationModuleExists, ensureRegistrationStatusModuleExists, ensureWalletModuleExists, ensurePageModulesExist } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/actions';
 import { ModuleCard } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/ModuleCard';
 import MfaModeCard from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/MfaModeCard';
 import { CustomerModuleGroup } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/it/modules/CustomerModuleGroup';
@@ -24,7 +24,6 @@ export default function ModulesPage() {
     await ensurePasswordsModuleExists();
     await ensureUserManagementModuleExists();
     await ensureHierarchyModuleExists();
-    await ensureBulkPasswordResetModuleExists();
     await ensureNewRegistrationModuleExists();
     await ensureRegistrationStatusModuleExists();
     await ensureWalletModuleExists();
@@ -93,23 +92,6 @@ export default function ModulesPage() {
               includeOperationManager
             />
           )}
-          {modules.find((m) => m.module_key === 'bulk_password_reset') && (
-            <ModuleCard
-              mod={modules.find((m) => m.module_key === 'bulk_password_reset')}
-              icon={KeyRound}
-              onUpdate={loadModules}
-              // The bottom-most sales tier (LIA/LA) has no downline —
-              // nobody for a bulk reset to reach — so it's left off the
-              // toggle list entirely, same reasoning as User Management
-              // not existing for that tier at all.
-              excludeBottomTier
-              // requireBulkPasswordAccess only exempts IT unconditionally
-              // — Company and Governing Council need to be explicitly
-              // enabled here too (their downline then resolves to
-              // everyone below them in the chain).
-              includeAdminPeers
-            />
-          )}
           {modules.find((m) => m.module_key === 'new_registration') && (
             <ModuleCard mod={modules.find((m) => m.module_key === 'new_registration')} icon={ClipboardPlus} onUpdate={loadModules} includeAdminPeers />
           )}
@@ -141,6 +123,7 @@ export default function ModulesPage() {
                 m.module_key !== 'passwords' &&
                 m.module_key !== 'user_management' &&
                 m.module_key !== 'hierarchy_visualizer' &&
+                // IT only now, so its old switch is not shown.
                 m.module_key !== 'bulk_password_reset' &&
                 m.module_key !== 'new_registration' &&
                 m.module_key !== 'registration_status' &&

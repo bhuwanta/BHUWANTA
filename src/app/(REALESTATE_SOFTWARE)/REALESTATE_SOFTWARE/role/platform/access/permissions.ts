@@ -100,8 +100,13 @@ function salesRank(role: RealEstateRole): number {
   return SALES_RANK_ORDER.indexOf(role);
 }
 
+/** The roles outside the sales line. Every other role code is a sales
+ * tier: the 8 built-in ones, or one created on Roles & Commission, which
+ * refuses these five codes. */
+const FIXED_ROLES: readonly RealEstateRole[] = [...ADMIN_PEER_ROLES, 'operation_manager', 'customer'];
+
 export function isSalesRole(role: RealEstateRole): boolean {
-  return salesRank(role) !== -1;
+  return !!role && !FIXED_ROLES.includes(role);
 }
 
 /** A row from S_role_definitions — one sales-tier role (built-in or

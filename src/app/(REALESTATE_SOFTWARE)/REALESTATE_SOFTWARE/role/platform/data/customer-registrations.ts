@@ -2,7 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { computePool } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
+import { customerTotal } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
 
 /** HIERARCHY.md §9: every Customer Dashboard section (Dashboard, Payment,
  * Registration Status, Contact) is really just a different view over the
@@ -18,7 +18,7 @@ export async function getMyRegistrationsAction() {
     const { data, error } = await supabaseAdmin
       .from('s_new_registrations')
       .select(`
-        id, plot_size_sqyd, mrp_at_submission, status, payment_status,
+        id, plot_size_sqyd, mrp_at_submission, final_total_amount, status, payment_status,
         submitted_at, registration_done_at, cancelled_at, refund_status,
         payment_rejected_at, payment_rejection_note,
         s_areas ( name ),
@@ -30,12 +30,11 @@ export async function getMyRegistrationsAction() {
 
     if (error) throw error
 
-    // What the customer owes (plot size × MRP) computed here, server-side
-    // (reusing commission.ts's precise-decimal multiplication helper), so
-    // no client component ever multiplies these two DB values itself.
+    // What the customer owes, worked out here so no client component does
+    // any money math itself.
     const withTotals = (data || []).map((reg: any) => ({
       ...reg,
-      totalAmount: computePool(Number(reg.plot_size_sqyd), Number(reg.mrp_at_submission)),
+      totalAmount: customerTotal(reg),
     }))
 
     return { success: true, data: withTotals }

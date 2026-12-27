@@ -9,15 +9,16 @@ import { getWingLineageAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOF
  * Two modes, one page:
  *  - no focusUserId: the whole company, auto-expanded (the original view).
  *  - focusUserId set (?focus=<id> from the User Management actions column):
- *    the same graph, expanded straight down to that one person and
- *    highlighting them.
+ *    the same graph, showing only that person (highlighted) and the
+ *    people above them they report to (lineOnly). When it is the viewer
+ *    themselves ("Show Hierarchy Tree"), their own team below instead.
  *
  * There is deliberately no text breadcrumb of the reporting line. The
  * chart already draws it — including deactivated people, greyed and
  * dashed — so repeating it as a row of text above was duplicate
  * information taking up vertical space the graph wanted.
  */
-export default function HierarchyPageClient({ focusUserId }: { focusUserId?: string }) {
+export default function HierarchyPageClient({ focusUserId, lineOnly }: { focusUserId?: string; lineOnly?: boolean }) {
   const [loading, setLoading] = useState(Boolean(focusUserId));
   const [expandPath, setExpandPath] = useState<string[]>([]);
   const [name, setName] = useState<string | null>(null);
@@ -71,7 +72,7 @@ export default function HierarchyPageClient({ focusUserId }: { focusUserId?: str
 
       <div className="flex-1 min-h-0">
         {focusUserId ? (
-          !loading && !error && <HierarchyGraph expandPath={expandPath} highlightIds={highlightIds} expandBelowId={focusUserId} />
+          !loading && !error && <HierarchyGraph expandPath={expandPath} highlightIds={highlightIds} expandBelowId={focusUserId} lineOnly={lineOnly} />
         ) : (
           <HierarchyGraph autoExpandAll />
         )}

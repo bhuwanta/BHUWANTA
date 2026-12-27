@@ -27,5 +27,6 @@ export default async function HierarchyPage({
     if (!moduleStatus.isEnabled) redirect('/REALESTATE_SOFTWARE/login');
   }
 
-  return <HierarchyPageClient focusUserId={focus} />;
+  // Someone else's row: just who they report to. Your own: your whole team.
+  return <HierarchyPageClient focusUserId={focus} lineOnly={Boolean(focus) && focus !== caller.id} />;
 }

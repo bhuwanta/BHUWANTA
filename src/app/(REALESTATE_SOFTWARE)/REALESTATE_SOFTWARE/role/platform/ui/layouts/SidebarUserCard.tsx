@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getMyIdentityAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/identity-action';
 
-/** Signed-in user's name/email and role, shown just above Sign Out. */
+/** Signed-in user's name and role, shown just above Sign Out. */
 export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel: string; isCollapsed: boolean }) {
   const [identity, setIdentity] = useState<{ fullName: string | null; email: string | null } | null>(null);
 
@@ -13,7 +13,7 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
 
   const primary = identity?.fullName || identity?.email || '';
   const initial = (primary || roleLabel).charAt(0).toUpperCase();
-  const tooltip = [identity?.fullName, identity?.email, `Role: ${roleLabel}`].filter(Boolean).join('\n');
+  const tooltip = [identity?.fullName, `Role: ${roleLabel}`].filter(Boolean).join('\n');
 
   if (isCollapsed) {
     return (
@@ -27,7 +27,6 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
   // A value too long for the sidebar shrinks its font to fit — never cut off.
   const rows: { label: string; value: string; valueClass: string }[] = [
     ...(identity?.fullName ? [{ label: 'Name', value: identity.fullName, valueClass: 'font-semibold text-[#1e3a5f]' }] : []),
-    ...(identity?.email ? [{ label: 'Email', value: identity.email, valueClass: 'text-[#5a6a82]' }] : []),
     { label: 'Role', value: roleLabel, valueClass: 'font-bold text-[#c4a55a]' },
   ];
 
@@ -46,23 +45,42 @@ export default function SidebarUserCard({ roleLabel, isCollapsed }: { roleLabel:
   );
 }
 
-/** One line of text that shrinks its font (12px down to 8px) until it fits
- * the available width, so it is never wrapped or cut off with "…". */
+/** One line of text that shrinks its font (from 12px) until it fits
+ * the available width. Re-fits when the width changes (sidebar opening) and
+ * once web fonts have loaded, since both change how much room the text needs.
+ * Always one line: it never wraps and is never cut off. */
 function FitText({ text, className }: { text: string; className: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [size, setSize] = useState(12);
-
-  useLayoutEffect(() => {
-    setSize(12);
-  }, [text]);
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && el.scrollWidth > el.clientWidth && size > 8) setSize((s) => s - 0.5);
-  }, [size, text]);
+    if (!el) return;
+    let active = true;
+
+    const fit = () => {
+      if (!active) return;
+      el.style.fontSize = '12px';
+      // Exact widths: scrollWidth rounds, which hides part-pixel overflow.
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const needed = range.getBoundingClientRect().width;
+      const available = el.getBoundingClientRect().width - 1;
+      if (needed <= available || available <= 0) return;
+      el.style.fontSize = `${Math.floor(((12 * available) / needed) * 4) / 4}px`;
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    document.fonts?.ready.then(fit);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [text]);
 
   return (
-    <span ref={ref} className={`block whitespace-nowrap overflow-hidden ${className}`} style={{ fontSize: `${size}px` }}>
+    <span ref={ref} className={`block min-w-0 leading-4 whitespace-nowrap ${className}`}>
       {text}
     </span>
   );

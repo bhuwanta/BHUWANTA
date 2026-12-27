@@ -495,6 +495,7 @@ export default function NewRegistrationPage() {
                   <input
                     type="number"
                     step="0.01"
+                    min="0.01"
                     required
                     value={finalTotalAmount}
                     onChange={(e) => setFinalTotalAmount(e.target.value)}

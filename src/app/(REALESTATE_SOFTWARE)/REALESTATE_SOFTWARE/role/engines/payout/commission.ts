@@ -90,13 +90,10 @@ export function computePool(plotSizeSqyd: number, basePricePerSqyd: number): num
  * form's "Final MRP Customer Should Pay", which is filled in as a total
  * (what a seller actually negotiates with a customer), not a rate, but
  * is stored as mrp_at_submission for parity with base_price_at_submission
- * and because computePool(plotSize, mrp_at_submission) is how every
- * downstream reader (the customer portal's Total Amount) reconstructs
- * it. Same paisa-safe integer approach as computePool, run in reverse —
- * computePool(plotSizeSqyd, computeRatePerSqyd(total, plotSizeSqyd))
- * reproduces `total` exactly for any total/plotSize that are themselves
- * already whole-paisa/whole-centi-sqyd values (true for every real
- * input here — plot size is DECIMAL(10,2), totals are whole rupees). */
+ * and shown as the sale's rate. Same paisa-safe integer approach as
+ * computePool, run in reverse. The rate is rounded to 2 decimals, so
+ * multiplying it back can be some rupees off the total: read the total
+ * with customerTotal below, never by reversing this. */
 export function computeRatePerSqyd(totalAmount: number, plotSizeSqyd: number): number {
   const plotSizeCenti = Math.round(plotSizeSqyd * 100);
   if (plotSizeCenti <= 0) return 0;
@@ -104,6 +101,14 @@ export function computeRatePerSqyd(totalAmount: number, plotSizeSqyd: number): n
   // rate×100 (paise) = (total×100 paise) × 100 / (plotSize×100 centi-sqyd)
   const ratePaise = Math.round((totalPaise * 100) / plotSizeCenti);
   return fromPaise(ratePaise);
+}
+
+/** What the customer pays for the plot: the total entered at submission
+ * (final_total_amount, migration 027). Sales from before it was stored
+ * only have the rate, so theirs is plot size × that rate. */
+export function customerTotal(sale: { plot_size_sqyd: unknown; mrp_at_submission: unknown; final_total_amount?: unknown }): number {
+  if (sale.final_total_amount != null) return Number(sale.final_total_amount);
+  return computePool(Number(sale.plot_size_sqyd), Number(sale.mrp_at_submission));
 }
 
 /** A marginal percentage should never be negative under a correctly
@@ -259,4 +264,106 @@ export function totalPayout(lines: CommissionLine[]): number {
  * exactly the highest participating tier's percentage of the pool. */
 export function totalRawPayout(lines: CommissionLine[]): number {
   return roundToPaise(lines.reduce((sum, line) => sum + line.rawAmount, 0));
+}
+
+/** Who earns on a sale and at what rates, fixed when the sale is
+ * submitted (s_new_registrations.payout_plan, migration 026) so a later
+ * change to rates, payout rules or roles never alters a sale already
+ * made. people[0] is the seller, unless `sellerEarns` is false (their
+ * earnings are switched off, so they are left out and their share passes to
+ * whoever is next above them); the rest run lowest tier first. `rates`
+ * is the whole rate table, because a peer sharing the seller's tier is
+ * measured against tiers that may not be in the chain (nextLowerRate). */
+export interface PayoutPlan {
+  version: 1;
+  sellerEarns: boolean;
+  people: { id: string; role: RealEstateRole }[];
+  rates: CommissionRatesMap;
+  /** Roles whose cut is divided equally among their holders. */
+  splitRoles: string[];
+}
+
+export type PlannedPayout = CommissionLine & { id: string };
+
+/** Guards a plan read back from the database: a damaged one must stop the
+ * payout, never quietly pay fewer people. */
+export function isPayoutPlan(value: unknown): value is PayoutPlan {
+  const plan = value as PayoutPlan | null;
+  return (
+    !!plan &&
+    plan.version === 1 &&
+    typeof plan.sellerEarns === 'boolean' &&
+    Array.isArray(plan.people) &&
+    (plan.people.length > 0 || !plan.sellerEarns) &&
+    plan.people.every((p) => typeof p?.id === 'string' && typeof p?.role === 'string') &&
+    !!plan.rates &&
+    typeof plan.rates === 'object' &&
+    Object.values(plan.rates).every((rate) => typeof rate === 'number' && Number.isFinite(rate)) &&
+    Array.isArray(plan.splitRoles)
+  );
+}
+
+/** Every payout a plan produces for a pool, each matched to its person. */
+export function computePlannedPayouts(plan: PayoutPlan, pool: number): PlannedPayout[] {
+  // Filter the seller + chain down to only roles that actually have a
+  // rate set, BEFORE calling computeCommissionBreakdown — that keeps
+  // this array's indices aligned 1:1 with the returned CommissionLine
+  // array, so ids can be zipped in by position without the two silently
+  // drifting apart if e.g. a rate was deleted (commission-rates/
+  // actions.ts's deleteCommissionRateAction) for a role mid-chain.
+  const eligible = plan.people.filter((p) => plan.rates[p.role] != null);
+  if (eligible.length === 0) return [];
+
+  const lines = computeCommissionBreakdown(
+    eligible[0].role,
+    eligible.slice(1).map((p) => p.role),
+    pool,
+    plan.rates
+  );
+
+  // Migration 013: a role scoped 'company_wide_split' (e.g. CEO) still
+  // gets one full-marginal line PER active holder out of
+  // computeCommissionBreakdown above — that function deliberately
+  // doesn't know several people share a tier (see its own doc comment).
+  // Here, those already-computed lines are divided back down equally
+  // among however many holders of that role are actually in this chain,
+  // so the group earns the tier's marginal cut once, split N ways,
+  // instead of each holder earning it in full. Re-ceils each person's
+  // own share to the next whole rupee, same rounding policy as above.
+  //
+  // The seller (always index 0) is excluded from both the count and the
+  // division: their line is a personal commission for closing the sale
+  // at their own full rate, not the role-level band their colleagues
+  // share. A CEO who sells keeps their whole 30%; the OTHER active CEOs
+  // split the 3% band between them.
+  //
+  // A seller who doesn't earn isn't in the list at all, so index 0 is then
+  // simply the lowest tier that does. Its holders are on equal footing and
+  // the full rate below them is one cut, so they share it equally too —
+  // otherwise whoever happened to come first would take all of it.
+  const hasSeller = plan.sellerEarns && eligible[0] === plan.people[0];
+  const lowestRole = hasSeller ? null : eligible[0].role;
+  const splitRoles = new Set(plan.splitRoles);
+  const roleCounts = new Map<string, number>();
+  eligible.slice(hasSeller ? 1 : 0).forEach((p) => roleCounts.set(p.role, (roleCounts.get(p.role) || 0) + 1));
+
+  // Zip ids in by position FIRST, then drop the zero-amount lines —
+  // filtering before the zip would shift every index and pay the wrong
+  // people. A line can legitimately land on 0%: a tier whose rate sits at
+  // or below the tier beneath it in this particular chain
+  // (clampNonNegative), most notably the Governing Council entry that
+  // exists purely to anchor the baseline when a CEO is the seller. Those
+  // carry no money, so writing them would just be ₹0 noise in everyone's
+  // Payouts and Wallet views.
+  return lines
+    .map((ownLine, i) => {
+      const id = eligible[i].id;
+      const line = ownLine.role === lowestRole ? lines[0] : ownLine;
+      const n = roleCounts.get(line.role) || 1;
+      const shared = line.role === lowestRole || splitRoles.has(line.role);
+      if ((hasSeller && i === 0) || !shared || n <= 1) return { ...line, id };
+      const rawAmountPaise = Math.round(line.rawAmount * 100) / n;
+      return { ...line, id, percentage: line.percentage / n, rawAmount: rawAmountPaise / 100, amount: Math.ceil(rawAmountPaise / 100) };
+    })
+    .filter((line) => line.amount > 0);
 }

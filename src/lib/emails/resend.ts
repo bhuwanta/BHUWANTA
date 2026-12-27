@@ -150,12 +150,10 @@ export async function sendSetupPasswordEmail(email: string, name: string, action
 }
 
 /** Sent after an administrator changes someone's password FOR them (the
- * bulk reset on User Management) — states who did it and hands over the
- * new credentials directly in an Email/Password block, at the sender's
- * explicit request (the alternative — a "your password changed, ask
- * your admin for the new one" email with no password in it — is what
- * this replaced). */
-export async function sendPasswordChangedEmail(email: string, name: string, newPassword: string) {
+ * bulk reset on User Management). Carries a private link to choose their
+ * own password, never the password itself: everyone in a bulk change gets
+ * the same one, so one forwarded email would open every account. */
+export async function sendPasswordChangedEmail(email: string, name: string, actionLink: string) {
   if (!resend) {
     console.warn('RESEND_API_KEY is not set. Skipping sendPasswordChangedEmail.');
     return { success: false, error: 'Resend API key missing' };
@@ -165,20 +163,12 @@ export async function sendPasswordChangedEmail(email: string, name: string, newP
     const bodyHtml = `
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Security</p>
       <h1 style="margin:0 0 16px; font-size:24px; line-height:1.3; color:#0f1d33;">Your Password Was Changed</h1>
-      <p style="margin:0 0 16px; font-size:15px; line-height:1.6; color:#5a6a82;">
-        ${name ? `Hi ${escapeHtml(name)}, ` : ''}an administrator reset your Bhuwanta account password for security reasons. Use these to sign in:
+      <p style="margin:0 0 8px; font-size:15px; line-height:1.6; color:#5a6a82;">
+        ${name ? `Hi ${escapeHtml(name)}, ` : ''}an administrator changed your Bhuwanta account password, so your old one no longer works. Choose a new password that only you know:
       </p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7f8fa; border:1px solid #e8ecf2; border-radius:10px; margin:0 0 20px;">
-        <tr>
-          <td style="padding:16px 20px;">
-            <p style="margin:0 0 6px; font-size:14px; color:#5a6a82;">Email: <strong style="color:#0f1d33;">${escapeHtml(email)}</strong></p>
-            <p style="margin:0; font-size:14px; color:#5a6a82;">Password: <strong style="color:#0f1d33; font-family: 'Courier New', monospace;">${escapeHtml(newPassword)}</strong></p>
-          </td>
-        </tr>
-      </table>
-      ${renderButton('Sign In Now', `${siteUrl}/REALESTATE_SOFTWARE/login`)}
+      ${renderButton('Choose My Password', actionLink)}
       <p style="margin:0; font-size:13px; line-height:1.6; color:#a0abbb;">
-        If you weren't expecting this, contact your administrator straight away.
+        This link works once and expires soon. If it has expired, use "Forgot password" on the sign-in page. If you weren't expecting this, contact your administrator straight away.
       </p>
     `;
     const html = renderEmailShell({

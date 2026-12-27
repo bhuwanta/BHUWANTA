@@ -4,10 +4,10 @@ import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWAR
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
-import { sendSetupPasswordEmail, sendPasswordChangedEmail } from '@/lib/emails/resend'
-import { canCreateRoleDynamic, canManageRoleDynamic, canViewRole, isAdminPeer, isOperationManager, isSalesRole, getSalesRoleOrder, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { sendSetupPasswordEmail } from '@/lib/emails/resend'
+import { canCreateRoleDynamic, canManageRoleDynamic, canViewRole, isAdminPeer, isOperationManager, isSalesRole, getSalesRoleOrder, type RealEstateRole, type SalesRoleOrderEntry } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 import { normalizePhone, validatePhone } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/phone-policy'
-import { getDownlineIds, getSubtreePendingSales, getVisibleTreeIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { getDirectReports, getDownlineIds, getSubtreePendingSales, getVisibleTreeIds, teamMembersQuery } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 import { getSetPasswordUrl } from '@/lib/site-url'
@@ -42,7 +42,8 @@ export async function checkUserManagementModuleStatusAction(role: RealEstateRole
  * letting the click through and only then bouncing off the server-side
  * guard with an alert. */
 export async function getSingletonRoleCountsAction(): Promise<{ operation_manager: number; ceo: number }> {
-  if (!(await verifyCaller())) return { operation_manager: 0, ceo: 0 }
+  const caller = await verifyCaller()
+  if (!caller || caller.role === 'customer') return { operation_manager: 0, ceo: 0 }
   const supabaseAdmin = createServiceClient()
   const [om, ceo] = await Promise.all([
     supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', 'operation_manager').eq('is_active', true),
@@ -295,24 +296,11 @@ export async function getExecutivesAction(
 
     const supabaseAdmin = createServiceClient()
 
-    let downlineIds: string[] | null = null
     if (isTreeScoped(callerRole)) {
-      // Governing Council and sales tiers: only their own tree (§4
-      // walling), never a peer's team, never anyone above them.
-      downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
-      // A Governing Council member sees their own row at the top of their
-      // tree (the "Governing Council" tab) — but never another member's.
-      if (callerRole === 'governing_council') downlineIds.push(callerId);
-      if (downlineIds.length === 0) return { success: true, data: [], count: 0 };
-
-      if (roleFilter !== 'all' && callerRole === 'governing_council') {
+      // Exactly the tabs this caller is offered.
+      if (roleFilter !== 'all') {
         const allowed = await getFilterableRolesAction(callerRole)
         if (!allowed.includes(roleFilter as RealEstateRole)) {
-          return { success: false, data: [], count: 0, error: 'Unauthorized role filter' };
-        }
-      } else if (roleFilter !== 'all') {
-        const rankOrder = await getSalesRoleOrder(supabaseAdmin)
-        if (!canCreateRoleDynamic(callerRole, roleFilter as RealEstateRole, rankOrder)) {
           return { success: false, data: [], count: 0, error: 'Unauthorized role filter' };
         }
       }
@@ -324,9 +312,15 @@ export async function getExecutivesAction(
     // fresh builder per iteration rather than one shared, already-spent
     // instance.
     const buildQuery = () => {
-      let q = supabaseAdmin
-        .from('s_realestate_users')
-        .select('id, bhuwanta_id, full_name, role, phone, parent_id, is_active, created_at', { count: 'exact' })
+      const columns = 'id, bhuwanta_id, full_name, role, phone, parent_id, is_active, created_at'
+      // Governing Council and sales tiers: only their own tree (§4
+      // walling), never a peer's team, never anyone above them. A
+      // Governing Council member also sees their own row at the top of
+      // their tree (the "Governing Council" tab), never another member's.
+      const isGc = callerRole === 'governing_council'
+      let q = isTreeScoped(callerRole)
+        ? teamMembersQuery(supabaseAdmin, callerId, columns, { self: isGc, assigned: isGc, count: 'exact' })
+        : supabaseAdmin.from('s_realestate_users').select(columns, { count: 'exact' })
       if (!isTreeScoped(callerRole)) {
         // Company/IT/Operation Manager: no tree scoping.
         if (roleFilter !== 'all') q = q.eq('role', roleFilter)
@@ -338,9 +332,8 @@ export async function getExecutivesAction(
         // The Company (role code `ceo`) account is visible only to the
         // Company itself and to IT, which manages it.
         if (!canSeeCompanyUsers(callerRole)) q = q.neq('role', 'ceo')
-      } else {
-        q = q.in('id', downlineIds!)
-        if (roleFilter !== 'all') q = q.eq('role', roleFilter)
+      } else if (roleFilter !== 'all') {
+        q = q.eq('role', roleFilter)
       }
       if (searchQuery) {
         // Strip PostgREST filter syntax so the text can't add conditions.
@@ -382,7 +375,7 @@ export async function getExecutivesAction(
       let totalCount = 0
       error = null
       for (let p = 0; ; p++) {
-        const { data: batch, error: batchError, count: batchCount } = await buildQuery().range(p * PAGE, p * PAGE + PAGE - 1)
+        const { data: batch, error: batchError, count: batchCount } = await buildQuery().order('id', { ascending: true }).range(p * PAGE, p * PAGE + PAGE - 1)
         if (batchError) { error = batchError; break }
         all.push(...(batch || []))
         totalCount = batchCount || 0
@@ -400,6 +393,7 @@ export async function getExecutivesAction(
     } else {
       const paged = await query
         .order(sortCol, { ascending: sortDir === 'asc' })
+        .order('id', { ascending: true })
         .range(from, to)
       data = paged.data
       error = paged.error
@@ -408,7 +402,7 @@ export async function getExecutivesAction(
 
     if (error) {
       console.error('Error fetching users:', error)
-      return { success: false, data: [], count: 0 }
+      return { success: false, data: [], count: 0, error: 'Could not load users. Please try again.' }
     }
 
     let finalData: any[] = (data || []).filter((u: any) => canViewRole(callerRole, u.role));
@@ -429,8 +423,55 @@ export async function getExecutivesAction(
     return { success: true, data: finalData, count: count || 0 }
   } catch (error) {
     console.error('Server action error:', error)
-    return { success: false, data: [], count: 0 }
+    return { success: false, data: [], count: 0, error: 'Could not load users. Please try again.' }
   }
+}
+
+/** Why `id` cannot be moved from `current` to `newRole`, or null if they
+ * can. Changing a role must leave the reporting line valid: everyone
+ * below a higher role, and no sale left half-way through. */
+async function roleChangeError(
+  supabaseAdmin: ReturnType<typeof createServiceClient>,
+  id: string,
+  current: { role: RealEstateRole; parent_id: string | null },
+  newRole: RealEstateRole,
+  rankOrder: SalesRoleOrderEntry[]
+): Promise<string | null> {
+  // A Director carries project and Governing Council links, and the other
+  // roles sit outside the sales line, so none of them convert by editing.
+  const convertible = (role: RealEstateRole) => role !== 'director' && isSalesRole(role)
+  if (!convertible(current.role) || !convertible(newRole)) {
+    return 'Only sales roles below Director can be switched by editing. Create a new account with the right role instead.'
+  }
+
+  const rankOf = new Map(rankOrder.map((r, i) => [r.role_code, i]))
+  const newRank = rankOf.get(newRole)
+  if (newRank === undefined) return 'That role no longer exists.'
+
+  if (current.parent_id) {
+    const { data: boss, error } = await supabaseAdmin.from('s_realestate_users').select('full_name, role').eq('id', current.parent_id).maybeSingle()
+    if (error) throw error
+    const bossRank = boss ? rankOf.get(boss.role as string) : undefined
+    if (boss && bossRank !== undefined && bossRank >= newRank) {
+      return `Their manager, ${boss.full_name || 'the person they report to'}, would not be above them in that role. Change "Reports To" first.`
+    }
+  }
+
+  // Anyone reporting to them who would no longer be below them.
+  const lowerRoles = rankOrder.slice(newRank + 1).map((r) => r.role_code)
+  let team = supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('parent_id', id).neq('role', 'customer')
+  if (lowerRoles.length > 0) team = team.not('role', 'in', `(${lowerRoles.join(',')})`)
+  const { count, error: teamError } = await team
+  if (teamError) throw teamError
+  if ((count || 0) > 0) {
+    return `${count} ${count === 1 ? 'person' : 'people'} reporting to them would not be below them in that role. Move ${count === 1 ? 'that person' : 'those people'} first.`
+  }
+
+  const pending = await getSubtreePendingSales(supabaseAdmin, id)
+  if (pending.length > 0) {
+    return `${pending.length} sale${pending.length === 1 ? ' is' : 's are'} still pending in their team. Finish or cancel ${pending.length === 1 ? 'it' : 'them'} before changing the role.`
+  }
+  return null
 }
 
 export async function updateExecutiveAction(
@@ -449,6 +490,11 @@ export async function updateExecutiveAction(
     const verified = await verifyCanChangeUsers();
     if (!verified.ok) return { success: false, error: verified.error };
     const { id: callerId, role: callerRole } = verified;
+    // Only IT and Company may edit users; the Edit button is hidden for
+    // every other role, and a direct call must be refused too.
+    if (callerRole !== 'it' && callerRole !== 'ceo') {
+      return { success: false, error: 'Only IT Admin and Company can edit users.' };
+    }
 
     const supabaseAdmin = createServiceClient()
 
@@ -466,7 +512,7 @@ export async function updateExecutiveAction(
     // bypass the singleton check in createExecutiveAction — nor turn the
     // Company account into another role and leave none behind.
     {
-      const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).maybeSingle();
+      const { data: existing } = await supabaseAdmin.from('s_realestate_users').select('role, parent_id').eq('id', id).maybeSingle();
       // Auth logins are shared with the CRM. An id without a profile here is
       // not this software's user, and its login must not be editable.
       if (!existing) return { success: false, error: 'User not found.' };
@@ -477,6 +523,10 @@ export async function updateExecutiveAction(
       }
       if ((existing.role === 'ceo') !== (data.role === 'ceo')) {
         return { success: false, error: 'The Company role cannot be changed by editing. Create a Company account from Add User instead.' };
+      }
+      if (existing.role !== data.role) {
+        const roleError = await roleChangeError(supabaseAdmin, id, existing as { role: RealEstateRole; parent_id: string | null }, data.role, rankOrder)
+        if (roleError) return { success: false, error: roleError };
       }
     }
 
@@ -577,6 +627,10 @@ export async function toggleExecutiveStatusAction(
         !canManageRoleDynamic(callerRole, statusRow.role as RealEstateRole, await getSalesRoleOrder(supabaseAdmin))) {
       return { success: false, error: 'You cannot manage this profile.' };
     }
+    // Customers are active from the start and only IT can change that.
+    if (statusRow.role === 'customer' && callerRole !== 'it') {
+      return { success: false, error: 'Only IT Admin can activate or deactivate a customer.' };
+    }
     const currentStatus = statusRow.is_active !== false
 
     if (isTreeScoped(callerRole)) {
@@ -628,6 +682,21 @@ export async function toggleExecutiveStatusAction(
       }
     }
 
+    // Nobody may be left reporting to a switched-off account: their team is
+    // moved first, in one go with the switch (moveTeamAndSwitchOffAction).
+    if (currentStatus) {
+      const reports = await getDirectReports(supabaseAdmin, id, statusRow.role as string)
+      if (reports.length > 0) {
+        const people = `${reports.length} ${reports.length === 1 ? 'person reports' : 'people report'}`
+        return {
+          success: false,
+          error: callerRole === 'it' || callerRole === 'ceo'
+            ? `${people} to them. Choose who the team moves to first.`
+            : `${people} to them. Ask IT or Company to move the team to someone else and switch them off.`,
+        };
+      }
+    }
+
     const { error } = await supabaseAdmin
       .from('s_realestate_users')
       .update({ is_active: !currentStatus })
@@ -657,7 +726,13 @@ export async function deleteExecutiveAction(
 
     const supabaseAdmin = createServiceClient()
 
-    const { data: targetUser } = await supabaseAdmin.from('s_realestate_users').select('role').eq('id', id).single();
+    // The page shows Delete to these two only; a direct call must be
+    // refused the same way.
+    if (callerRole !== 'it' && callerRole !== 'ceo') {
+      return { success: false, error: 'Only IT Admin and Company can delete users.' };
+    }
+
+    const { data: targetUser } = await supabaseAdmin.from('s_realestate_users').select('role, is_active').eq('id', id).single();
     const rankOrder = await getSalesRoleOrder(supabaseAdmin)
     if (!targetUser || !canManageRoleDynamic(callerRole, targetUser.role as RealEstateRole, rankOrder)) {
       return { success: false, error: 'You are not authorized to delete this profile.' };
@@ -669,40 +744,11 @@ export async function deleteExecutiveAction(
       return { success: false, error: 'Only IT can delete an IT Admin account.' };
     }
 
-    // Same reasoning as the deactivate guard in toggleExecutiveStatusAction
-    // — deleting is even more permanent, so the last active Operation
-    // Manager is protected here too. An inactive one (a second account
-    // already switched off) can still be deleted freely; this only
-    // blocks a delete that would leave zero ACTIVE Operation Managers.
-    if (targetUser.role === 'operation_manager') {
-      const { data: targetActive } = await supabaseAdmin.from('s_realestate_users').select('is_active').eq('id', id).single();
-      if (targetActive?.is_active) {
-        const { count } = await supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', 'operation_manager').eq('is_active', true)
-        if ((count || 0) <= 1) {
-          return { success: false, error: 'Cannot delete the last active Operation Manager — create or activate another one first.' };
-        }
-      }
-    }
-
-    // Same reasoning for the Company (ceo role) account as the deactivate
-    // guard above — only blocks deleting the last ACTIVE one. An
-    // already-inactive sole account can still be deleted, which is the
-    // only way to free the singleton slot for a fresh Company account.
-    if (targetUser.role === 'ceo') {
-      const { data: targetActive } = await supabaseAdmin.from('s_realestate_users').select('is_active').eq('id', id).single();
-      if (targetActive?.is_active) {
-        const { count } = await supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('role', 'ceo').eq('is_active', true)
-        if ((count || 0) <= 1) {
-          return { success: false, error: 'Cannot delete the last active Company account — create or activate another one first.' };
-        }
-      }
-    }
-
-    if (isTreeScoped(callerRole)) {
-      const downlineIds = await getVisibleTreeIds(supabaseAdmin, { id: callerId, role: callerRole });
-      if (!downlineIds.includes(id)) {
-        return { success: false, error: 'You can only manage people in your own downline.' };
-      }
+    // Off first, then deleted, one at a time or in bulk. This also keeps
+    // the last active Operation Manager and Company account safe: neither
+    // can be switched off (toggleExecutiveStatusAction).
+    if (targetUser.is_active !== false) {
+      return { success: false, error: 'This person is still active. Switch them off first, then delete.' };
     }
 
     if (callerId === id) {
@@ -725,6 +771,21 @@ export async function deleteExecutiveAction(
       supabaseAdmin.from('s_new_registrations').select('id', { count: 'exact', head: true }).eq('submitted_by', id),
       supabaseAdmin.from('s_sales_payouts').select('id', { count: 'exact', head: true }).eq('payee_id', id),
     ]);
+
+    // A pending sale already names who it will pay (payout_plan, migration
+    // 026). Deleting one of them would stop it from ever being completed.
+    const { count: plannedCount, error: plannedError } = await supabaseAdmin
+      .from('s_new_registrations')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending_registration')
+      .contains('payout_plan', { people: [{ id }] })
+    if (plannedError) throw plannedError
+    if ((plannedCount || 0) > 0) {
+      return {
+        success: false,
+        error: `This person is due commission on ${plannedCount} pending sale(s). Finish or cancel those first, or deactivate them instead.`,
+      };
+    }
 
     if ((downlineCount || 0) > 0) {
       return {
@@ -819,7 +880,7 @@ export async function getCreatableRolesAction(callerRole: RealEstateRole): Promi
  * set as getCreatableRolesAction, which also drives the "Add User" role
  * dropdown.
  *
- * Admin peers get a Customer tab on top of the creatable roles: customer
+ * Everyone gets a Customer tab on top of the creatable roles: customer
  * rows already come back under "All" (the query applies no role
  * exclusion for peers, and canViewRole only ever hides CEO), so this
  * just makes them reachable directly instead of buried among staff.
@@ -847,7 +908,9 @@ export async function getFilterableRolesAction(callerRole: RealEstateRole): Prom
     if (callerRole === 'governing_council') return ['governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
     return ['it', 'operation_manager', ...(canSeeCompanyUsers(callerRole) ? ['ceo'] : []), 'governing_council', ...salesRoles, 'customer'] as RealEstateRole[]
   }
-  return creatable
+  // Sales tiers: the staff roles below them, then their team's customers,
+  // who are counted under "All" and so need a tab of their own.
+  return isSalesRole(callerRole) || creatable.length > 0 ? [...creatable, 'customer'] : creatable
 }
 
 /** IT-only. A Director's real "reports to" is resolved through
@@ -916,9 +979,8 @@ export async function getReportsToCandidatesAction(userId: string) {
  * those descendants' own parent_id values are untouched and still point
  * at this person. Blocked outright (not just warned) if this person or
  * anyone in their downline has a sale sitting in pending_registration
- * right now — see getSubtreePendingSales for why that's a real, not
- * theoretical, danger. Never retroactive: only sales that reach
- * "Registration Done" after this change use the new chain. */
+ * right now — see getSubtreePendingSales. Never retroactive: only sales
+ * submitted after this change use the new chain. */
 export async function reassignReportsToAction(userId: string, newParentId: string) {
   try {
     const verified = await requireIt()

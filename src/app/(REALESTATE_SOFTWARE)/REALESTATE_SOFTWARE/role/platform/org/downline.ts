@@ -1,4 +1,4 @@
-import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { fetchAllRows, fetchByIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 // Shared s_realestate_users.parent_id tree-walking helpers — used by
 // user-management (downline scoping, §4), the commission payout engine
 // (upline chain, §3b), and the registrations/dashboard scoping for
@@ -6,24 +6,69 @@ import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 // reimplemented per caller.
 
 import { createServiceClient } from '@/lib/supabase/server'
-import { isSalesRole, getSalesRoleOrder, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
+import { isSalesRole, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 
 type ServiceClient = ReturnType<typeof createServiceClient>
 
-/** Walks parent_id downward from `rootId`, returning every descendant id
- * (the whole downline, not just direct reports) — HIERARCHY.md §4's
- * per-tier walling. Iterative BFS, not recursive SQL — the sales chain
- * is bounded (at most 8 tiers, Director→LIA). */
+/** Everyone below `rootId` by parent_id, as a query the caller can filter,
+ * sort and page (migration 025). Never fetch a team's ids just to filter
+ * by them: the list goes in the request URL and a team of several hundred
+ * makes it too long. `assigned` adds the Directors linked to a Governing
+ * Council member in s_director_gc and everyone under them; `self` adds
+ * the person themselves. `columns` must include every column you sort by
+ * (fetchAllRows sorts by id), or the database rejects the query. */
+export function teamMembersQuery(
+  supabaseAdmin: ServiceClient,
+  rootId: string,
+  columns: string,
+  options: { self?: boolean; assigned?: boolean; count?: 'exact' } = {}
+) {
+  return supabaseAdmin
+    .rpc(
+      's_team_members',
+      { root: rootId, include_self: options.self ?? false, include_assigned: options.assigned ?? false },
+      options.count ? { count: options.count } : {}
+    )
+    .select(columns)
+}
+
+/** Registrations submitted by `rootId` or anyone below them. `columns`
+ * must include every column you sort by, and `assigned` means the same,
+ * as above. */
+export function teamRegistrationsQuery(supabaseAdmin: ServiceClient, rootId: string, columns: string, options: { assigned?: boolean } = {}) {
+  return supabaseAdmin.rpc('s_team_registrations', { root: rootId, include_assigned: options.assigned ?? false }).select(columns)
+}
+
+/** Every descendant id of `rootId` (the whole downline, not just direct
+ * reports) — HIERARCHY.md §4's per-tier walling. Throws if the lookup
+ * fails: a silently short list would hide people, or let a check that
+ * depends on the full team pass when it shouldn't. */
 export async function getDownlineIds(supabaseAdmin: ServiceClient, rootId: string): Promise<string[]> {
-  const ids: string[] = []
-  let frontier = [rootId]
-  while (frontier.length > 0) {
-    const { data } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('id').in('parent_id', frontier))
-    const nextIds = (data || []).map((r: any) => r.id as string)
-    ids.push(...nextIds)
-    frontier = nextIds
-  }
-  return ids
+  const { data, error } = await fetchAllRows(() => teamMembersQuery(supabaseAdmin, rootId, 'id'))
+  if (error) throw error
+  return data.map((r: any) => r.id as string)
+}
+
+/** The staff who report straight to `personId`: everyone below Director by
+ * parent_id, and for a Governing Council member the Directors linked to
+ * them in s_director_gc (a Director's parent_id only says who created the
+ * account). Customers are not staff and are never included. Includes people
+ * who are switched off. Throws if a lookup fails. */
+export async function getDirectReports(supabaseAdmin: ServiceClient, personId: string, personRole: string): Promise<any[]> {
+  const columns = 'id, full_name, bhuwanta_id, role, is_active'
+  const { data: staff, error } = await fetchAllRows(() =>
+    supabaseAdmin.from('s_realestate_users').select(columns).eq('parent_id', personId).neq('role', 'customer').neq('role', 'director')
+  )
+  if (error) throw error
+  if (personRole !== 'governing_council') return staff
+
+  const { data: links, error: linksError } = await fetchAllRows(() => supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', personId), 1000, 'director_id')
+  if (linksError) throw linksError
+  const { data: directors, error: directorsError } = await fetchByIds(links.map((l: any) => l.director_id as string), (ids) =>
+    supabaseAdmin.from('s_realestate_users').select(columns).in('id', ids)
+  )
+  if (directorsError) throw directorsError
+  return [...directors, ...staff]
 }
 
 /** Everyone a caller may see in User Management, below them in the tree
@@ -34,19 +79,9 @@ export async function getDownlineIds(supabaseAdmin: ServiceClient, rootId: strin
  *   under those Directors — the same tree the org chart shows them.
  * Company, IT and Operation Manager are unscoped and never call this. */
 export async function getVisibleTreeIds(supabaseAdmin: ServiceClient, caller: { id: string; role: string }): Promise<string[]> {
-  const ids = new Set(await getDownlineIds(supabaseAdmin, caller.id))
-  if (caller.role === 'governing_council') {
-    const { data: links, error } = await fetchAllRows(() => supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', caller.id), 1000, 'director_id')
-    if (error) console.error('Error fetching Governing Council directors:', error)
-    for (const l of links || []) {
-      const directorId = (l as any).director_id as string
-      if (!directorId || ids.has(directorId)) continue
-      ids.add(directorId)
-      for (const id of await getDownlineIds(supabaseAdmin, directorId)) ids.add(id)
-    }
-  }
-  ids.delete(caller.id)
-  return [...ids]
+  const { data, error } = await fetchAllRows(() => teamMembersQuery(supabaseAdmin, caller.id, 'id', { assigned: caller.role === 'governing_council' }))
+  if (error) throw error
+  return data.map((r: any) => r.id as string)
 }
 
 export interface PendingSaleInfo {
@@ -60,31 +95,25 @@ export interface PendingSaleInfo {
 }
 
 /** Every 'pending_registration' sale submitted by `rootId` or anyone in
- * their downline — the exact set whose eventual payout would change if
- * `rootId` (or someone above them) gets moved to a different upline
- * right now. runCommissionPayout only runs at "Registration Done" time
- * (registrations/actions.ts), walking whatever parent_id chain exists
- * AT THAT MOMENT — not a snapshot from when the customer originally
- * bought. So a reassignment made while a sale is still sitting
- * pending_registration would silently change who gets paid on a sale
- * that already happened, with no visible warning to anyone. Used to
- * BLOCK a "Reports To" / Director→GC reassignment outright rather than
- * let that happen — see reassignReportsToAction and setDirectorGcAction. */
+ * their downline. Used to BLOCK a "Reports To" / Director→GC
+ * reassignment until those sales are finished — see
+ * reassignReportsToAction and setDirectorGcAction. Since migration 026
+ * each sale carries its own payout_plan from submission, so a move no
+ * longer changes who is paid on it; only a sale submitted before that
+ * (payout_plan is null) still depends on the live chain. */
 export async function getSubtreePendingSales(supabaseAdmin: ServiceClient, rootId: string): Promise<PendingSaleInfo[]> {
-  const downlineIds = await getDownlineIds(supabaseAdmin, rootId)
-  const scopeIds = [rootId, ...downlineIds]
-
-  const { data } = await fetchAllRows(() => supabaseAdmin
-    .from('s_new_registrations')
-    .select(
+  const { data, error } = await fetchAllRows(() => teamRegistrationsQuery(
+      supabaseAdmin,
+      rootId,
       `id, plot_size_sqyd, submitted_at, customer_name,
        s_projects ( name ),
        s_areas ( name ),
        seller:s_realestate_users!submitted_by ( full_name )`
     )
-    .in('submitted_by', scopeIds)
     .eq('status', 'pending_registration')
     .order('submitted_at', { ascending: true }))
+  // Must not read as "no pending sales": this result blocks reassignments.
+  if (error) throw error
 
   return (data || []).map((r: any) => ({
     registrationId: r.id as string,
@@ -107,7 +136,9 @@ export async function getSubtreePendingSales(supabaseAdmin: ServiceClient, rootI
 export type PayoutScope = 'chain' | 'company_wide' | 'director_assigned' | 'company_wide_split'
 
 async function getPayoutScopes(supabaseAdmin: ServiceClient): Promise<Map<string, PayoutScope>> {
-  const { data } = await supabaseAdmin.from('s_payout_rules').select('role_code, scope')
+  const { data, error } = await supabaseAdmin.from('s_payout_rules').select('role_code, scope')
+  // Must not read as "no rules": that would drop Company and Governing Council.
+  if (error) throw error
   return new Map((data || []).map((r: any) => [r.role_code as string, r.scope as PayoutScope]))
 }
 
@@ -129,9 +160,15 @@ async function getPayoutScopes(supabaseAdmin: ServiceClient): Promise<Map<string
  *  - Per person, `earns_commission`. Lets one holder stop earning while
  *    keeping their role and access. Worth knowing for a 'chain' role:
  *    excluding the only holder of a tier doesn't delete that tier's
- *    share — the gap flows up to the next tier above them.
+ *    share — the gap flows up to the next tier above them. A
+ *    switched-off account (is_active) is skipped the same way, though
+ *    switching someone off moves their team first (switch-off-actions.ts),
+ *    so normally nobody is left below one.
  *
- * The seller is always excluded by id: runCommissionPayout already puts
+ * Throws if any lookup fails or the chain loops: a chain cut short looks
+ * like a valid one and would pay the wrong people.
+ *
+ * The seller is always excluded by id: buildPayoutPlan already puts
  * them at the head of the chain, and a second row for the same person
  * would violate migration 007's UNIQUE(registration_id, payee_id) and
  * abort the entire payout insert for that sale. */
@@ -148,34 +185,42 @@ export async function getUplineChain(
   // Roles/Commissions page (migration 008) failed isSalesRole(), broke
   // the walk at that ancestor, and silently truncated everyone above
   // them out of the payout. Also gives us each role's rank for ordering
-  // the company-wide appends below.
-  const roleOrder = await getSalesRoleOrder(supabaseAdmin)
-  const salesRankOf = new Map(roleOrder.map((r, i) => [r.role_code, i]))
+  // the company-wide appends below. Read directly rather than through
+  // getSalesRoleOrder, which falls back to the built-in roles on an error
+  // and would drop a created role from the payout.
+  const { data: roleOrder, error: roleOrderError } = await supabaseAdmin.from('s_role_definitions').select('role_code').order('rank', { ascending: true })
+  if (roleOrderError) throw roleOrderError
+  const salesRankOf = new Map<string, number>((roleOrder || []).map((r: any, i: number) => [r.role_code as string, i]))
+  const salesTierCount = salesRankOf.size
   const isChainWalkable = (role: string) => salesRankOf.has(role)
 
   const chain: { id: string; role: RealEstateRole }[] = []
-  let currentId = sellerId
+  const { data: seller, error: sellerError } = await supabaseAdmin.from('s_realestate_users').select('parent_id').eq('id', sellerId).single()
+  if (sellerError) throw sellerError
+  let nextId = seller.parent_id as string | null
+  const walked = new Set<string>([sellerId])
 
-  while (true) {
-    const { data: current } = await supabaseAdmin.from('s_realestate_users').select('parent_id').eq('id', currentId).single()
-    if (!current?.parent_id) break
+  while (nextId) {
+    if (walked.has(nextId)) throw new Error('The reporting line loops back on itself.')
+    walked.add(nextId)
 
-    const { data: parent } = await supabaseAdmin
+    const { data: parent, error: parentError } = await supabaseAdmin
       .from('s_realestate_users')
-      .select('id, role, earns_commission')
-      .eq('id', current.parent_id)
+      .select('id, role, parent_id, is_active, earns_commission')
+      .eq('id', nextId)
       .single()
-    if (!parent || !isChainWalkable(parent.role as string)) break
+    if (parentError) throw parentError
+    if (!isChainWalkable(parent.role as string)) break
 
     // Keep walking past someone who is skipped, rather than stopping —
     // their own upline is still in this seller's wing and still earns.
     // A 'company_wide' role is skipped here and picked up by the append
     // step instead, so it can never land in the chain twice.
-    const skip = parent.earns_commission === false || scopeOf(parent.role as string) !== 'chain'
+    const skip = parent.is_active === false || parent.earns_commission === false || scopeOf(parent.role as string) !== 'chain'
     if (!skip) {
       chain.push({ id: parent.id, role: parent.role as RealEstateRole })
     }
-    currentId = parent.id
+    nextId = parent.parent_id
   }
 
   const seen = new Set<string>([sellerId, ...chain.map((c) => c.id)])
@@ -188,13 +233,14 @@ export async function getUplineChain(
   const companyWideRoles = [...scopes.entries()].filter(([, scope]) => scope === 'company_wide' || scope === 'company_wide_split').map(([role]) => role)
 
   for (const role of companyWideRoles) {
-    const { data: holders } = await supabaseAdmin
+    const { data: holders, error: holdersError } = await supabaseAdmin
       .from('s_realestate_users')
       .select('id')
       .eq('role', role)
       .eq('is_active', true)
       .eq('earns_commission', true)
       .order('created_at', { ascending: true })
+    if (holdersError) throw holdersError
 
     for (const holder of holders || []) {
       if (seen.has(holder.id)) continue
@@ -217,13 +263,15 @@ export async function getUplineChain(
   if (scopeOf('governing_council') === 'director_assigned') {
     const directorId = await findUplineDirectorId(supabaseAdmin, sellerId, sellerRole)
     if (directorId) {
-      const { data: assignment } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', directorId).maybeSingle()
+      const { data: assignment, error: assignmentError } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', directorId).maybeSingle()
+      if (assignmentError) throw assignmentError
       if (assignment?.gc_id && !seen.has(assignment.gc_id)) {
-        const { data: gcUser } = await supabaseAdmin
+        const { data: gcUser, error: gcError } = await supabaseAdmin
           .from('s_realestate_users')
           .select('id, is_active, earns_commission')
           .eq('id', assignment.gc_id)
           .maybeSingle()
+        if (gcError) throw gcError
         if (gcUser?.is_active && gcUser.earns_commission) {
           seen.add(gcUser.id)
           chain.push({ id: gcUser.id, role: 'governing_council' })
@@ -245,10 +293,10 @@ export async function getUplineChain(
   // inverted here. Governing Council and CEO aren't in that table and sit
   // above every sales tier, in that order.
   const chainPosition = (role: string): number => {
-    if (salesRankOf.has(role)) return roleOrder.length - salesRankOf.get(role)!
-    if (role === 'governing_council') return roleOrder.length + 1
-    if (role === 'ceo') return roleOrder.length + 2
-    return roleOrder.length + 3
+    if (salesRankOf.has(role)) return salesTierCount - salesRankOf.get(role)!
+    if (role === 'governing_council') return salesTierCount + 1
+    if (role === 'ceo') return salesTierCount + 2
+    return salesTierCount + 3
   }
   chain.sort((a, b) => chainPosition(a.role) - chainPosition(b.role))
 
@@ -264,20 +312,26 @@ export async function getUplineChain(
  * downline inherits the Director's Project assignments"). Returns null
  * if no Director is found in the chain (shouldn't happen for a real
  * sales-tier account, but a caller should treat null as "no projects
- * available" rather than throwing). */
+ * available" rather than throwing). Throws if a lookup fails or the chain
+ * loops — that is not the same as having no Director. */
 export async function findUplineDirectorId(supabaseAdmin: ServiceClient, personId: string, personRole: RealEstateRole): Promise<string | null> {
   if (personRole === 'director') return personId
 
-  let currentId = personId
-  while (true) {
-    const { data: current } = await supabaseAdmin.from('s_realestate_users').select('parent_id').eq('id', currentId).single()
-    if (!current?.parent_id) return null
+  const { data: person, error: personError } = await supabaseAdmin.from('s_realestate_users').select('parent_id').eq('id', personId).single()
+  if (personError) throw personError
+  let nextId = person.parent_id as string | null
+  const walked = new Set<string>([personId])
 
-    const { data: parent } = await supabaseAdmin.from('s_realestate_users').select('id, role').eq('id', current.parent_id).single()
-    if (!parent) return null
+  while (nextId) {
+    if (walked.has(nextId)) throw new Error('The reporting line loops back on itself.')
+    walked.add(nextId)
+
+    const { data: parent, error: parentError } = await supabaseAdmin.from('s_realestate_users').select('id, role, parent_id').eq('id', nextId).single()
+    if (parentError) throw parentError
     if (parent.role === 'director') return parent.id
     if (!isSalesRole(parent.role as RealEstateRole)) return null
 
-    currentId = parent.id
+    nextId = parent.parent_id
   }
+  return null
 }

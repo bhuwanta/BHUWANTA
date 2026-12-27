@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { ClipboardList, Loader2, CheckCircle2, Clock, Ban, AlertCircle, Search, ArrowUp, ArrowDown, ArrowUpDown, BellOff, XCircle, Trash2, Undo2 } from 'lucide-react';
-import { getRegistrationsAction, markRegistrationDoneAction, cancelRegistrationAction, markRegistrationsReadAction, markOneRegistrationReadAction, deleteRegistrationAction, undoRegistrationDoneAction, undoPaymentAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/actions';
+import { getRegistrationsAction, markRegistrationDoneAction, markRegistrationsReadAction, markOneRegistrationReadAction, deleteRegistrationAction, undoRegistrationDoneAction, undoPaymentAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/actions';
+import SaleActionDialog, { type SaleAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/registration-status/SaleActionDialog';
 import { notifyRegistrationsChanged } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/events/registrations-notify';
 import { getSalesRoleOrderAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
-import { ROLE_LABELS, isSalesRole, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
+import { ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
 
 interface RegistrationsPageProps {
   currentUserRole: RealEstateRole;
@@ -37,6 +38,8 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
   const [sortCol, setSortCol] = useState<SortCol>('srno');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [markingId, setMarkingId] = useState<string | null>(null);
+  // The sale in the "Cancel" or "Mark refunded" popup (Operation Manager).
+  const [saleAction, setSaleAction] = useState<{ action: SaleAction; sale: any } | null>(null);
   const [markingRead, setMarkingRead] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -74,26 +77,11 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
   }, []);
 
   const handleMarkDone = async (id: string) => {
-    const confirmed = window.confirm('Mark this registration as done? This starts the 48-hour commission payout clock and cannot be undone.');
+    const confirmed = window.confirm('Mark this registration as done? This starts the 48-hour commission payout clock. You can undo it only until one of its payouts is marked paid.');
     if (!confirmed) return;
 
     setMarkingId(id);
     const res = await markRegistrationDoneAction(id);
-    if (res.success) {
-      load();
-      notifyRegistrationsChanged();
-    } else {
-      alert(res.error);
-    }
-    setMarkingId(null);
-  };
-
-  const handleCancel = async (id: string) => {
-    const confirmed = window.confirm('Cancel this registration? This cannot be undone.');
-    if (!confirmed) return;
-
-    setMarkingId(id);
-    const res = await cancelRegistrationAction(id);
     if (res.success) {
       load();
       notifyRegistrationsChanged();
@@ -111,7 +99,7 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
   // already paid) are in the way before IT decides whether to take them
   // down too — never silently cascades on the first click.
   const handleDelete = async (id: string, customerName: string) => {
-    const confirmed = window.confirm(`Permanently delete the registration for "${customerName}"? This removes it from the database entirely and cannot be undone.`);
+    const confirmed = window.confirm(`Permanently delete the registration for "${customerName}"? This removes it from the database entirely and cannot be undone.\n\nIf this is their only sale, their customer account and login are removed too.`);
     if (!confirmed) return;
 
     setDeletingId(id);
@@ -284,14 +272,11 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
 
   const unreadCount = registrations.filter((r) => !r.isRead).length;
 
-  // Sales tiers (Director→LIA) get a purely read-only status table — the
-  // only actions they'd ever see are "Mark as read" (already covered by
-  // the "Mark all as read" button above the table) and Cancel on their
-  // own submissions, which leaves the column empty on most rows. Every
-  // action in it is independently enforced server-side anyway
-  // (verifyCaller + ownership/role checks in actions.ts), so hiding it
-  // is presentation-only, not a security boundary.
-  const showActions = !isSalesRole(currentUserRole);
+  // Only the Operation Manager (mark done, undo, cancel, refund) and IT
+  // (delete) have anything to do here; for everyone else the column would
+  // be empty. Every action is enforced server-side anyway (actions.ts), so
+  // hiding it is presentation-only, not a security boundary.
+  const showActions = canMarkDone || currentUserRole === 'it';
 
   return (
     <div className="p-4 md:p-6 bg-[#f7f8fa] h-full flex flex-col">
@@ -305,7 +290,7 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
             {canMarkDone
               ? 'Company-wide oversight of every New Registration. Marking one done starts the 48-hour commission payout clock.'
               : companyWide
-                ? 'Company-wide, read-only view of every New Registration. Only the Operation Manager can mark one done.'
+                ? 'Company-wide, read-only view of every New Registration. Only the Operation Manager can mark one done or cancel it.'
                 : 'Status of every New Registration submitted by you or your team — read-only.'}
           </p>
         </div>
@@ -400,7 +385,7 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                   Registration Status <SortIcon col="status" />
                 </span>
               </th>
-              <th className="py-2 px-1.5 font-semibold text-right">Actions</th>
+              {showActions && <th className="py-2 px-1.5 font-semibold text-right">Actions</th>}
             </tr>
           </thead>
           <tbody className="text-[11.5px] text-[#0f1d33] divide-y divide-[#e8ecf2]">
@@ -481,10 +466,11 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                       // "due" here would be wrong. If they'd already
                       // paid, what matters now is the refund.
                       <>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-50 text-red-600">
-                          {reg.payment_status === 'paid' ? 'Refund Pending' : 'Cancelled'}
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${reg.refund_status === 'completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                          {reg.refund_status === 'completed' ? 'Refunded' : reg.refund_status === 'pending' ? 'Refund Pending' : 'Cancelled'}
                         </span>
-                        {reg.payment_status === 'paid' && <div className="text-[10px] text-[#5a6a82] mt-0.5">{formatCurrency(reg.totalAmount)} to refund</div>}
+                        {reg.refund_status === 'pending' && <div className="text-[10px] text-[#5a6a82] mt-0.5">{formatCurrency(reg.totalAmount)} to refund</div>}
+                        {reg.refund_status === 'completed' && <div className="text-[10px] text-[#5a6a82] mt-0.5">{formatCurrency(reg.totalAmount)} sent back</div>}
                       </>
                     ) : (
                       <>
@@ -518,15 +504,17 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                       {STATUS_LABEL[reg.status]}
                     </span>
                   </td>
+                  {showActions && (
                   <td className="py-1.5 px-1.5 text-right align-top">
                     <div className="flex items-center justify-end gap-1">
                       {reg.status === 'pending_registration' && (
                         <>
-                          {showActions && reg.submitted_by === currentUserId && (
+                          {canMarkDone && (
                             <button
-                              onClick={() => handleCancel(reg.id)}
+                              onClick={() => setSaleAction({ action: 'cancel', sale: reg })}
                               disabled={markingId === reg.id}
-                              title="Cancel"
+                              title="Cancel this sale"
+                              aria-label="Cancel this sale"
                               className="text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50 shrink-0"
                             >
                               <XCircle className="w-3.5 h-3.5" />
@@ -564,6 +552,14 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                           {markingId === reg.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
                         </button>
                       )}
+                      {canMarkDone && reg.status === 'cancelled' && reg.refund_status === 'pending' && (
+                        <button
+                          onClick={() => setSaleAction({ action: 'refund', sale: reg })}
+                          className="gradient-gold text-white text-[10px] font-semibold px-2.5 py-1.5 rounded-lg shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                        >
+                          Mark Refunded
+                        </button>
+                      )}
                       {/* IT-only, works regardless of status — the server
                           blocks it if the sale already has payout rows,
                           so this is safe to always show rather than
@@ -580,12 +576,26 @@ export default function RegistrationsPage({ currentUserRole, currentUserId }: Re
                       )}
                     </div>
                   </td>
+                  )}
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      {saleAction && (
+        <SaleActionDialog
+          action={saleAction.action}
+          sale={saleAction.sale}
+          onClose={() => setSaleAction(null)}
+          onDone={() => {
+            setSaleAction(null);
+            load();
+            notifyRegistrationsChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -101,12 +101,12 @@ export default function PayoutRulesPage() {
     const earning = role.holders.filter((h) => h.earns_commission).length;
     const confirmed = window.confirm(
       scope === 'company_wide'
-        ? `Pay all ${earning} ${role.label} on EVERY sale in the company?\n\nThis means more money goes out on each sale. It only affects sales completed from now on.`
+        ? `Pay all ${earning} ${role.label} on EVERY sale in the company?\n\nThis means more money goes out on each sale. It only affects sales submitted from now on.`
         : scope === 'company_wide_split'
-        ? `Pay all ${earning} ${role.label} on EVERY sale, splitting their marginal cut equally among them?\n\nThe group earns the same total as one full share — each person gets 1/${earning || 1}. It only affects sales completed from now on.`
+        ? `Pay all ${earning} ${role.label} on EVERY sale, splitting their marginal cut equally among them?\n\nThe group earns the same total as one full share — each person gets 1/${earning || 1}. It only affects sales submitted from now on.`
         : scope === 'director_assigned'
-        ? `Pay only the one ${role.label} assigned to the selling Director's wing?\n\nEveryone else in this role stops earning on that sale. It only affects sales completed from now on.`
-        : `Pay ${role.label} only when their own team makes a sale?\n\nThey will stop earning on sales made by anyone else. It only affects sales completed from now on.`
+        ? `Pay only the one ${role.label} assigned to the selling Director's wing?\n\nEveryone else in this role stops earning on that sale. It only affects sales submitted from now on.`
+        : `Pay ${role.label} only when their own team makes a sale?\n\nThey will stop earning on sales made by anyone else. It only affects sales submitted from now on.`
     );
     if (!confirmed) return;
 
@@ -242,7 +242,8 @@ export default function PayoutRulesPage() {
         <div className="flex items-start gap-2 bg-[#1e3a5f]/5 border border-[#1e3a5f]/15 rounded-lg p-3">
           <Info className="w-4 h-4 text-[#1e3a5f] mt-0.5 shrink-0" />
           <p className="text-sm text-[#1e3a5f]">
-            Anything you change here only affects sales completed <span className="font-semibold">from now on</span>. Money already recorded against past sales never changes.
+            Anything you change here only affects sales submitted <span className="font-semibold">from now on</span>. Sales already submitted keep the rules they were made under.
+            Someone switched off earns nothing, not even on their own sales, and their share goes to the next person above them.
           </p>
         </div>
 

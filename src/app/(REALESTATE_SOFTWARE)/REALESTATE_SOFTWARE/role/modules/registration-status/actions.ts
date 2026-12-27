@@ -1,14 +1,14 @@
 'use server'
-import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { fetchAllRows, fetchByIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 import { listAllAuthUsers } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/list-all-auth-users'
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { sendSetupPasswordEmail } from '@/lib/emails/resend'
 import { isAdminPeer, isSalesRole, isOperationManager } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
-import { getDownlineIds, findUplineDirectorId } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
-import { runCommissionPayout } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/payout-engine'
-import { computeRatePerSqyd, computePool } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
+import { findUplineDirectorId, teamRegistrationsQuery } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/org/downline'
+import { buildPayoutPlan, runCommissionPayout } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/payout-engine'
+import { computePlannedPayouts, computeRatePerSqyd, computePool, customerTotal } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 import { requireCanViewRegistrations, requireCanCreateRegistration } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/registrations-access'
 import { isMissingTableError, getVisiblePendingRegistrationIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/registrations-scope'
@@ -95,12 +95,12 @@ export async function getRegistrationsAction() {
     const supabaseAdmin = createServiceClient()
 
     // A fresh builder per page (see fetchAllRows).
-    let submitterScope: string[] | null = null
+    // Governing Council sees only their own line, like the sales tiers.
+    const isGc = caller.role === 'governing_council'
+    let teamOnly = false
     const buildQuery = () => {
-      const q = supabaseAdmin
-      .from('s_new_registrations')
-      .select(`
-        id, plot_size_sqyd, base_price_at_submission, mrp_at_submission,
+      const columns = `
+        id, plot_size_sqyd, base_price_at_submission, mrp_at_submission, final_total_amount,
         customer_name, customer_phone, customer_email, status, payment_status,
         payment_rejected_at, payment_rejection_note,
         submitted_by, submitted_at,
@@ -109,20 +109,21 @@ export async function getRegistrationsAction() {
         s_areas ( name ),
         s_projects ( name ),
         seller:s_realestate_users!submitted_by ( full_name, role )
-      `)
-      .order('submitted_at', { ascending: false })
-      return submitterScope ? q.in('submitted_by', submitterScope) : q
+      `
+      const q = teamOnly
+        ? teamRegistrationsQuery(supabaseAdmin, caller.id, columns, { assigned: isGc })
+        : supabaseAdmin.from('s_new_registrations').select(columns)
+      return q.order('submitted_at', { ascending: false })
     }
 
     const canMarkDone = isOperationManager(caller.role)
-    const companyWide = isAdminPeer(caller.role) || isOperationManager(caller.role)
+    const companyWide = !isGc && (isAdminPeer(caller.role) || isOperationManager(caller.role))
 
     if (!companyWide) {
-      if (!isSalesRole(caller.role)) {
+      if (!isGc && !isSalesRole(caller.role)) {
         return { success: false, data: [], canMarkDone: false, companyWide: false, error: 'Not available for this role.' }
       }
-      const downlineIds = await getDownlineIds(supabaseAdmin, caller.id)
-      submitterScope = [caller.id, ...downlineIds]
+      teamOnly = true
     }
 
     const { data, error } = await fetchAllRows(buildQuery)
@@ -137,11 +138,11 @@ export async function getRegistrationsAction() {
     const pendingIds = rows.filter((r: any) => r.status === 'pending_registration').map((r: any) => r.id as string)
 
     if (pendingIds.length > 0) {
-      const { data: reads, error: readsError } = await supabaseAdmin
+      const { data: reads, error: readsError } = await fetchByIds(pendingIds, (ids) => supabaseAdmin
         .from('s_registration_reads')
         .select('registration_id')
         .eq('user_id', caller.id)
-        .in('registration_id', pendingIds)
+        .in('registration_id', ids), 'registration_id')
 
       // Migration 006 not applied yet — treat everything as unread
       // rather than failing the whole page load.
@@ -152,10 +153,10 @@ export async function getRegistrationsAction() {
     const withReadState = rows.map((r: any) => ({
       ...r,
       isRead: r.status !== 'pending_registration' || readIds.has(r.id),
-      // What the customer owes/paid for this plot (plot size × MRP),
-      // computed here rather than in the client — same rule the Customer
-      // portal's own getMyRegistrationsAction already follows.
-      totalAmount: computePool(Number(r.plot_size_sqyd), Number(r.mrp_at_submission)),
+      // What the customer owes/paid for this plot, computed here rather
+      // than in the client — same rule the Customer portal's own
+      // getMyRegistrationsAction already follows.
+      totalAmount: customerTotal(r),
     }))
 
     return { success: true, data: withReadState, canMarkDone, companyWide }
@@ -172,8 +173,8 @@ export async function getRegistrationsAction() {
  * Operation Manager — not Director, not IT/CEO/GC. Centralizing this
  * to one role means it's never ambiguous who actually confirmed a
  * registration really happened. Gated on payment_status === 'paid'
- * (§3c: payment must precede Registration Done). Immediately runs the
- * §3b payout engine on success — see payout-engine.ts.
+ * (§3c: payment must precede Registration Done). The sale is marked done
+ * and its §3b payouts are written together — see payout-engine.ts.
  */
 export async function markRegistrationDoneAction(registrationId: string) {
   try {
@@ -201,40 +202,17 @@ export async function markRegistrationDoneAction(registrationId: string) {
       return { success: false, error: 'The customer has not completed payment yet.' }
     }
 
-    // The two .eq()s above (status/payment_status) are the real guard,
-    // not the read-then-check above — that read is only for a friendly
-    // error message. Two concurrent "Mark Done" clicks (a double-click,
-    // or two tabs) can both pass the read-side check before either
-    // writes; without a condition on the UPDATE itself, both would then
-    // proceed to runCommissionPayout() and every payee would be paid
-    // twice for one sale. Postgres only lets one of two concurrent
-    // UPDATEs matching the same row through as an actual row change —
-    // the second one's WHERE no longer matches once the first commits,
-    // so .select().maybeSingle() coming back empty here is the reliable
-    // signal that this call lost the race, not a re-check of state
-    // already read above.
-    const { data: updated, error } = await supabaseAdmin
-      .from('s_new_registrations')
-      .update({
-        status: 'registration_done',
-        registration_done_by: caller.id,
-        registration_done_at: new Date().toISOString(),
-      })
-      .eq('id', registrationId)
-      .eq('status', 'pending_registration')
-      .eq('payment_status', 'paid')
-      .select('id')
-      .maybeSingle()
-
-    if (error) throw error
-    if (!updated) {
-      return { success: false, error: 'This registration was already marked done (possibly by another tab or user) — commission payouts were not duplicated.' }
-    }
-
-    const payoutResult = await runCommissionPayout(supabaseAdmin, registrationId)
+    // The checks above are only for a friendly message. The real guard is
+    // inside s_complete_registration (migration 026): it marks the sale
+    // done and writes the payouts as one step, only while the sale is
+    // still paid and pending. Two "Mark Done" clicks can therefore never
+    // pay twice, and a failure leaves the sale exactly as it was.
+    const payoutResult = await runCommissionPayout(supabaseAdmin, registrationId, caller.id)
     if (!payoutResult.success) {
-      console.error('Payout computation failed after marking registration done:', payoutResult.error)
-      return { success: true, message: `Registration marked done, but commission payout calculation failed (contact IT): ${payoutResult.error}` }
+      return { success: false, error: `Not marked done, and nothing was changed: ${payoutResult.error}` }
+    }
+    if (!payoutResult.completed) {
+      return { success: false, error: 'This registration was already marked done (possibly by another tab or user) — commission payouts were not duplicated.' }
     }
 
     return { success: true, message: 'Registration marked done. Commission payouts have been calculated (rounded up to the nearest rupee) and scheduled within 48 hours.' }
@@ -257,6 +235,10 @@ export async function markRegistrationDoneAction(registrationId: string) {
  * disbursed. So a completed line blocks the undo outright rather than
  * being cleaned up; unwinding that is a deliberate finance decision for
  * IT/CEO/Governing Council, not a one-click action here.
+ *
+ * The check, the delete and the status change are one database step
+ * (s_undo_registration, migration 027), so a payout marked paid at the
+ * same moment is never deleted.
  *
  * Payouts are deleted (not marked cancelled) because runCommissionPayout
  * recomputes them from scratch on the next "Mark Done", and the
@@ -298,30 +280,20 @@ export async function undoRegistrationDoneAction(registrationId: string) {
       }
     }
 
-    // Conditional UPDATE is the real guard against two concurrent undos
-    // (or an undo racing a Mark Done), exactly as in
-    // markRegistrationDoneAction above — an empty result means this call
-    // lost the race and must not go on to delete payout rows.
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from('s_new_registrations')
-      .update({ status: 'pending_registration', registration_done_by: null, registration_done_at: null })
-      .eq('id', registrationId)
-      .eq('status', 'registration_done')
-      .select('id')
-      .maybeSingle()
-
-    if (updateError) throw updateError
-    if (!updated) {
+    // The check above is only for a friendly message. The real guard is
+    // inside s_undo_registration, which checks again with the sale and its
+    // payouts locked.
+    const { data: undo, error: undoError } = await supabaseAdmin.rpc('s_undo_registration', { registration: registrationId })
+    if (undoError) throw undoError
+    const outcome = undo as { result: string; count?: number } | null
+    if (outcome?.result === 'paid') {
+      return { success: false, error: 'A commission payout on this sale was marked paid just now, so it can no longer be undone here. Reload to see it.' }
+    }
+    if (outcome?.result !== 'undone') {
       return { success: false, error: 'This registration changed while you were undoing it — reload and try again.' }
     }
 
-    const { error: deleteError } = await supabaseAdmin.from('s_sales_payouts').delete().eq('registration_id', registrationId)
-    if (deleteError) {
-      console.error('Reverted registration status but failed to delete its payouts:', deleteError)
-      return { success: false, error: 'Registration was reverted, but its commission payouts could not be removed — contact IT before marking it done again.' }
-    }
-
-    const removed = payoutRows?.length || 0
+    const removed = outcome.count || 0
     return {
       success: true,
       message: `Registration for ${registration.customer_name || 'this customer'} reverted to pending${removed > 0 ? `, and ${removed} unpaid commission payout${removed === 1 ? '' : 's'} removed` : ''}.`,
@@ -577,14 +549,27 @@ export async function createRegistrationAction(input: {
     if (!Number.isFinite(input.plotSizeSqyd) || input.plotSizeSqyd > 1_000_000) {
       return { success: false, error: 'Enter a valid plot size.' }
     }
-    if (input.finalTotalAmount != null && (!Number.isFinite(input.finalTotalAmount) || input.finalTotalAmount <= 0)) {
-      return { success: false, error: 'Enter a valid final amount.' }
+    if (input.finalTotalAmount != null && (!Number.isFinite(input.finalTotalAmount) || input.finalTotalAmount < 0.01)) {
+      return { success: false, error: 'The final amount must be more than zero.' }
     }
+    // No lowest price, by decision: any amount above zero is accepted. The
+    // total is stored as entered; the rate is only for display, and rounds
+    // to 0 on a very small total.
     const mrp = input.finalTotalAmount != null ? computeRatePerSqyd(input.finalTotalAmount, input.plotSizeSqyd) : project.mrp_default
-    if (mrp == null || Number(mrp) <= 0) {
+    if (input.finalTotalAmount == null && (mrp == null || Number(mrp) <= 0)) {
       return { success: false, error: 'No valid MRP set for this project — enter one, or ask IT/CEO/GC to set a default.' }
     }
 
+    // Who earns on this sale is decided now and saved with it, so nothing
+    // changed later (rates, payout rules, roles) alters it. Worked out
+    // before the customer's account is created, so a failure here leaves
+    // nothing behind.
+    const payoutPlan = await buildPayoutPlan(supabaseAdmin, caller.id, caller.role)
+    if (computePlannedPayouts(payoutPlan, computePool(input.plotSizeSqyd, Number(project.base_price))).length === 0) {
+      return { success: false, error: 'Nobody can earn commission on this sale — ask IT to check Roles & Commission and Payout Rules before submitting it.' }
+    }
+
+    let isNewCustomer = false
     let customerUserId: string
     let finalCustomerName: string
     let finalCustomerPhone: string
@@ -656,19 +641,11 @@ export async function createRegistrationAction(input: {
         return { success: false, error: `Could not create the customer's profile: ${profileError.message}` }
       }
 
+      isNewCustomer = true
       customerUserId = authData.user.id
       finalCustomerName = input.customerName!
       finalCustomerPhone = input.customerPhone!
       finalCustomerEmail = input.customerEmail!
-
-      const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
-        type: 'recovery',
-        email: input.customerEmail!,
-        options: { redirectTo: getSetPasswordUrl() },
-      })
-      if (linkData?.properties?.action_link) {
-        await sendSetupPasswordEmail(input.customerEmail!, input.customerName!, linkData.properties.action_link)
-      }
     }
 
     const { error: insertError } = await supabaseAdmin.from('s_new_registrations').insert({
@@ -677,14 +654,44 @@ export async function createRegistrationAction(input: {
       plot_size_sqyd: input.plotSizeSqyd,
       base_price_at_submission: project.base_price,
       mrp_at_submission: mrp,
+      final_total_amount: input.finalTotalAmount ?? computePool(input.plotSizeSqyd, Number(mrp)),
       customer_name: finalCustomerName,
       customer_phone: finalCustomerPhone,
       customer_email: finalCustomerEmail,
       customer_address: input.customerAddress || null,
       submitted_by: caller.id,
       customer_user_id: customerUserId,
+      payout_plan: payoutPlan,
     })
-    if (insertError) throw insertError
+    if (insertError) {
+      // Take back the account made for this sale, or the seller's next try
+      // is refused because the phone and email are "already in use". The
+      // profile goes first: if the sale did reach the database after all,
+      // it still points at the profile, that delete is refused, and the
+      // customer keeps their login.
+      if (isNewCustomer) {
+        const { error: undoError } = await supabaseAdmin.from('s_realestate_users').delete().eq('id', customerUserId)
+        if (undoError) console.error('Could not remove the customer created for a failed sale:', undoError)
+        else await supabaseAdmin.auth.admin.deleteUser(customerUserId)
+      }
+      throw insertError
+    }
+
+    // Emailed only once the sale exists. The sale stands even if this fails.
+    if (isNewCustomer) {
+      try {
+        const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+          type: 'recovery',
+          email: finalCustomerEmail,
+          options: { redirectTo: getSetPasswordUrl() },
+        })
+        if (linkData?.properties?.action_link) {
+          await sendSetupPasswordEmail(finalCustomerEmail, finalCustomerName, linkData.properties.action_link)
+        }
+      } catch (emailError) {
+        console.error('Sale saved, but the customer setup email failed:', emailError)
+      }
+    }
 
     return { success: true, message: 'Registration submitted. The Operation Manager will process it once the customer completes payment.' }
   } catch (error: any) {
@@ -694,44 +701,32 @@ export async function createRegistrationAction(input: {
 }
 
 /**
- * §3d: the seller or the customer can cancel any time before
- * Registration Done. If payment was already marked paid, this sets
- * refund_status to 'pending' (manual stub — no automated refund gateway
- * is wired up, §6's refund mechanics are still undesigned) rather than
- * processing anything automatically.
+ * Cancels a sale that isn't done yet. The Operation Manager only: not the
+ * customer, the seller, IT, Company or Governing Council. If the customer
+ * had already paid, refund_status becomes 'pending' until markRefundedAction below; no
+ * payment gateway is wired up, so the money itself moves outside the app.
  */
 export async function cancelRegistrationAction(registrationId: string) {
   try {
     const caller = await verifyCaller()
     if (!caller) return { success: false, error: 'Not authenticated.' }
+    if (!isOperationManager(caller.role)) {
+      return { success: false, error: 'Only the Operation Manager can cancel a sale.' }
+    }
 
     const supabaseAdmin = createServiceClient()
-    const { data: registration } = await supabaseAdmin
+    const { data: registration, error: fetchError } = await supabaseAdmin
       .from('s_new_registrations')
-      .select('status, submitted_by, customer_user_id, payment_status')
+      .select('status, payment_status')
       .eq('id', registrationId)
-      .single()
-
+      .maybeSingle()
+    if (fetchError) throw fetchError
     if (!registration) return { success: false, error: 'Registration not found.' }
+    if (registration.status === 'registration_done') {
+      return { success: false, error: 'This sale is already marked done. Undo that first, then cancel it.' }
+    }
     if (registration.status !== 'pending_registration') {
       return { success: false, error: 'This registration can no longer be cancelled.' }
-    }
-
-    const isSeller = registration.submitted_by === caller.id
-    const isCustomer = registration.customer_user_id === caller.id
-    if (!isSeller && !isCustomer && !isAdminPeer(caller.role)) {
-      return { success: false, error: 'Not authorized to cancel this registration.' }
-    }
-
-    // Cancelling IS the customer's "I'm not paying" action — clicking ✕
-    // instead of "Pay Now" declines the payment and ends the
-    // registration. But once payment is actually marked paid, that door
-    // closes for the customer and the seller: unwinding real money is an
-    // admin decision, not a self-service one. IT/CEO/Governing Council
-    // keep an override (which still records refund_status='pending' so
-    // the money owed back stays visible).
-    if (registration.payment_status === 'paid' && !isAdminPeer(caller.role)) {
-      return { success: false, error: 'This registration has already been paid for and can no longer be cancelled here — contact IT, CEO, or Governing Council.' }
     }
 
     const refundStatus = registration.payment_status === 'paid' ? 'pending' : 'not_applicable'
@@ -750,13 +745,40 @@ export async function cancelRegistrationAction(registrationId: string) {
       return { success: false, error: 'This registration changed while you were cancelling — reload and try again.' }
     }
 
-    return {
-      success: true,
-      message: refundStatus === 'pending' ? 'Registration cancelled. A refund is now pending — contact IT/CEO/Governing Council to process it.' : 'Registration cancelled.',
-    }
+    return { success: true, message: refundStatus === 'pending' ? 'Sale cancelled. Its refund is now pending.' : 'Sale cancelled.' }
   } catch (error: any) {
     console.error('Error cancelling registration:', error)
     return { success: false, error: error.message || 'Failed to cancel registration.' }
+  }
+}
+
+/** Records that a cancelled, paid sale's money was sent back. The Operation
+ * Manager only. */
+export async function markRefundedAction(registrationId: string) {
+  try {
+    const caller = await verifyCaller()
+    if (!caller) return { success: false, error: 'Not authenticated.' }
+    if (!isOperationManager(caller.role)) {
+      return { success: false, error: 'Only the Operation Manager can mark a refund as paid.' }
+    }
+
+    // Pinned to a pending refund, so a second click or tab changes nothing.
+    const { data: refunded, error } = await createServiceClient()
+      .from('s_new_registrations')
+      .update({ refund_status: 'completed' })
+      .eq('id', registrationId)
+      .eq('status', 'cancelled')
+      .eq('refund_status', 'pending')
+      .select('id')
+    if (error) throw error
+    if (!refunded || refunded.length === 0) {
+      return { success: false, error: 'This sale has no refund waiting. Reload to see its current status.' }
+    }
+
+    return { success: true, message: 'Refund marked as paid.' }
+  } catch (error: any) {
+    console.error('Error marking a refund as paid:', error)
+    return { success: false, error: error.message || 'Failed to update the refund.' }
   }
 }
 
@@ -812,11 +834,39 @@ export async function markPaymentPaidAction(registrationId: string) {
       return { success: false, error: 'This registration changed while you were confirming — reload and try again.' }
     }
 
-    return { success: true, message: 'Payment recorded. Your registration now moves to your Director for completion.' }
+    return { success: true, message: 'Payment recorded. The Operation Manager will check it and complete your registration.' }
   } catch (error: any) {
     console.error('Error marking payment paid:', error)
     return { success: false, error: error.message || 'Failed to record payment.' }
   }
+}
+
+/** After a sale is deleted: a customer with no other sale loses their
+ * account too, so the phone and email are free again. One with any sale
+ * left, cancelled ones included, is untouched. The profile goes first: if a
+ * new sale or any other record points at it, that delete is refused and the
+ * login stays. Never fails the sale's own delete; returns what to tell IT. */
+async function removeCustomerWithoutSales(supabaseAdmin: ReturnType<typeof createServiceClient>, customerId: string): Promise<string> {
+  const kept = ' Their customer account could not be removed; delete it from User Management.'
+  const { count, error: countError } = await supabaseAdmin.from('s_new_registrations').select('id', { count: 'exact', head: true }).eq('customer_user_id', customerId)
+  if (countError || count == null) {
+    console.error('Sale deleted, but could not check its customer for other sales:', countError)
+    return kept
+  }
+  if (count > 0) return ' The customer has other sales, so their account stays.'
+
+  const { data: removed, error: profileError } = await supabaseAdmin.from('s_realestate_users').delete().eq('id', customerId).eq('role', 'customer').select('id')
+  if (profileError) {
+    console.error('Sale deleted, but its customer could not be removed:', profileError)
+    return kept
+  }
+  if (!removed || removed.length === 0) return ''
+  const { error: loginError } = await supabaseAdmin.auth.admin.deleteUser(customerId)
+  if (loginError) {
+    console.error('Customer profile removed, but not their login:', loginError)
+    return ' Their customer profile was removed, but not their login, so that email cannot be used again yet.'
+  }
+  return ' It was their only sale, so their customer account was removed too.'
 }
 
 /** Permanently deletes a registration row from the database. Deliberately
@@ -847,7 +897,7 @@ export async function deleteRegistrationAction(registrationId: string, deletePay
 
     const { data: registration } = await supabaseAdmin
       .from('s_new_registrations')
-      .select('id, customer_name, status')
+      .select('id, customer_name, customer_user_id, status')
       .eq('id', registrationId)
       .maybeSingle()
     if (!registration) return { success: false, error: 'Registration not found — it may already be deleted.' }
@@ -879,12 +929,14 @@ export async function deleteRegistrationAction(registrationId: string, deletePay
     const { error } = await supabaseAdmin.from('s_new_registrations').delete().eq('id', registrationId)
     if (error) throw error
 
+    const customerNote = registration.customer_user_id ? await removeCustomerWithoutSales(supabaseAdmin, registration.customer_user_id) : ''
+
     return {
       success: true,
       message:
         payoutCount > 0
-          ? `Deleted the registration for ${registration.customer_name || 'this customer'} and its ${payoutCount} payout record${payoutCount === 1 ? '' : 's'}.`
-          : `Deleted the registration for ${registration.customer_name || 'this customer'}.`,
+          ? `Deleted the registration for ${registration.customer_name || 'this customer'} and its ${payoutCount} payout record${payoutCount === 1 ? '' : 's'}.${customerNote}`
+          : `Deleted the registration for ${registration.customer_name || 'this customer'}.${customerNote}`,
     }
   } catch (error: any) {
     console.error('Error deleting registration:', error)

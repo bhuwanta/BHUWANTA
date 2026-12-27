@@ -69,8 +69,7 @@ export default function CommissionRatesPage() {
       });
       setRates(map);
     }
-    // The Company (ceo) row is shown to the Company role only.
-    setDisplayOrder([...(ratesRes.canSeeCompany ? ['ceo'] : []), 'governing_council', ...roleOrderRes.data.map((r) => r.role_code)]);
+    setDisplayOrder(['ceo', 'governing_council', ...roleOrderRes.data.map((r) => r.role_code)]);
     const mergedLabels: Record<string, string> = {};
     roleOrderRes.data.forEach((r) => {
       mergedLabels[r.role_code] = r.label;

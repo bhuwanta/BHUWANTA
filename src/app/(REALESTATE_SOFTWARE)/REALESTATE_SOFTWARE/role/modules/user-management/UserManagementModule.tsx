@@ -16,7 +16,6 @@ import {
 } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/user-management/actions';
 import {
   getUsersForBulkPasswordAction,
-  checkBulkPasswordModuleStatusAction,
   type BulkPasswordUser,
 } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/bulk-password-reset/actions';
 import { getDirectorGcAssignmentsAction, setDirectorGcAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payout-rules/actions';
@@ -24,7 +23,10 @@ import { resetUserMfaAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTW
 import { checkMyHierarchyModuleStatusAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
 import { getSalesRoleOrderAction, getCommissionRatesAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/actions';
 import { getFixedRoleLabelsAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/commission-rates/fixed-role-actions';
-import { ROLE_LABELS, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
+import { getTeamToMoveAction } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/user-management/switch-off-actions';
+import type { TeamToMove } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/user-management/team-move';
+import SwitchOffPanel from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/user-management/SwitchOffPanel';
+import { ROLE_LABELS, isCommissionEligible, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions';
 import SearchableSelect from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/components/SearchableSelect';
 
 interface PendingSaleInfo {
@@ -58,6 +60,8 @@ interface UserManagementModuleProps {
   currentUserId: string;
 }
 
+const LOST_CONNECTION = 'Lost the connection to the server. The change may still be running there, so wait a few minutes before trying again.';
+
 export default function UserManagementModule({ currentUserRole, currentUserId }: UserManagementModuleProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -88,13 +92,15 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   const [reportsToMessage, setReportsToMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [blockedPendingSales, setBlockedPendingSales] = useState<PendingSaleInfo[] | null>(null);
 
+  // ---------- Switching off someone who has a team (IT and Company) ----------
+  const [switchOff, setSwitchOff] = useState<{ person: { id: string; full_name: string; role: string }; team: TeamToMove } | null>(null);
+  const [checkingTeamOf, setCheckingTeamOf] = useState<string | null>(null);
+
   // ---------- Bulk password reset (IT only) ----------
   const [bulkOpen, setBulkOpen] = useState(false);
-  // IT always has this; a sales-tier role only sees the button once
-  // IT switches it on for their role via the Bulk Change Passwords
-  // module (Modules page) — display-only, the real check re-runs
-  // server-side on every actual request (requireBulkPasswordAccess).
-  const [bulkPasswordEnabled, setBulkPasswordEnabled] = useState(false);
+  // Display-only: the real check re-runs server-side on every actual
+  // request (requireBulkPasswordAccess).
+  const bulkPasswordEnabled = currentUserRole === 'it';
   const [bulkStep, setBulkStep] = useState<'pick' | 'password'>('pick');
   const [bulkUsers, setBulkUsers] = useState<BulkPasswordUser[]>([]);
   const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
@@ -103,6 +109,9 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkPassword, setBulkPassword] = useState('');
   const [bulkConfirm, setBulkConfirm] = useState('');
+  // Whether everyone affected is emailed their new login. On by default,
+  // and back on each time the popup opens.
+  const [bulkSendEmail, setBulkSendEmail] = useState(true);
   const [bulkShowPassword, setBulkShowPassword] = useState(false);
   const [bulkShowConfirm, setBulkShowConfirm] = useState(false);
   // Same four rules validatePassword() enforces server-side — shown live
@@ -144,6 +153,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   const [users, setUsers] = useState<any[]>([]);
   const [totalUsers, setTotalUsers] = useState(0);
   const [loadingData, setLoadingData] = useState(true);
+  // A failed load must not look like an empty team.
+  const [loadError, setLoadError] = useState('');
   // Live counts for the two singleton-protected roles (Operation
   // Manager, Company) — lets the toggle disable itself up front for the
   // LAST active one of either, same as a user's own row, instead of
@@ -170,6 +181,13 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   // chart (IT/Operation Manager always; others via the Visualize Hierarchy
   // module). The chart itself only ever shows their own line downward.
   const [canViewTree, setCanViewTree] = useState(false);
+  // Edit and Delete in the Actions column are for IT and Company only
+  // (editing is also refused on the server: updateExecutiveAction). Every
+  // other role gets the column just for the hierarchy button, so it goes
+  // away when they may not open the org chart.
+  const canManageRows = currentUserRole === 'it' || currentUserRole === 'ceo';
+  const showActions = canManageRows || canViewTree;
+  const columnCount = 4 + (canManageRows ? 1 : 0) + (showActions ? 1 : 0);
   useEffect(() => {
     checkMyHierarchyModuleStatusAction().then((r) => setCanViewTree(r.isEnabled)).catch(() => setCanViewTree(false));
   }, []);
@@ -177,15 +195,14 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   useEffect(() => {
     getCreatableRolesAction(currentUserRole).then(setCreatableRoles);
     getFilterableRolesAction(currentUserRole).then(setFilterableRoles);
-    getCommissionRatesAction().then((res) => {
+    // Only IT sees the commission card, so only IT loads the rates.
+    if (currentUserRole === 'it') getCommissionRatesAction().then((res) => {
       const map: Record<string, number> = {};
       (res.data || []).forEach((r: any) => {
         map[r.role] = Number(r.percentage);
       });
       setCommissionRates(map);
     });
-    if (currentUserRole === 'it') setBulkPasswordEnabled(true);
-    else checkBulkPasswordModuleStatusAction(currentUserRole).then((res) => setBulkPasswordEnabled(res.isEnabled));
     Promise.all([getSalesRoleOrderAction(), getFixedRoleLabelsAction()]).then(([roleOrderRes, fixedLabelsRes]) => {
       const mergedLabels: Record<string, string> = {};
       roleOrderRes.data.forEach((r) => {
@@ -207,6 +224,11 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
     if (res.success) {
       setUsers(res.data);
       setTotalUsers(res.count || 0);
+      setLoadError('');
+    } else {
+      setUsers([]);
+      setTotalUsers(0);
+      setLoadError(res.error || 'Could not load users. Please try again.');
     }
     if (showLoading) setLoadingData(false);
   };
@@ -234,11 +256,17 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   };
 
   const openBulkPassword = async () => {
+    // A change is still running: show its progress, don't start over.
+    if (bulkSaving) {
+      setBulkOpen(true);
+      return;
+    }
     setBulkOpen(true);
     setBulkStep('pick');
     setBulkSearch('');
     setBulkPassword('');
     setBulkConfirm('');
+    setBulkSendEmail(true);
     setBulkError('');
     setBulkResult(null);
     setBulkProgress(null);
@@ -272,7 +300,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
       const response = await fetch('/REALESTATE_SOFTWARE/role/it/modules/bulk-password-reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userIds: [...bulkSelected], password: bulkPassword }),
+        body: JSON.stringify({ userIds: [...bulkSelected], password: bulkPassword, sendEmail: bulkSendEmail }),
       });
 
       if (!response.ok || !response.body) {
@@ -289,7 +317,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-      let finalResult: { updated: number; failed: number } | null = null;
+      let finalResult: { updated: number; failed: number; failedIds: string[] } | null = null;
       let streamError: string | null = null;
 
       while (true) {
@@ -304,7 +332,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
           if (evt.type === 'progress' || evt.type === 'start') {
             setBulkProgress({ done: evt.done ?? 0, total: evt.total });
           } else if (evt.type === 'done') {
-            finalResult = { updated: evt.updated, failed: evt.failures?.length || 0 };
+            finalResult = { updated: evt.updated, failed: evt.failures?.length || 0, failedIds: (evt.failures || []).map((f: { id: string }) => f.id) };
           } else if (evt.type === 'error') {
             streamError = evt.error;
           }
@@ -316,10 +344,20 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
         setBulkError(streamError);
         return;
       }
-      if (finalResult) setBulkResult(finalResult);
-    } catch (e: any) {
+      if (finalResult) {
+        // Whoever is still selected afterwards is who needs another try.
+        const failedIds = finalResult.failedIds;
+        setBulkSelected((prev) => new Set([...prev].filter((id) => failedIds.includes(id))));
+        setBulkResult(finalResult);
+      } else {
+        setBulkError(LOST_CONNECTION);
+      }
+      // Bring the result up even if the popup was closed meanwhile.
+      setBulkOpen(true);
+    } catch {
       setBulkSaving(false);
-      setBulkError(e?.message || 'Bulk reset failed.');
+      setBulkError(LOST_CONNECTION);
+      setBulkOpen(true);
     }
   };
 
@@ -369,10 +407,28 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   };
 
   const handleToggleStatus = async (id: string, currentStatus: boolean) => {
+    const target = users.find((u) => u.id === id);
+    // Someone with a team can't just be switched off: IT or Company first
+    // chooses who each person reports to next. The server refuses it for
+    // anyone else.
+    if (currentStatus && canManageRows && target && target.role !== 'customer') {
+      setCheckingTeamOf(id);
+      const res = await getTeamToMoveAction(id).catch(() => null);
+      setCheckingTeamOf(null);
+      if (!res || !res.success) {
+        alert(res?.error || 'Could not check who reports to them. Please try again.');
+        return;
+      }
+      if (res.data.members.length > 0) {
+        setSwitchOff({ person: { id, full_name: target.full_name || 'this person', role: target.role }, team: res.data });
+        return;
+      }
+    }
+
     const confirmed = window.confirm(
       currentStatus
-        ? 'Are you sure you want to deactivate this user? They will immediately lose access to their dashboard.'
-        : 'Are you sure you want to activate this user? They will regain access to their dashboard.'
+        ? `Are you sure you want to deactivate this user? They will immediately lose access to their dashboard.${isCommissionEligible(target?.role) ? ' They will also earn nothing on new sales while switched off.' : ''}`
+        : `Are you sure you want to activate this user? They will regain access to their dashboard.${isCommissionEligible(target?.role) ? ' A team that was moved away from them stays where it is.' : ''}`
     );
     if (!confirmed) return;
 
@@ -402,7 +458,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
   // IT protection + self; every other guard (downline, financial history,
   // last active OM/Company) is re-checked server-side per user by
   // deleteExecutiveAction, and any refusal is reported back per person.
-  const canSelectForDelete = (user: any) => user.id !== currentUserId && !(user.role === 'it' && currentUserRole !== 'it');
+  const canSelectForDelete = (user: any) => canManageRows && !user.is_active && user.id !== currentUserId && !(user.role === 'it' && currentUserRole !== 'it');
 
   const toggleDeleteSelect = (user: any) => {
     setDeleteSelected((prev) => {
@@ -578,7 +634,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
 
       <div className="bg-white border border-[#e8ecf2] shadow-sm rounded-xl flex-1 flex flex-col min-h-0">
         <div className="p-4 border-b border-[#e8ecf2] flex flex-col gap-4 bg-white shrink-0">
-          <div className="flex bg-[#f3f5f8] p-1 rounded-lg w-full overflow-x-auto hide-scrollbar">
+          {/* Wraps instead of scrolling sideways, so no tab is ever cut off. */}
+          <div className="flex flex-wrap gap-1 bg-[#f3f5f8] p-1 rounded-lg w-full">
             <button
               onClick={() => {
                 setRoleFilter('all');
@@ -623,7 +680,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
             {bulkPasswordEnabled && (
               <button onClick={openBulkPassword} className="shrink-0 flex items-center gap-2 bg-white border border-[#e8ecf2] text-[#0f1d33] px-3 py-2 rounded-lg font-semibold shadow-sm hover:bg-[#f3f5f8] transition-colors text-sm whitespace-nowrap">
                 <KeyRound className="w-4 h-4 text-[#5a6a82]" />
-                Bulk Change Passwords
+                {bulkSaving && bulkProgress ? `Changing ${bulkProgress.done} / ${bulkProgress.total}...` : 'Bulk Change Passwords'}
               </button>
             )}
             {!loadingData && (
@@ -643,8 +700,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
             {(() => {
               // Only on a specific role tab: that role's own tier rate, or
               // "None" for roles never paid (IT, Operation Manager,
-              // Customer). Hidden on "All".
-              if (roleFilter === 'all') return null;
+              // Customer). Hidden on "All", and shown to IT only.
+              if (currentUserRole !== 'it' || roleFilter === 'all') return null;
               const rate = commissionRates[roleFilter];
               return (
                 <div
@@ -705,47 +762,62 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
           <table className="w-full text-left border-collapse relative min-w-[900px]">
             <thead className="bg-[#f7f8fa] sticky top-0 z-10 shadow-[0_1px_0_#e8ecf2]">
               <tr className="text-[13px] uppercase tracking-wider text-[#5a6a82]">
-                <th className="py-4 pl-5 pr-1 w-10">
+                {canManageRows && <th className="py-4 pl-5 pr-1 w-10">
                   <input
                     type="checkbox"
                     checked={allOnPageSelected}
                     onChange={toggleSelectPage}
                     disabled={loadingData || selectableOnPage.length === 0 || bulkDeleting}
                     className="w-4 h-4 accent-[#c4a55a] cursor-pointer disabled:cursor-not-allowed"
-                    title={allOnPageSelected ? 'Unselect everyone on this page' : 'Select everyone on this page'}
+                    title={allOnPageSelected ? 'Unselect everyone on this page' : 'Select everyone switched off on this page'}
                   />
-                </th>
+                </th>}
                 <th className="py-4 px-5 font-semibold w-20 whitespace-nowrap">Sr. No.</th>
-                <th className="py-4 px-5 font-semibold w-40 whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('bhuwanta_id')}>
-                  Bhuwanta ID <SortIcon col="bhuwanta_id" />
+                {/* Two values per column from here, each still sortable. */}
+                <th className="py-4 px-5 font-semibold whitespace-nowrap">
+                  <span className="cursor-pointer hover:text-[#0f1d33] transition-colors" onClick={() => handleSort('full_name')}>
+                    Name <SortIcon col="full_name" />
+                  </span>
+                  <span className="mx-1.5">/</span>
+                  <span className="cursor-pointer hover:text-[#0f1d33] transition-colors" onClick={() => handleSort('bhuwanta_id')}>
+                    Bhuwanta ID <SortIcon col="bhuwanta_id" />
+                  </span>
                 </th>
-                <th className="py-4 px-5 font-semibold whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('full_name')}>
-                  Name <SortIcon col="full_name" />
-                </th>
-                <th className="py-4 px-5 font-semibold whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('role')}>
-                  Role <SortIcon col="role" />
-                </th>
-                <th className="py-4 px-5 font-semibold whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('phone')}>
-                  Phone / Email <SortIcon col="phone" />
+                <th className="py-4 px-5 font-semibold whitespace-nowrap">
+                  <span className="cursor-pointer hover:text-[#0f1d33] transition-colors" onClick={() => handleSort('role')}>
+                    Role <SortIcon col="role" />
+                  </span>
+                  <span className="mx-1.5">/</span>
+                  <span className="cursor-pointer hover:text-[#0f1d33] transition-colors" onClick={() => handleSort('phone')}>
+                    Phone / Email <SortIcon col="phone" />
+                  </span>
                 </th>
                 <th className="py-4 px-5 font-semibold whitespace-nowrap cursor-pointer hover:bg-[#e8ecf2] transition-colors" onClick={() => handleSort('is_active')}>
                   Status <SortIcon col="is_active" />
                 </th>
-                <th className="py-4 px-5 font-semibold text-right whitespace-nowrap">Actions</th>
+                {showActions && <th className="py-4 px-5 font-semibold text-right whitespace-nowrap">Actions</th>}
               </tr>
             </thead>
             <tbody className="text-sm text-[#0f1d33] divide-y divide-[#e8ecf2]">
               {loadingData ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center">
+                  <td colSpan={columnCount} className="py-12 text-center">
                     <Loader2 className="w-6 h-6 animate-spin text-[#c4a55a] mx-auto mb-2" />
                     <p className="text-[#5a6a82] text-sm">Loading users...</p>
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={columnCount} className="py-12 text-center">
+                    <AlertCircle className="w-6 h-6 text-red-500 mx-auto mb-2" />
+                    <p className="text-red-600 text-sm" role="alert">{loadError}</p>
+                    <button onClick={() => fetchUsers()} className="mt-3 text-sm font-semibold text-[#c4a55a] hover:underline">Try again</button>
                   </td>
                 </tr>
               ) : (
                 users.map((user, index) => (
                   <tr key={user.id} className={`transition-colors ${deleteSelected.has(user.id) ? 'bg-red-50/60 hover:bg-red-50' : 'hover:bg-[#f3f5f8]'}`}>
-                    <td className="py-4 pl-5 pr-1">
+                    {canManageRows && <td className="py-4 pl-5 pr-1">
                       <input
                         type="checkbox"
                         checked={deleteSelected.has(user.id)}
@@ -756,21 +828,21 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                           user.id === currentUserId
                             ? 'You cannot delete your own account'
                             : !canSelectForDelete(user)
-                              ? 'Only IT can delete an IT Admin account'
+                              ? user.is_active ? 'Switch this person off first, then delete' : 'Only IT can delete an IT Admin account'
                               : 'Select for bulk delete'
                         }
                       />
-                    </td>
+                    </td>}
                     <td className="py-4 px-5 text-[#5a6a82] text-sm whitespace-nowrap">{(currentPage - 1) * itemsPerPage + index + 1}</td>
-                    <td className="py-4 px-5 font-mono text-sm text-[#0f1d33] font-semibold whitespace-nowrap">{user.bhuwanta_id || 'Pending...'}</td>
-                    <td className="py-4 px-5 font-medium text-[#0f1d33] whitespace-nowrap">{user.full_name}</td>
+                    <td className="py-4 px-5 whitespace-nowrap">
+                      <p className="font-medium text-[#0f1d33]">{user.full_name}</p>
+                      <p className="mt-0.5 font-mono text-xs text-[#5a6a82]">{user.bhuwanta_id || 'Pending...'}</p>
+                    </td>
                     <td className="py-4 px-5 whitespace-nowrap">
                       <span className={`px-2.5 py-1 rounded text-xs font-semibold ${ROLE_BADGE_CLASS[user.role as RealEstateRole] || 'bg-emerald-50 text-emerald-600'}`}>
                         {roleLabel(user.role)}
                       </span>
-                    </td>
-                    <td className="py-4 px-5 text-[#5a6a82] font-mono whitespace-nowrap">
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex flex-col gap-0.5 mt-1.5 text-[#5a6a82] font-mono">
                         <span>{user.phone}</span>
                         <span className="text-xs text-[#c4a55a]">{user.email}</span>
                       </div>
@@ -778,13 +850,16 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                     <td className="py-4 px-5 whitespace-nowrap">
                       {(() => {
                         const isProtectedIt = user.role === 'it' && currentUserRole !== 'it';
+                        const isLockedCustomer = user.role === 'customer' && currentUserRole !== 'it';
                         const isLastActiveOm = user.role === 'operation_manager' && user.is_active && singletonCounts.operation_manager <= 1;
                         const isLastActiveCeo = user.role === 'ceo' && user.is_active && singletonCounts.ceo <= 1;
-                        const toggleDisabled = user.id === currentUserId || isProtectedIt || isLastActiveOm || isLastActiveCeo;
+                        const toggleDisabled = user.id === currentUserId || isProtectedIt || isLockedCustomer || isLastActiveOm || isLastActiveCeo || checkingTeamOf !== null;
                         const title = user.id === currentUserId
                           ? 'You cannot deactivate your own account'
                           : isProtectedIt
                             ? 'Only IT can deactivate an IT Admin account'
+                            : isLockedCustomer
+                            ? 'Only IT Admin can activate or deactivate a customer'
                             : isLastActiveOm
                               ? 'Cannot deactivate the last active Operation Manager — create or activate another one first'
                               : isLastActiveCeo
@@ -796,7 +871,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                               onClick={() => handleToggleStatus(user.id, user.is_active)}
                               disabled={toggleDisabled}
                               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-                                user.is_active ? (toggleDisabled ? 'bg-emerald-500/50 cursor-not-allowed' : 'bg-emerald-500') : 'bg-[#e8ecf2]'
+                                user.is_active ? (toggleDisabled ? 'bg-emerald-500/50 cursor-not-allowed' : 'bg-emerald-500') : `bg-[#e8ecf2]${toggleDisabled ? ' cursor-not-allowed' : ''}`
                               }`}
                               title={title}
                             >
@@ -810,18 +885,20 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                     {/* flex, not inline-block: an <a> and a <button> sit on
                         different baselines in an inline row, which left the
                         three icons visibly stepping up and down. */}
+                    {showActions && (
                     <td className="py-4 px-5 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
-                        {/* IT and Operation Manager sit outside the org chart — no tree. */}
-                        {user.role !== 'it' && user.role !== 'operation_manager' && (
+                        {/* IT, Operation Manager and customers aren't on the org chart — no tree. */}
+                        {canViewTree && user.role !== 'it' && user.role !== 'operation_manager' && user.role !== 'customer' && (
                         <a
                           href={`/REALESTATE_SOFTWARE/role/hierarchy?focus=${user.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center justify-center text-[#5a6a82] hover:text-[#c4a55a] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
-                          title={`View ${user.full_name}'s reporting line — who is above and below them`}
+                          className="flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap text-[#5a6a82] hover:text-[#c4a55a] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
+                          title={`View ${user.full_name}'s reporting line — who they report to`}
                         >
-                          <Network className="w-4 h-4" />
+                          <Network className="w-4 h-4 shrink-0" />
+                          Show Reporting Hierarchy
                         </a>
                         )}
                         {currentUserRole === 'it' && (
@@ -837,14 +914,16 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                             <ShieldOff className="w-4 h-4" />
                           </button>
                         )}
-                        <button
-                          onClick={() => openEditModal(user)}
-                          className="flex items-center justify-center text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
-                          title="Edit User"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        {!user.is_active && !(user.role === 'it' && currentUserRole !== 'it') && (
+                        {canManageRows && (
+                          <button
+                            onClick={() => openEditModal(user)}
+                            className="flex items-center justify-center text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] p-2 rounded transition-colors"
+                            title="Edit User"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canManageRows && !user.is_active && !(user.role === 'it' && currentUserRole !== 'it') && (
                           <button
                             onClick={() => handleDeleteUser(user.id)}
                             className="flex items-center justify-center text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded transition-colors"
@@ -855,12 +934,13 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         )}
                       </div>
                     </td>
+                    )}
                   </tr>
                 ))
               )}
-              {!loadingData && users.length === 0 && (
+              {!loadingData && !loadError && users.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-[#5a6a82]">
+                  <td colSpan={columnCount} className="py-8 text-center text-[#5a6a82]">
                     No users found.
                   </td>
                 </tr>
@@ -1083,8 +1163,15 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                 <p className="text-lg font-bold text-[#0f1d33]">
                   Password changed for {bulkResult.updated} account{bulkResult.updated === 1 ? '' : 's'}.
                 </p>
-                {bulkResult.failed > 0 && <p className="text-sm text-red-600 mt-2">{bulkResult.failed} account(s) could not be updated.</p>}
-                <p className="text-sm text-[#5a6a82] mt-2">Everyone affected must now sign in with the new password.</p>
+                {bulkResult.failed > 0 && <p className="text-sm text-red-600 mt-2">{bulkResult.failed} account(s) were not finished.{' '}
+                  <button type="button" onClick={() => { setBulkResult(null); setBulkProgress(null); setBulkStep('password'); }} className="font-semibold underline">Try those again</button>
+                </p>}
+                <p className="text-sm text-[#5a6a82] mt-2">They have been signed out everywhere and must sign in with the new password.</p>
+                {bulkResult.updated > 0 && (
+                  <p className="text-sm text-[#5a6a82] mt-1">
+                    {bulkSendEmail ? 'Each person is being emailed a private link to choose their own password.' : 'No emails were sent. Share the new password with them yourself.'}
+                  </p>
+                )}
                 <button onClick={() => setBulkOpen(false)} className="mt-6 px-5 py-2.5 rounded-lg bg-[#0f1d33] text-white font-semibold text-sm hover:bg-[#1e3a5f] transition-colors">
                   Done
                 </button>
@@ -1178,7 +1265,7 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                     <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
                     <p>
                       Replaces the password on <strong>{bulkSelected.size} account{bulkSelected.size === 1 ? '' : 's'}</strong>
-                      {' — '}can&apos;t be undone. Each gets an email with their new login. Your own account is excluded.
+                      {' — '}can&apos;t be undone. Your own account is excluded.
                     </p>
                   </div>
 
@@ -1221,6 +1308,29 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                         <span>Both passwords match</span>
                       </div>
                     )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 bg-[#f3f5f8] border border-[#e8ecf2] rounded-lg p-3">
+                    <div>
+                      <p id="bulk-send-email-label" className="text-sm font-medium text-[#0f1d33]">Email everyone about the change</p>
+                      <p id="bulk-send-email-hint" className="text-xs text-[#5a6a82] mt-0.5">
+                        {bulkSendEmail
+                          ? 'Each person gets a private link to choose their own password. The password above is not in the email.'
+                          : 'No email will be sent. You will need to share the password yourself.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={bulkSendEmail}
+                      aria-labelledby="bulk-send-email-label"
+                      aria-describedby="bulk-send-email-hint"
+                      onClick={() => setBulkSendEmail((on) => !on)}
+                      disabled={bulkSaving}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c4a55a] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${bulkSendEmail ? 'bg-emerald-500' : 'bg-[#a0abbb]'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${bulkSendEmail ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
                   </div>
 
                   {bulkError && (
@@ -1307,6 +1417,20 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
         </div>
       )}
 
+      {switchOff && (
+        <SwitchOffPanel
+          person={switchOff.person}
+          team={switchOff.team}
+          roleLabel={roleLabel}
+          onClose={() => setSwitchOff(null)}
+          onDone={(text) => {
+            setSwitchOff(null);
+            fetchUsers(false);
+            alert(text);
+          }}
+        />
+      )}
+
       {/* ---------- Blocked-by-pending-sales popup ---------- */}
       {blockedPendingSales && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0f1d33]/50 backdrop-blur-sm" onClick={() => setBlockedPendingSales(null)}>
@@ -1320,10 +1444,8 @@ export default function UserManagementModule({ currentUserRole, currentUserId }:
                 <div>
                   <h3 className="text-base font-bold text-[#0f1d33]">Can&apos;t reassign yet</h3>
                   <p className="text-xs text-[#5a6a82] mt-1">
-                    {blockedPendingSales.length} sale{blockedPendingSales.length === 1 ? ' is' : 's are'} still pending in this person&apos;s team. Commission for a sale only gets
-                    locked in once it&apos;s marked <span className="font-semibold text-[#0f1d33]">Registration Done</span> — reassigning now would risk it paying out on a
-                    different chain than the one that existed when the customer actually bought. Resolve the sale(s) below first (customer payment, then Registration Done),
-                    then come back and reassign.
+                    {blockedPendingSales.length} sale{blockedPendingSales.length === 1 ? ' is' : 's are'} still pending in this person&apos;s team. Finish or cancel the sale(s) below
+                    first, then come back and reassign.
                   </p>
                 </div>
               </div>

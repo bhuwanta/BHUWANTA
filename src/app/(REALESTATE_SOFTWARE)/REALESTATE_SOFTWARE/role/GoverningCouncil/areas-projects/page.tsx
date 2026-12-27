@@ -6,7 +6,7 @@ export default async function GoverningCouncilAreasProjectsPage() {
   await requireRole('governing_council');
   return (
     <PageModuleGuard moduleKey="areas_projects">
-      <AreasProjectsPage canManage />
+      <AreasProjectsPage />
     </PageModuleGuard>
   );
 }

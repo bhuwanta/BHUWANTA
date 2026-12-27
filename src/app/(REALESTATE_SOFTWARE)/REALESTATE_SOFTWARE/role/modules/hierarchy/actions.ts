@@ -1,5 +1,5 @@
 'use server'
-import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
+import { fetchAllRows, fetchByIds } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/data/fetch-all'
 
 // Lazy, level-by-level org-chart data for the hierarchy visualizer
 // (role/hierarchy and role/payouts-visualize). The tree is: the Company
@@ -18,6 +18,7 @@ import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 // ever pays for the nodes actually expanded on screen.
 
 import { createServiceClient } from '@/lib/supabase/server'
+import { countTreePeople, lineAbove, NOT_UNDER_PARENT, UNASSIGNED_NODE_ID, type DirectorLink, type TreePerson } from './tree-rules'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { ROLE_LABELS, getSalesRoleOrder, type RealEstateRole } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
 
@@ -179,7 +180,7 @@ export async function getHierarchyNodeAction(id: string): Promise<{ success: boo
     ])
     if (!data) return { success: false, error: 'Node not found.', node: null }
 
-    const { count } = await supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('parent_id', id)
+    const { count } = await supabaseAdmin.from('s_realestate_users').select('id', { count: 'exact', head: true }).eq('parent_id', id).neq('role', 'customer')
 
     return {
       success: true,
@@ -209,7 +210,6 @@ export async function checkMyHierarchyModuleStatusAction() {
   return checkHierarchyModuleStatusAction(caller.role)
 }
 
-const UNASSIGNED_NODE_ID = 'unassigned'
 
 /** Returns the direct children of `parentId` (null for the root —
  * Company/CEO). Each child also carries `hasChildren`, resolved with a
@@ -225,6 +225,17 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
     const labelMap = await getLabelMap(supabaseAdmin)
 
     let rawNodes: { id: string; full_name: string; role: string }[] = []
+    // People directly under a Company or Governing Council member by
+    // parent_id rather than through a Director.
+    const ownPeople = async (id: string) => {
+      const { data, error } = await fetchAllRows(() => supabaseAdmin
+        .from('s_realestate_users')
+        .select('id, full_name, role, is_active')
+        .eq('parent_id', id)
+        .not('role', 'in', `(${NOT_UNDER_PARENT.join(',')})`))
+      if (error) throw error
+      return data
+    }
     let parentRole: string | null = null
 
     if (verified.scoped) {
@@ -262,7 +273,7 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
           .select('id, full_name, role, is_active')
           .eq('role', 'governing_council')
           .order('created_at', { ascending: true })
-        rawNodes = data || []
+        rawNodes = [...(data || []), ...(await ownPeople(parentId))]
       } else if (parentRole === 'governing_council') {
         const { data: assignments } = await supabaseAdmin.from('s_director_gc').select('director_id').eq('gc_id', parentId)
         const directorIds = (assignments || []).map((a: any) => a.director_id as string)
@@ -274,11 +285,13 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
             .order('full_name', { ascending: true })
           rawNodes = data || []
         }
+        rawNodes = [...rawNodes, ...(await ownPeople(parentId))]
       } else {
         const { data } = await supabaseAdmin
           .from('s_realestate_users')
           .select('id, full_name, role, is_active')
           .eq('parent_id', parentId)
+          .neq('role', 'customer')
           .order('created_at', { ascending: true })
         rawNodes = data || []
       }
@@ -288,7 +301,7 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
 
     const plainIds = rawNodes.filter((n) => n.role !== 'ceo' && n.role !== 'governing_council').map((n) => n.id)
     if (plainIds.length > 0) {
-      const { data: childRows } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('parent_id').in('parent_id', plainIds))
+      const { data: childRows } = await fetchByIds(plainIds, (ids) => supabaseAdmin.from('s_realestate_users').select('parent_id').in('parent_id', ids).neq('role', 'customer'))
       const withChildren = new Set((childRows || []).map((r: any) => r.parent_id as string))
       plainIds.forEach((id) => hasChildrenMap.set(id, withChildren.has(id)))
     }
@@ -302,7 +315,8 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
     const gcIds = rawNodes.filter((n) => n.role === 'governing_council').map((n) => n.id)
     if (gcIds.length > 0) {
       const { data: assignRows } = await supabaseAdmin.from('s_director_gc').select('gc_id').in('gc_id', gcIds)
-      const withDirectors = new Set((assignRows || []).map((r: any) => r.gc_id as string))
+      const { data: ownRows } = await fetchAllRows(() => supabaseAdmin.from('s_realestate_users').select('parent_id').in('parent_id', gcIds).not('role', 'in', `(${NOT_UNDER_PARENT.join(',')})`))
+      const withDirectors = new Set([...(assignRows || []).map((r: any) => r.gc_id as string), ...ownRows.map((r: any) => r.parent_id as string)])
       gcIds.forEach((id) => hasChildrenMap.set(id, withDirectors.has(id)))
     }
 
@@ -341,6 +355,38 @@ export async function getHierarchyChildrenAction(parentId: string | null): Promi
   } catch (error: any) {
     console.error('Error loading hierarchy children:', error)
     return { success: false, error: error.message || 'Failed to load hierarchy.', nodes: [] }
+  }
+}
+
+/** Total people the chart will show once fully open, for the "loaded /
+ * total" counter: under `focusId`, or the caller's whole chart when null.
+ * Same access rule as the chart itself. */
+export async function getHierarchyTotalAction(focusId: string | null): Promise<{ success: boolean; total: number }> {
+  try {
+    const verified = await requireCanViewHierarchy()
+    if (!verified.ok) return { success: false, total: 0 }
+
+    const supabaseAdmin = createServiceClient()
+    if (verified.scoped && focusId && !(await isInDownline(supabaseAdmin, verified.caller, focusId))) {
+      return { success: false, total: 0 }
+    }
+
+    const [people, links] = await Promise.all([
+      fetchAllRows<TreePerson>(() => supabaseAdmin.from('s_realestate_users').select('id, role, parent_id')),
+      fetchAllRows<DirectorLink>(() => supabaseAdmin.from('s_director_gc').select('director_id, gc_id'), 1000, 'director_id'),
+    ])
+    if (people.error) throw people.error
+    if (links.error) throw links.error
+
+    const startIds = focusId
+      ? [focusId]
+      : verified.scoped
+        ? [verified.caller.id]
+        : people.data.filter((p) => p.role === 'ceo').map((p) => p.id)
+    return { success: true, total: countTreePeople(people.data, links.data, startIds) }
+  } catch (error: any) {
+    console.error('Error counting the hierarchy:', error)
+    return { success: false, total: 0 }
   }
 }
 
@@ -395,6 +441,7 @@ export async function getWingLineageAction(userId: string): Promise<{
       .eq('id', userId)
       .maybeSingle()
     if (!selfRow) return { success: false, error: 'User not found.', ...empty }
+    if (selfRow.role === 'customer') return { success: false, error: 'Customers are not part of the hierarchy tree.', ...empty }
 
     // One round trip via the recursive CTE (migration 015). The old
     // version walked parent_id in a loop — one query per level, ~170ms
@@ -408,7 +455,8 @@ export async function getWingLineageAction(userId: string): Promise<{
       ancestorRows = rpcRows as ChainRow[]
     }
 
-    const ancestors: { id: string; full_name: string; role: string; roleLabel: string }[] = []
+    type Person = { id: string; full_name: string; role: string; roleLabel: string }
+    const ancestors: Person[] = []
 
     if (ancestorRows) {
       // depth 0 is the user themselves; the rest are ancestors, nearest first.
@@ -457,56 +505,35 @@ export async function getWingLineageAction(userId: string): Promise<{
       .eq('parent_id', userId)
       .eq('is_active', true)
 
-    // parent_id stops at the Director: a Director hangs under their
-    // Governing Council member only through s_director_gc, and Governing
-    // Council under Company only by role (see getHierarchyChildrenAction).
-    // Without these levels the graph never opens past Company, so prepend
-    // them: Company -> GC (or the Unassigned bucket) -> Director -> ...
-    if (verified.scoped) {
-      // Never reveal anyone above the caller: cut the chain at them.
-      const at = ancestors.findIndex((a) => a.id === verified.caller.id)
-      if (at !== -1) {
-        ancestors.splice(at + 1)
-      } else if (verified.caller.role === 'governing_council' && selfRow.id !== verified.caller.id) {
-        // parent_id ends at the Director; the GC caller is the level above.
-        const { data: me } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('id', verified.caller.id).maybeSingle()
-        if (me) ancestors.push(shape(me))
-      } else {
-        ancestors.splice(0)
-      }
-    }
-    const topRole = ancestors.length > 0 ? ancestors[ancestors.length - 1].role : (selfRow.role as string)
-    const topId = ancestors.length > 0 ? ancestors[ancestors.length - 1].id : (selfRow.id as string)
-    const prefix: string[] = []
-    if (!verified.scoped && (topRole === 'director' || topRole === 'governing_council')) {
-      const { data: ceoRows } = await supabaseAdmin
-        .from('s_realestate_users')
-        .select('id, full_name, role')
-        .eq('role', 'ceo')
-        .order('created_at', { ascending: true })
-      const ceo = (ceoRows || [])[0]
-      if (ceo) prefix.push(ceo.id as string)
-      if (topRole === 'director') {
-        const { data: link } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', topId).maybeSingle()
-        if (link?.gc_id) {
-          const { data: gc } = await supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('id', link.gc_id).maybeSingle()
-          if (gc) ancestors.push(shape(gc))
-          prefix.push(link.gc_id as string)
-        } else {
-          prefix.push(UNASSIGNED_NODE_ID)
-        }
-      }
-      if (ceo) ancestors.push(shape(ceo))
-    }
-
-    const realPath = ancestors.map((a) => a.id).filter((id) => !prefix.includes(id)).reverse()
+    // parent_id only says who created a Director; the chart places them by
+    // their assigned Governing Council member, then Company. lineAbove
+    // swaps those levels in and, for a scoped caller, stops at the caller.
+    const self = { ...shape(selfRow), is_active: selfRow.is_active !== false }
+    const director = [self, ...ancestors].find((p) => p.role === 'director')
+    const [{ data: link }, { data: ceoRows }] = await Promise.all([
+      director
+        ? supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', director.id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('role', 'ceo').order('created_at', { ascending: true }).limit(1),
+    ])
+    const { data: councilRow } = link?.gc_id
+      ? await supabaseAdmin.from('s_realestate_users').select('id, full_name, role').eq('id', link.gc_id).maybeSingle()
+      : { data: null }
+    const line = lineAbove<Person>(
+      self,
+      ancestors,
+      councilRow ? shape(councilRow) : null,
+      ceoRows?.[0] ? shape(ceoRows[0]) : null,
+      verified.scoped ? verified.caller.id : null
+    )
+    if (!line) return { success: false, error: `${self.full_name} is not placed under anyone yet, so there is no tree to show.`, ...empty }
 
     return {
       success: true,
       // ancestors is nearest-first; the graph expands from the root down.
-      expandPath: [...prefix, ...realPath],
-      ancestors,
-      self: { ...shape(selfRow), is_active: selfRow.is_active !== false },
+      expandPath: line.expandPath,
+      ancestors: line.ancestors,
+      self,
       directReportCount: count || 0,
     }
   } catch (error: any) {

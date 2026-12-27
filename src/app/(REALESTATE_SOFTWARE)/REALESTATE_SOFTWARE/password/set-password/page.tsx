@@ -8,6 +8,10 @@ import { createClient } from '@/lib/supabase/client'
 import { BackToWebsiteButton } from '@/components/ui/BackToWebsiteButton'
 import LostPhoneHelp from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/ui/mfa/LostPhoneHelp'
 
+/** The only error the form cannot recover from. Any other one (a weak or
+ * reused password, a mismatch) must leave the form open to try again. */
+const LINK_ERROR = 'Invalid or expired reset link. Please request a new one.'
+
 export default function SetPassword() {
   const router = useRouter()
   const [password, setPassword] = useState('')
@@ -38,7 +42,7 @@ export default function SetPassword() {
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code)
         if (error) {
-          setError('Invalid or expired reset link. Please request a new one.')
+          setError(LINK_ERROR)
           setVerifyingSession(false)
           return
         }
@@ -59,7 +63,7 @@ export default function SetPassword() {
           })
           
           if (error) {
-            setError('Invalid or expired reset link. Please request a new one.')
+            setError(LINK_ERROR)
             setVerifyingSession(false)
             return
           }
@@ -76,7 +80,7 @@ export default function SetPassword() {
         setTimeout(async () => {
           const { data: { session: retrySession } } = await supabase.auth.getSession()
           if (!retrySession) {
-            setError('Invalid or expired reset link. Please request a new one.')
+            setError(LINK_ERROR)
           }
           setVerifyingSession(false)
         }, 1500)
@@ -274,7 +278,7 @@ export default function SetPassword() {
               </div>
             )}
 
-            {!error || error.includes('match') || error.includes('characters') ? (
+            {error !== LINK_ERROR ? (
               <form onSubmit={handleSetPassword} className="space-y-5">
                 <div>
                   <label htmlFor="password" className="block text-sm font-medium text-[#0f1d33] mb-1.5">

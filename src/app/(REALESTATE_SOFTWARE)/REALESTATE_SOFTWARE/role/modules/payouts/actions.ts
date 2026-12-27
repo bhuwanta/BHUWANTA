@@ -4,7 +4,8 @@ import { fetchAllRows } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/ro
 import { createServiceClient } from '@/lib/supabase/server'
 import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
 import { isAdminPeer, isOperationManager } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/permissions'
-import { computePool } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
+import { lineAbove } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/tree-rules'
+import { computePool, customerTotal } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/engines/payout/commission'
 import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 
 /** IT/CEO/Governing Council keep read-only company-wide visibility into
@@ -65,7 +66,7 @@ export async function getAllPayoutsAction() {
         id, payee_id, role, commission_percentage, tier_percentage, previous_tier_percentage, computed_amount, amount, payout_status, scheduled_for, processed_at, created_at,
         payee:s_realestate_users!payee_id ( full_name ),
         s_new_registrations (
-          id, plot_size_sqyd, submitted_at, customer_name,
+          id, submitted_by, plot_size_sqyd, submitted_at, customer_name,
           s_projects ( name ),
           s_areas ( name ),
           seller:s_realestate_users!submitted_by ( full_name, role )
@@ -95,16 +96,54 @@ export async function getAllPayoutsAction() {
   }
 }
 
+/** The seller and everyone above them by parent_id, nearest first, plus the
+ * Governing Council member assigned to their Director. What lineAbove needs
+ * to place a sale on the chart. Structural on purpose: someone on the line
+ * whose earnings are off isn't a payee but must still be drawn. */
+async function getSellerLine(supabaseAdmin: ReturnType<typeof createServiceClient>, sellerId: string) {
+  type Person = { id: string; role: string; parent_id: string | null }
+  const load = async (id: string) => {
+    const { data, error } = await supabaseAdmin.from('s_realestate_users').select('id, role, parent_id').eq('id', id).maybeSingle()
+    if (error) throw error
+    return data as Person | null
+  }
+  const seller = await load(sellerId)
+  if (!seller) return null
+
+  // Bounded: a looped parent_id must not hang the request. A Director's own
+  // parent_id is only whoever created the account, so the walk ends there.
+  const above: Person[] = []
+  let last = seller
+  for (let hops = 0; last.role !== 'director' && last.parent_id && hops < 25; hops++) {
+    const parent = await load(last.parent_id)
+    if (!parent) break
+    above.push(parent)
+    last = parent
+  }
+
+  let council: { id: string; role: string } | null = null
+  if (last.role === 'director') {
+    const { data, error } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', last.id).maybeSingle()
+    if (error) throw error
+    if (data?.gc_id) council = { id: data.gc_id as string, role: 'governing_council' }
+  }
+  return { seller: seller as { id: string; role: string }, above: above as { id: string; role: string }[], council }
+}
+
 /** Per-payee detail for the graph's own cards — their tier % and the
  * real amount they got on THIS sale, straight from S_sales_payouts, not
  * recomputed. */
 export interface PayeeFinancial {
   role: string
+  /** Whether this person made the sale. Not the same as having nobody
+   * below them: a seller whose earnings are off has no payout row, and
+   * the next person up then earns their full rate. */
+  isSeller: boolean
   percentage: number
   amount: number
   /** This role's own full tier rate, and whichever rate sits directly
-   * below them in this specific chain (0 for the seller — nobody below
-   * them earned into their share). percentage above is always
+   * below them in this specific chain (0 for the lowest earner — nobody
+   * below them earned into their share). percentage above is always
    * tierPercentage - previousTierPercentage, EXCEPT the seller, who
    * earns their full tierPercentage regardless of what's below them —
    * same distinction PayoutsPage.tsx's own breakdown already draws.
@@ -127,13 +166,10 @@ export interface PayeeFinancial {
  * customer card showing land value vs. what they paid, and per-payee
  * cards showing their own cut. computePool is the SAME function
  * payout-engine.ts uses to build the real commission pool
- * (plotSize × rate, paisa-precise); reused here twice — once against
- * base_price_at_submission for the pool commissions are actually cut
- * from, once against mrp_at_submission for the customer's real total
- * (payout-engine.ts's own comment documents this second use, matching
- * the customer portal's own "Total Amount" figure) — never invented
- * separately from what the rest of the app already treats as ground
- * truth. */
+ * (plotSize × rate, paisa-precise), used here with
+ * base_price_at_submission for the pool commissions are cut from. The
+ * customer's total comes from customerTotal, the same as the customer
+ * portal's own "Total Amount" figure. */
 export interface SaleFinancials {
   customerId: string | null
   customerName: string
@@ -164,6 +200,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
         projectName: '',
         plotSize: null as number | null,
         expandPath: [] as string[],
+        saleIds: [] as string[],
         financials: null as SaleFinancials | null,
       }
 
@@ -172,7 +209,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
       supabaseAdmin
         .from('s_new_registrations')
         .select(
-          `id, submitted_by, plot_size_sqyd, base_price_at_submission, mrp_at_submission, customer_name, customer_user_id,
+          `id, submitted_by, plot_size_sqyd, base_price_at_submission, mrp_at_submission, final_total_amount, customer_name, customer_user_id,
            seller:s_realestate_users!submitted_by ( full_name ),
            s_projects ( name )`
         )
@@ -191,57 +228,24 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
         projectName: '',
         plotSize: null as number | null,
         expandPath: [] as string[],
+        saleIds: [] as string[],
         financials: null as SaleFinancials | null,
       }
 
-    // The exact nodes the hierarchy graph must expand to bring the
-    // seller on screen, in top-down order: the seller's assigned
-    // Governing Council, their Director, then every rung of the
-    // parent_id chain down to the seller's own parent. Resolved
-    // structurally rather than by following whoever happens to be
-    // highlighted — a mid-chain person with earns_commission switched
-    // off isn't a payee, and a highlight-driven walk would stop dead at
-    // them and hide everyone below.
-    const expandPath: string[] = []
-    const ancestors: string[] = []
-    let directorId: string | null = null
-
-    const { data: sellerUser } = await supabaseAdmin.from('s_realestate_users').select('id, role, parent_id').eq('id', reg.submitted_by).maybeSingle()
-    if (sellerUser?.role === 'director') directorId = sellerUser.id as string
-
-    let cursor: any = sellerUser
-    // Bounded rather than while(true): the sales cascade is at most a
-    // handful of tiers, and a cyclic parent_id would otherwise hang the
-    // request.
-    for (let hops = 0; cursor?.parent_id && hops < 25; hops++) {
-      const { data: parent } = await supabaseAdmin.from('s_realestate_users').select('id, role, parent_id').eq('id', cursor.parent_id).maybeSingle()
-      if (!parent) break
-      ancestors.push(parent.id as string)
-      if (parent.role === 'director') {
-        directorId = parent.id as string
-        break
-      }
-      cursor = parent
-    }
-
-    // The top of the tree (the Company account, role 'ceo') always
-    // opens, regardless of this particular sale's chain. It doesn't sit
-    // in anyone's parent_id line — it's paid company-wide, not through
-    // the wing — so a path built only from ancestors would leave the
-    // graph collapsed above the Governing Council and hide a payee who
-    // IS on this sale.
-    {
-      const { data: topRows } = await supabaseAdmin.from('s_realestate_users').select('id').eq('role', 'ceo').eq('is_active', true)
-      expandPath.push(...(topRows || []).map((r: any) => r.id as string))
-    }
-
-    if (directorId) {
-      const { data: assignment } = await supabaseAdmin.from('s_director_gc').select('gc_id').eq('director_id', directorId).maybeSingle()
-      if (assignment?.gc_id) expandPath.push(assignment.gc_id as string)
-    }
-    // ancestors runs seller-upward (…Director last); the graph expands
-    // downward, so it's reversed here.
-    expandPath.push(...ancestors.slice().reverse())
+    // The line from the top down to the seller, by the chart's own rules.
+    // Every Company account opens (they are the chart's roots), but only the
+    // people on this sale are drawn: the seller, everyone paid, and whoever
+    // stands between them, earning or not, so the line has no gaps.
+    const [line, { data: topRows }] = await Promise.all([
+      getSellerLine(supabaseAdmin, reg.submitted_by as string),
+      supabaseAdmin.from('s_realestate_users').select('id, role').eq('role', 'ceo').eq('is_active', true).order('created_at', { ascending: true }),
+    ])
+    const companies = (topRows || []) as { id: string; role: string }[]
+    const payeeIds = lines.map((l: any) => l.payee_id as string)
+    const company = companies.find((c) => payeeIds.includes(c.id)) || companies[0] || null
+    const linePath = (line && lineAbove(line.seller, line.above, line.council, company, null)?.expandPath) || []
+    const expandPath = [...new Set([...companies.map((c) => c.id), ...linePath])]
+    const saleIds = [...new Set([reg.submitted_by as string, ...payeeIds, ...linePath])]
 
     const plotSize = Number(reg.plot_size_sqyd)
     const payeeDetails: Record<string, PayeeFinancial> = {}
@@ -256,20 +260,19 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
     // The seller's own row is excluded, exactly as payout-engine.ts
     // excludes it from the split itself — theirs is a personal
     // full-rate commission for closing the sale, not a share of the
-    // role's band. previous_tier_percentage === 0 identifies it as a
-    // stored DB fact (nobody below them in this chain), the same test
-    // PayoutsPage.tsx already uses to find the seller.
+    // role's band.
     const roleCounts = new Map<string, number>()
     ;(lines || []).forEach((l: any) => {
-      if (Number(l.previous_tier_percentage) === 0) return
+      if (l.payee_id === reg.submitted_by) return
       roleCounts.set(l.role as string, (roleCounts.get(l.role as string) || 0) + 1)
     })
 
     ;(lines || []).forEach((l: any) => {
       const amount = Number(l.amount)
-      const isSeller = Number(l.previous_tier_percentage) === 0
+      const isSeller = l.payee_id === reg.submitted_by
       payeeDetails[l.payee_id as string] = {
         role: l.role as string,
+        isSeller,
         percentage: Number(l.commission_percentage),
         amount,
         tierPercentage: Number(l.tier_percentage),
@@ -285,7 +288,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
       plotSizeSqyd: plotSize,
       basePricePerSqyd: Number(reg.base_price_at_submission),
       mrpPerSqyd: Number(reg.mrp_at_submission),
-      totalCustomerPaid: computePool(plotSize, Number(reg.mrp_at_submission)),
+      totalCustomerPaid: customerTotal(reg),
       commissionPool: computePool(plotSize, Number(reg.base_price_at_submission)),
       totalCommissionPaid,
       payeeDetails,
@@ -294,11 +297,12 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
     return {
       success: true,
       sellerId: reg.submitted_by as string,
-      payeeIds: (lines || []).map((l: any) => l.payee_id as string),
+      payeeIds,
       sellerName: (reg as any).seller?.full_name || '',
       projectName: (reg as any).s_projects?.name || '',
       plotSize: reg.plot_size_sqyd as number | null,
       expandPath,
+      saleIds,
       financials,
     }
   } catch (error: any) {
@@ -312,6 +316,7 @@ export async function getPayoutLineageForRegistrationAction(registrationId: stri
       projectName: '',
       plotSize: null as number | null,
       expandPath: [] as string[],
+      saleIds: [] as string[],
       financials: null as SaleFinancials | null,
     }
   }
@@ -360,7 +365,7 @@ export async function getMySaleLineageAction(registrationId: string) {
     const { data: reg } = await supabaseAdmin
       .from('s_new_registrations')
       .select(
-        `id, submitted_by, plot_size_sqyd, base_price_at_submission, mrp_at_submission, customer_name, customer_user_id,
+        `id, submitted_by, plot_size_sqyd, base_price_at_submission, mrp_at_submission, final_total_amount, customer_name, customer_user_id,
          seller:s_realestate_users!submitted_by ( full_name ),
          s_projects ( name )`
       )
@@ -368,22 +373,13 @@ export async function getMySaleLineageAction(registrationId: string) {
       .maybeSingle()
     if (!reg) return { ...empty, error: 'Sale not found.' }
 
-    // Walk UP from the seller until we reach the caller, then reverse —
-    // that gives the ids between the caller and the seller, which is
-    // exactly what the graph has to open to bring the seller (and the
-    // customer hanging off them) on screen. A seller who IS the caller
-    // yields an empty path: nothing to expand, their own node is the
-    // whole tree.
-    const ancestors: string[] = []
-    let cursorId: string | null = reg.submitted_by as string
-    for (let hops = 0; cursorId && cursorId !== caller.id && hops < 25; hops++) {
-      const { data } = await supabaseAdmin.from('s_realestate_users').select('id, parent_id').eq('id', cursorId).maybeSingle()
-      const person = data as { id: string; parent_id: string | null } | null
-      if (!person) break
-      if (person.id !== reg.submitted_by) ancestors.push(person.id)
-      cursorId = person.parent_id || null
-    }
-    const expandPath = ancestors.reverse()
+    // The ids between the caller and the seller, top-down: exactly what the
+    // graph has to open to bring the seller (and the customer hanging off
+    // them) on screen. Empty when the caller made the sale: their own node
+    // is the whole tree.
+    const line = await getSellerLine(supabaseAdmin, reg.submitted_by as string)
+    const self = { id: caller.id, role: caller.role as string }
+    const expandPath = (line && lineAbove(line.seller, line.above, line.council, self.role === 'ceo' ? self : null, caller.id)?.expandPath) || []
 
     const plotSize = Number(reg.plot_size_sqyd)
     const financials: SaleFinancials = {
@@ -392,7 +388,7 @@ export async function getMySaleLineageAction(registrationId: string) {
       plotSizeSqyd: plotSize,
       basePricePerSqyd: Number(reg.base_price_at_submission),
       mrpPerSqyd: Number(reg.mrp_at_submission),
-      totalCustomerPaid: computePool(plotSize, Number(reg.mrp_at_submission)),
+      totalCustomerPaid: customerTotal(reg),
       commissionPool: computePool(plotSize, Number(reg.base_price_at_submission)),
       // Their own line only — not the sale's full payout total, which
       // would leak the rest of the chain's earnings by subtraction.
@@ -400,6 +396,7 @@ export async function getMySaleLineageAction(registrationId: string) {
       payeeDetails: {
         [caller.id]: {
           role: myLine.role as string,
+          isSeller: reg.submitted_by === caller.id,
           percentage: Number(myLine.commission_percentage),
           amount: Number(myLine.amount),
           tierPercentage: Number(myLine.tier_percentage),
@@ -449,7 +446,9 @@ export async function markPayoutCompletedAction(payoutId: string) {
       .select('id')
 
     if (error) throw error
-    if (!updated || updated.length === 0) return { success: false, error: 'Already marked completed.' }
+    if (!updated || updated.length === 0) {
+      return { success: false, error: 'This payout changed while you were marking it: it was already paid, or the sale was undone. Reload the page before paying anyone.' }
+    }
     return { success: true, message: 'Payout marked as paid.' }
   } catch (error: any) {
     console.error('Error marking payout completed:', error)

@@ -119,39 +119,6 @@ export async function ensureHierarchyModuleExists() {
   }
 }
 
-export async function ensureBulkPasswordResetModuleExists() {
-  try {
-    const _gate = await requireAdminPeer();
-    if (!_gate.ok) return undefined;
-    const supabaseAdmin = createServiceClient();
-
-    const { data: existing } = await supabaseAdmin
-      .from('s_modules')
-      .select('id')
-      .eq('module_key', 'bulk_password_reset')
-      .maybeSingle();
-
-    if (!existing) {
-      // Opt-in, default off. IT always has this, company-wide,
-      // unconditionally — this only extends it to sales-tier roles IT
-      // chooses, and even then ONLY over their own downline (their
-      // "wing"), enforced server-side (getUsersForBulkPasswordAction /
-      // role/it/modules/bulk-password-reset's own route) regardless of
-      // what a client ever sends. The bottom-most tier (LIA/LA — no
-      // downline) is excluded from the toggle list itself, since there'd
-      // be nobody for them to reset.
-      await supabaseAdmin.from('s_modules').insert({
-        module_key: 'bulk_password_reset',
-        module_name: 'Bulk Change Passwords',
-        description: 'Allows selected sales-tier roles to reset passwords for their own downline, all at once. IT can always do this company-wide.',
-        enabled_roles: []
-      });
-    }
-  } catch (error) {
-    console.error('Error ensuring bulk password reset module:', error);
-  }
-}
-
 export async function ensureUserManagementModuleExists() {
   try {
     const _gate = await requireAdminPeer();

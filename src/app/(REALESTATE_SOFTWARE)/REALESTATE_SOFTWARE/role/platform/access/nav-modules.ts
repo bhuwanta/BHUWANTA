@@ -46,17 +46,29 @@ function isGovernedBy(moduleKey: string, roleCode: string): boolean {
     case 'user_management':
     case 'passwords':
       return isSalesRole(role)
-    // These two govern Company/Governing Council as well — only IT is
+    // Governs Company/Governing Council as well — only IT is
     // unconditionally exempt (already returned above).
     // Visualize Hierarchy: the Operation Manager is switchable here too.
     case 'hierarchy_visualizer':
       return isSalesRole(role) || isAdminPeer(role)
-    case 'bulk_password_reset':
-      return isSalesRole(role) || (isAdminPeer(role) && !isOperationManager(role))
 
     default:
       return false
   }
+}
+
+/** A customer login has only its own pages. Every other module is staff
+ * data, so a customer is refused outright rather than treated as a role
+ * that module doesn't govern. */
+const CUSTOMER_MODULES: readonly string[] = [
+  PAGE_MODULES.customerPayment,
+  PAGE_MODULES.customerDocuments,
+  PAGE_MODULES.customerRegistrationStatus,
+  PAGE_MODULES.customerContact,
+  PAGE_MODULES.customerSettings,
+]
+function isClosedToCustomer(moduleKey: string, role: RealEstateRole) {
+  return role === 'customer' && !CUSTOMER_MODULES.includes(moduleKey)
 }
 
 function isCompanyOrGc(role: RealEstateRole) {
@@ -70,10 +82,12 @@ const EXTRA_NAV_KEYS = ['new_registration', 'registration_status', 'wallet']
 /** Reads a module's enabled_roles. A missing row means "not configured
  * yet" and reads as ENABLED — these rows are only created the first time
  * IT opens the Modules page, and failing closed there would black out
- * pages nobody ever chose to disable. */
+ * pages nobody ever chose to disable. A failed read is different: it
+ * throws, so a page IT switched off never comes back because of it. */
 async function enabledRolesFor(moduleKeys: string[]): Promise<Record<string, string[] | null>> {
   const supabaseAdmin = createServiceClient()
-  const { data } = await supabaseAdmin.from('s_modules').select('module_key, enabled_roles').in('module_key', moduleKeys)
+  const { data, error } = await supabaseAdmin.from('s_modules').select('module_key, enabled_roles').in('module_key', moduleKeys)
+  if (error) throw error
   const out: Record<string, string[] | null> = {}
   for (const key of moduleKeys) out[key] = null
   for (const row of data || []) out[row.module_key as string] = (row.enabled_roles as string[]) || []
@@ -85,9 +99,16 @@ async function enabledRolesFor(moduleKeys: string[]): Promise<Record<string, str
 export async function requirePageModule(moduleKey: string) {
   const caller = await verifyCaller()
   if (!caller) return { ok: false as const, error: 'Not authenticated, or your account is inactive.' }
+  if (isClosedToCustomer(moduleKey, caller.role)) return { ok: false as const, error: 'This page is not available to customers.' }
   if (!isGovernedBy(moduleKey, caller.role)) return { ok: true as const, caller }
 
-  const enabled = (await enabledRolesFor([moduleKey]))[moduleKey]
+  let enabled: string[] | null
+  try {
+    enabled = (await enabledRolesFor([moduleKey]))[moduleKey]
+  } catch (error) {
+    console.error(`Error checking module ${moduleKey}:`, error)
+    return { ok: false as const, error: 'Could not check your access. Please try again.' }
+  }
   if (enabled === null) return { ok: true as const, caller }
   if (!enabled.includes(caller.role)) {
     return { ok: false as const, error: 'This page is not enabled for your role.' }
@@ -103,10 +124,17 @@ export async function getMyNavModulesAction(): Promise<Record<string, boolean>> 
   const keys: string[] = [...Object.values(PAGE_MODULES), ...EXTRA_NAV_KEYS]
   if (!caller) return Object.fromEntries(keys.map((k) => [k, false]))
 
-  const enabled = await enabledRolesFor(keys)
+  let enabled: Record<string, string[] | null> | null = null
+  try {
+    enabled = await enabledRolesFor(keys)
+  } catch (error) {
+    console.error('Error reading page modules:', error)
+  }
   return Object.fromEntries(
     keys.map((k) => {
+      if (isClosedToCustomer(k, caller.role)) return [k, false]
       if (!isGovernedBy(k, caller.role)) return [k, true]
+      if (!enabled) return [k, false]
       const rows = enabled[k]
       return [k, rows === null ? true : rows.includes(caller.role)]
     })

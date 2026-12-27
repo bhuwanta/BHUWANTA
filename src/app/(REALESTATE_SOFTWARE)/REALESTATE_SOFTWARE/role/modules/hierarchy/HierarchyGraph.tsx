@@ -24,7 +24,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
 import { Loader2, ChevronRight, Building2, Users as UsersIcon, UserRound, Pause, Play } from 'lucide-react';
-import { getHierarchyChildrenAction, getHierarchyNodeAction, type HierarchyNode } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
+import { getHierarchyChildrenAction, getHierarchyNodeAction, getHierarchyTotalAction, type HierarchyNode } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/hierarchy/actions';
+import { visibleTreeIds } from './tree-rules';
 import type { SaleFinancials } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/modules/payouts/actions';
 
 const formatINR = (v: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v);
@@ -78,7 +79,13 @@ interface OrgNodeData extends Record<string, unknown> {
    * tierPercentage against this one's previousTierPercentage) purely so
    * the sentence can name who the gap is measured against, rather than
    * leaving it as "the tier below." */
-  financialDetail?: { percentage: number; amount: number; tierPercentage: number; previousTierPercentage: number; previousRoleLabel: string | null; splitCount: number };
+  financialDetail?: { isSeller: boolean; percentage: number; amount: number; tierPercentage: number; previousTierPercentage: number; previousRoleLabel: string | null; splitCount: number };
+  /** Made this sale but earns nothing on it, e.g. a Company account whose
+   * sale pays the main Company account. Green, with no amount. */
+  soldWithoutEarning: boolean;
+  /** Set on the Company account that is paid for a sale another Company
+   * account made: the name of whoever made it. */
+  soldForCompanyBy: string | null;
 }
 
 function OrgNode({ id, data }: NodeProps) {
@@ -113,19 +120,28 @@ function OrgNode({ id, data }: NodeProps) {
         )}
       </p>
 
+      {d.soldWithoutEarning && <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">Closed this sale</p>}
+
       {fd && (
         <div className="mt-1.5 pt-1.5 border-t border-emerald-200">
           {/* The seller earns their FULL tier rate — nobody "below" them
               in this chain to subtract, since they closed the sale
-              themselves (previousTierPercentage is 0 by construction
-              for whoever the seller is). Everyone else earns only the
+              themselves. Everyone else earns only the
               GAP between their own tier and whichever tier sits
               directly below them in THIS specific chain — written out
               as a full sentence naming both roles and both rates, not
               just the bare subtraction, so it reads as an explanation
               rather than a formula to decode. */}
           <p className="text-[10.5px] text-[#0f1d33] leading-snug">
-            {fd.previousTierPercentage === 0 ? (
+            {d.soldForCompanyBy ? (
+              <>
+                {d.soldForCompanyBy} closed this sale for the {d.roleLabel}, so the <span className="font-bold">full {fd.tierPercentage}%</span> comes here.
+              </>
+            ) : fd.previousTierPercentage === 0 && !fd.isSeller ? (
+              <>
+                {d.roleLabel}&apos;s rate is <span className="font-bold">{fd.tierPercentage}%</span> — nobody below them earns on this sale, so {fd.splitCount > 1 ? <>the {fd.splitCount} people in this role share it equally and {d.full_name} gets <span className="font-bold">{fd.percentage}%</span></> : <>{d.full_name} gets the <span className="font-bold">full</span> rate</>}.
+              </>
+            ) : fd.previousTierPercentage === 0 ? (
               <>
                 {d.roleLabel}&apos;s rate is <span className="font-bold">{fd.tierPercentage}%</span> — {d.full_name} closed this sale personally, so they earn their <span className="font-bold">full</span> rate.
               </>
@@ -171,12 +187,9 @@ function OrgNode({ id, data }: NodeProps) {
 
 /** The customer isn't part of the org tree at all (parent_id is always
  * NULL for a customer account) — this card exists purely to show the
- * sale's own math, attached to the seller by one edge. Land value and
- * what the customer paid are both computePool(plotSize, rate) — the
- * SAME function payout-engine.ts uses for the real commission pool,
- * just fed base_price_at_submission vs mrp_at_submission; shown here as
- * an explicit rate × size = total so the math is checkable at a glance,
- * not just a final number to trust blindly. */
+ * sale's own math, attached to the seller by one edge. The rate × size is
+ * shown beside what the customer paid so it can be checked at a glance;
+ * the rate is rounded, so the total is the exact figure. */
 function CustomerNode({ data }: NodeProps) {
   const f = data as unknown as SaleFinancials;
   return (
@@ -332,6 +345,9 @@ interface HierarchyGraphProps {
   /** Ids that should render green — the payout visualizer's "who gets
    * paid" set. Omit for the plain hierarchy view. */
   highlightIds?: Set<string>;
+  /** Draw only these people, for a view about one sale. Nobody else can be
+   * opened, so no card offers Expand. Omit to draw everyone opened. */
+  onlyIds?: Set<string>;
   /** Nodes to open automatically on load, top-down, so a specific
    * person is on screen without any clicking. Comes from the server
    * (getPayoutLineageForRegistrationAction) as a structural path, so it
@@ -346,9 +362,13 @@ interface HierarchyGraphProps {
    * resolves, so at mount both cases look identical. This is an
    * explicit flag instead, set once per page and never ambiguous. */
   autoExpandAll?: boolean;
-  /** After expandPath opens, also open this person's whole team below
-   * them (the focused user on the Reporting Line view). */
+  /** The focused user on the Reporting Line view: after expandPath opens,
+   * also open their whole team below them, and draw only their own line
+   * above them, without peers. */
   expandBelowId?: string;
+  /** With expandBelowId: stop at that person. Only they and the people
+   * above them are drawn, with no team below and nothing to expand. */
+  lineOnly?: boolean;
   /** The one person who actually made this sale — needed to know where
    * to attach the customer card (one edge, seller -> customer). Omit
    * outside the payout-visualize view. */
@@ -365,7 +385,7 @@ interface HierarchyGraphProps {
   rootId?: string | null;
 }
 
-export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll, expandBelowId, sellerId, financials, rootId }: HierarchyGraphProps) {
+export default function HierarchyGraph({ highlightIds, onlyIds, expandPath, autoExpandAll, expandBelowId, lineOnly, sellerId, financials, rootId }: HierarchyGraphProps) {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -375,7 +395,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
-  const [autoRunning, setAutoRunning] = useState(Boolean(autoExpandAll || expandBelowId));
+  const [autoRunning, setAutoRunning] = useState(Boolean(autoExpandAll || (expandBelowId && !lineOnly)));
   const waitWhilePaused = async (isCancelled: () => boolean) => {
     while (pausedRef.current && !isCancelled()) await new Promise((r) => setTimeout(r, 150));
   };
@@ -391,19 +411,18 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
   // invisible — the node read "Collapse" with nothing beneath it.
   const [dataVersion, setDataVersion] = useState(0);
 
+  // One person's view: the path from the top down to them. Above them only
+  // this line is drawn (see visibleTreeIds). Empty for every other chart.
+  const lineKey = expandBelowId ? [...(expandPath || []), expandBelowId].join(',') : '';
+
   const rebuild = useCallback(
     (rawById: Map<string, HierarchyNode>, parentOf: Map<string, Set<string>>, roots: Set<string>, expanded: Set<string>) => {
-      const visibleIds = new Set<string>();
-      const stack = [...roots];
-      while (stack.length > 0) {
-        const id = stack.pop()!;
-        if (visibleIds.has(id)) continue;
-        visibleIds.add(id);
-        if (expanded.has(id)) {
-          const kids = childrenCache.current.get(id) || [];
-          kids.forEach((k) => stack.push(k.id));
-        }
-      }
+      const visibleIds = visibleTreeIds(
+        onlyIds ? [...roots].filter((id) => onlyIds.has(id)) : roots,
+        lineOnly ? new Set([...expanded].filter((id) => id !== expandBelowId)) : expanded,
+        (id) => (childrenCache.current.get(id) || []).map((k) => k.id).filter((kid) => !onlyIds || onlyIds.has(kid)),
+        lineKey ? lineKey.split(',') : []
+      );
 
       // For each payee, who's the OTHER payee whose own tier rate equals
       // THIS payee's previousTierPercentage — i.e. whichever role sits
@@ -425,6 +444,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         });
       }
 
+      const seller = financials && sellerId ? rawById.get(sellerId) : undefined;
       const nextNodes: Node[] = [...visibleIds].map((id) => {
         const raw = rawById.get(id)!;
         const payee = financials?.payeeDetails[id];
@@ -436,13 +456,16 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
             full_name: raw.full_name,
             roleLabel: raw.roleLabel,
             role: raw.role,
-            hasChildren: raw.hasChildren,
+            hasChildren: raw.hasChildren && !lineOnly && !onlyIds,
             expanded: expanded.has(id),
             loading: loadingId === id,
             highlighted: highlightIds?.has(id) || false,
             isActive: raw.is_active !== false,
             onExpand: toggleExpand,
             financialDetail: payee && { ...payee, previousRoleLabel: previousRoleLabelById.get(id) || null },
+            soldWithoutEarning: id === seller?.id && !payee,
+            soldForCompanyBy:
+              payee && !payee.isSeller && payee.previousTierPercentage === 0 && payee.splitCount === 1 && raw.role === 'ceo' && seller?.role === 'ceo' ? seller.full_name : null,
           } as OrgNodeData,
         };
       });
@@ -467,7 +490,9 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
       const rootChildTargets = new Set<string>();
       visibleRoots.forEach((r) => {
         (childrenCache.current.get(r) || []).forEach((k) => {
-          if (visibleIds.has(k.id)) rootChildTargets.add(k.id);
+          // Only what every root shares: a customer brought in by one
+          // Company member keeps a line to that member alone.
+          if (visibleIds.has(k.id) && visibleRoots.every((o) => parentOf.get(k.id)?.has(o))) rootChildTargets.add(k.id);
         });
       });
       const useTrunk = visibleRoots.length > 1 && rootChildTargets.size > 0;
@@ -519,6 +544,15 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         });
       }
 
+      // A sale one Company account made for another: neither is under the
+      // other, so join them here or the paid card floats on its own.
+      if (onlyIds) {
+        nextNodes.forEach((n) => {
+          if (!sellerId || !visibleIds.has(sellerId) || !(n.data as OrgNodeData).soldForCompanyBy) return;
+          nextEdges.push({ id: `${n.id}->seller`, source: n.id, target: sellerId, style: { stroke: '#10b981', strokeWidth: 2 } } as Edge);
+        });
+      }
+
       if (financials && sellerId && visibleIds.has(sellerId)) {
         nextEdges.push({
           id: `${sellerId}->customer`,
@@ -532,7 +566,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
       setEdges(nextEdges);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [loadingId, highlightIds, financials, sellerId]
+    [loadingId, highlightIds, onlyIds, financials, sellerId, lineKey, lineOnly]
   );
 
   const rawById = useRef<Map<string, HierarchyNode>>(new Map());
@@ -704,7 +738,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
 
       // Then open everything under the focused person, level by level,
       // so their whole team is visible without clicking each node.
-      if (expandBelowId) {
+      if (expandBelowId && !lineOnly) {
         const queue: string[] = [expandBelowId];
         let visits = 0;
         while (queue.length > 0 && !cancelled && visits < 20000) {
@@ -725,7 +759,43 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandPathKey, loadChildren, rootId, expandBelowId]);
+  }, [expandPathKey, loadChildren, rootId, expandBelowId, lineOnly]);
+
+  // "Loaded / total" beside the Pause button. The total is asked for once;
+  // if that fails, only the loaded number is shown.
+  const [totalPeople, setTotalPeople] = useState<number | null>(null);
+  useEffect(() => {
+    if (!autoExpandAll && (!expandBelowId || lineOnly)) return;
+    let cancelled = false;
+    setTotalPeople(null);
+    getHierarchyTotalAction(autoExpandAll ? null : expandBelowId || null)
+      .then((res) => {
+        if (!cancelled && res.success) setTotalPeople(res.total);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [autoExpandAll, expandBelowId, lineOnly]);
+
+  // People fetched so far in the part being opened: the whole chart, or the
+  // focused person and their team (not the chain above them).
+  const loadedPeople = useMemo(() => {
+    const seen = new Set<string>();
+    const stack = autoExpandAll ? [...rootIds.current] : expandBelowId && rawById.current.has(expandBelowId) ? [expandBelowId] : [];
+    let count = 0;
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      // The "Unassigned Directors" box is not a person.
+      if (rawById.current.get(id)?.role !== 'unassigned') count++;
+      (childrenCache.current.get(id) || []).forEach((k) => stack.push(k.id));
+    }
+    return count;
+    // dataVersion marks every fetch into the refs read above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataVersion, autoExpandAll, expandBelowId]);
 
   useEffect(() => {
     rebuild(rawById.current, parentOf.current, rootIds.current, expandedIds);
@@ -791,7 +861,7 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
         <Controls />
         {/* Stops/continues the tree opening itself; hidden once it has finished. */}
         {autoRunning && (
-          <Panel position="top-left">
+          <Panel position="top-left" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
@@ -801,6 +871,14 @@ export default function HierarchyGraph({ highlightIds, expandPath, autoExpandAll
               {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               {paused ? 'Resume expanding' : 'Pause expanding'}
             </button>
+            <div className="bg-white border border-[#e8ecf2] rounded-lg shadow-sm px-3 py-2 text-sm text-[#5a6a82] tabular-nums whitespace-nowrap">
+              <span className="font-semibold text-[#1e3a5f]">
+                {loadedPeople.toLocaleString('en-IN')}
+                {totalPeople !== null && ` / ${Math.max(totalPeople, loadedPeople).toLocaleString('en-IN')}`}
+              </span>{' '}
+              users loaded
+              {totalPeople !== null && ` · ${Math.max(totalPeople - loadedPeople, 0).toLocaleString('en-IN')} left`}
+            </div>
           </Panel>
         )}
         <MiniMap pannable zoomable nodeColor={(n) => {

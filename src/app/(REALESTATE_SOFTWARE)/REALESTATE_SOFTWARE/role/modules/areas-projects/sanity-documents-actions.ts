@@ -1,7 +1,7 @@
 'use server'
 
 import { client } from '@/lib/sanity'
-import { verifyCaller } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/auth/auth'
+import { requirePageModule } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/access/nav-modules'
 
 /** Documents tab source: the website's own Sanity content, so the
  * brochures/layouts/certificates staff hand out are exactly the files
@@ -59,11 +59,9 @@ export async function getSanityDocumentsAction(): Promise<
   | { success: false; error: string }
 > {
   try {
-    // Any signed-in, active software user — the same audience that can
-    // already open Areas & Projects; these files are public on the
-    // website anyway, this only keeps the action off anonymous callers.
-    const caller = await verifyCaller()
-    if (!caller) return { success: false, error: 'Not authorized.' }
+    // The same audience that can open Areas & Projects, where this shows.
+    const gate = await requirePageModule('areas_projects')
+    if (!gate.ok) return { success: false, error: gate.error }
 
     const data = await client.fetch<{ areas: any[]; projects: any[] | null }>(QUERY, {}, { cache: 'no-store' })
 
