@@ -1,9 +1,6 @@
 import { getSiteUrl } from '@/lib/site-url'
-import { Resend } from 'resend';
+import { mailer } from '@/lib/email/send';
 
-// Initialize Resend
-const resendApiKey = process.env.RESEND_API_KEY;
-const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const fromEmail = process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com';
 
 // Same fallback pattern used everywhere else in the app (src/app/layout.tsx,
@@ -104,11 +101,6 @@ function renderButton(label: string, href: string): string {
 }
 
 export async function sendSetupPasswordEmail(email: string, name: string, actionLink: string) {
-  if (!resend) {
-    console.warn('RESEND_API_KEY is not set. Skipping sendSetupPasswordEmail.');
-    return { success: false, error: 'Resend API key missing' };
-  }
-
   try {
     const bodyHtml = `
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Account Created</p>
@@ -126,12 +118,16 @@ export async function sendSetupPasswordEmail(email: string, name: string, action
       bodyHtml,
     });
 
-    const data = await resend.emails.send({
+    const { data, error } = await mailer.emails.send({
       from: `Bhuwanta <${fromEmail}>`,
       to: email,
       subject: 'Set Up Your Bhuwanta Account',
       html,
     });
+    if (error) {
+      console.error('Email was not sent:', error.message);
+      return { success: false, error: 'The email could not be sent. Please try again later.' };
+    }
     return { success: true, data };
   } catch (error: any) {
     console.error('Error sending setup link email:', error);
@@ -146,11 +142,6 @@ export async function sendSetupPasswordEmail(email: string, name: string, action
  * your admin for the new one" email with no password in it — is what
  * this replaced). */
 export async function sendPasswordChangedEmail(email: string, name: string, newPassword: string) {
-  if (!resend) {
-    console.warn('RESEND_API_KEY is not set. Skipping sendPasswordChangedEmail.');
-    return { success: false, error: 'Resend API key missing' };
-  }
-
   try {
     const bodyHtml = `
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Security</p>
@@ -176,12 +167,16 @@ export async function sendPasswordChangedEmail(email: string, name: string, newP
       bodyHtml,
     });
 
-    const data = await resend.emails.send({
+    const { data, error } = await mailer.emails.send({
       from: `Bhuwanta Security <${fromEmail}>`,
       to: email,
       subject: 'Your Bhuwanta Password Was Changed',
       html,
     });
+    if (error) {
+      console.error('Email was not sent:', error.message);
+      return { success: false, error: 'The email could not be sent. Please try again later.' };
+    }
     return { success: true, data };
   } catch (error: any) {
     console.error('Error sending password-changed email:', error);
@@ -190,11 +185,6 @@ export async function sendPasswordChangedEmail(email: string, name: string, newP
 }
 
 export async function sendRecoveryEmail(email: string, actionLink: string) {
-  if (!resend) {
-    console.warn('RESEND_API_KEY is not set. Skipping sendRecoveryEmail.');
-    return { success: false, error: 'Resend API key missing' };
-  }
-
   try {
     const bodyHtml = `
       <p style="margin:0 0 4px; font-size:13px; font-weight:700; letter-spacing:0.06em; color:#c4a55a; text-transform:uppercase;">Security</p>
@@ -212,12 +202,16 @@ export async function sendRecoveryEmail(email: string, actionLink: string) {
       bodyHtml,
     });
 
-    const data = await resend.emails.send({
+    const { data, error } = await mailer.emails.send({
       from: `Bhuwanta Security <${fromEmail}>`,
       to: email,
       subject: 'Reset Your Bhuwanta Password',
       html,
     });
+    if (error) {
+      console.error('Email was not sent:', error.message);
+      return { success: false, error: 'The email could not be sent. Please try again later.' };
+    }
     return { success: true, data };
   } catch (error: any) {
     console.error('Error sending recovery email:', error);

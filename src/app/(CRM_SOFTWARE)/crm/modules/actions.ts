@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { getOtpDownloadEnabled, setOtpDownloadEnabled } from '@/lib/otp-config'
 import { redis } from '@/lib/redis'
-import { Resend } from 'resend'
+import { mailer as resend } from '@/lib/email/send'
 import { normalizeWaRecipientPhone, normalizeWaReportTimings } from '@/lib/phone-input'
 import { sendSystemMonitoringAlert, type AlertRecipient, type SystemAlertItem } from '@/lib/monitoring/alerts'
 
@@ -317,7 +317,6 @@ export async function sendEmailOtp(email: string): Promise<{ success: boolean, e
     await redis.set(key, otp, { ex: 600 })
     
     // Send email
-    const resend = new Resend(process.env.RESEND_API_KEY)
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com'
     
     const logoUrl = 'https://bhuwanta.com/api/branding/asset/logo.png'

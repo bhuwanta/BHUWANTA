@@ -303,11 +303,6 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
     }
 
     // 3. Prepare Resend Payload
-    if (!resend) {
-      console.error('[Monitoring] Resend client is unconfigured; cannot deliver system alert')
-      return { sent: false, error: 'Resend unconfigured' }
-    }
-
     const hasCritical = payload.items.some(i => i.status === 'CRITICAL')
     const hasWarning = payload.items.some(i => i.status === 'WARNING')
     const prefix = hasCritical ? '🚨 [CRITICAL]' : hasWarning ? '⚠️ [WARNING]' : '📊 [HEALTH]'

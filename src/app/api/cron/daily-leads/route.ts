@@ -102,8 +102,7 @@ export async function GET(request: Request) {
       }
     }
 
-    if (resend) {
-      await resend.emails.send({
+    const { error: emailError } = await resend.emails.send({
         from: 'Bhuwanta Automation <info@bhuwanta.com>',
         to: emailList,
         subject: `[Bhuwanta Daily CRM] You have ${leads.length} new leads!`,
@@ -124,9 +123,9 @@ export async function GET(request: Request) {
           },
         ],
       })
-    } else {
-       console.error("Resend is not configured correctly.")
-       return NextResponse.json({ error: 'Resend unconfigured' }, { status: 500 })
+    if (emailError) {
+       console.error('Daily leads email was not sent:', emailError.message)
+       return NextResponse.json({ error: 'The daily leads email could not be sent.' }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, count: leads.length })

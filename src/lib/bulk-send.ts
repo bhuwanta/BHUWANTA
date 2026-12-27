@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { mailer } from '@/lib/email/send'
 
 /** Server-only senders for the Bulk Sender: Resend email and WhatsApp (bot number). */
 
@@ -15,21 +15,16 @@ function fromAddress(): string {
   return f.includes('<') ? f : `Bhuwanta Developers <${f}>`
 }
 
-/** Sends in batches of 100 (Resend's limit). One result per email, in order. */
-export async function sendEmails(emails: OutgoingEmail[]): Promise<{ ok: boolean; error?: string; id?: string }[]> {
-  if (!emailConfigured()) return emails.map(() => ({ ok: false, error: 'Email is not set up (RESEND_API_KEY).' }))
-  const resend = new Resend(process.env.RESEND_API_KEY)
+/**
+ * Sends in batches of 100 (Resend's limit). One result per email, in order.
+ * When Resend's limit is finished, the batch goes out through the SMTP accounts: `via` then says from which address.
+ */
+export async function sendEmails(emails: OutgoingEmail[]): Promise<{ ok: boolean; error?: string; id?: string; via?: string }[]> {
   const from = fromAddress()
-  const results: { ok: boolean; error?: string; id?: string }[] = []
+  const results: { ok: boolean; error?: string; id?: string; via?: string }[] = []
   for (let i = 0; i < emails.length; i += 100) {
-    const chunk = emails.slice(i, i + 100)
-    try {
-      const { data, error } = await resend.batch.send(chunk.map((e) => ({ from, to: e.to, subject: e.subject, html: e.html, text: e.text })))
-      if (error) chunk.forEach(() => results.push({ ok: false, error: error.message || 'Resend rejected the emails' }))
-      else chunk.forEach((_, j) => results.push({ ok: true, id: (data as any)?.data?.[j]?.id }))
-    } catch (e: any) {
-      chunk.forEach(() => results.push({ ok: false, error: e?.message || 'Could not reach Resend' }))
-    }
+    const sent = await mailer.sendBatch(emails.slice(i, i + 100).map((e) => ({ from, to: e.to, subject: e.subject, html: e.html, text: e.text })))
+    sent.forEach((r) => results.push(r.error ? { ok: false, error: r.error.message } : { ok: true, id: r.data.id, via: r.data.via }))
   }
   return results
 }
