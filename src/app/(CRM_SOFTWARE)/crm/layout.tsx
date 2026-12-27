@@ -33,8 +33,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
-        setUserRole(user.user_metadata?.role || 'Admin')
-        setUserName(user.user_metadata?.name || '')
+        // The CRM's own record (what Users shows and saves), not the copy inside the login: that one often has no name
+        const { data: profile } = await supabase.from('profiles').select('name, role').eq('id', user.id).maybeSingle()
+        setUserRole(profile?.role || user.user_metadata?.role || 'Admin')
+        setUserName(profile?.name?.trim() || user.user_metadata?.full_name || user.user_metadata?.name || '')
         setUserEmail(user.email || '')
       }
     }
