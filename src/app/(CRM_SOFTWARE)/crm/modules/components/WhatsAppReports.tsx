@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import Link from 'next/link'
 import { 
   MessageCircle, 
   Clock, 
@@ -15,7 +16,8 @@ import {
   Edit2, 
   Check, 
   ChevronDown,
-  RefreshCw
+  RefreshCw,
+  ClipboardList
 } from 'lucide-react'
 import { WaRecipient } from '../actions'
 import { 
@@ -531,6 +533,14 @@ export default function WhatsAppReports({
             <Users className="w-4 h-4" />
             Manage Recipients ({recipientsCount})
           </button>
+
+          <Link
+            href="/crm/modules/report-audit"
+            className="mt-2.5 w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-[#e8ecf2] bg-white hover:bg-[#f1f5f9] text-[#1e3a5f] font-semibold text-sm transition-colors"
+          >
+            <ClipboardList className="w-4 h-4" />
+            Audit Log of Reports
+          </Link>
         </div>
       </div>
 

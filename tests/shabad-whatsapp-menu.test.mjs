@@ -59,7 +59,9 @@ function bot() {
       },
       getProjectDetails: async name => state.projects.find(p => p.name === name),
     },
+    '@/lib/whatsapp/report-log': { applyReportStatuses: async () => {} },
     '@/lib/whatsapp/crm': {
+      recordWhatsAppNotice: async () => {},
       upsertWhatsAppLead: async (_, __, text) => { state.input = text; return { id: 'test' } },
       recordIncomingWhatsApp: async (_, id, details) => {
         if (seen.has(id)) return false

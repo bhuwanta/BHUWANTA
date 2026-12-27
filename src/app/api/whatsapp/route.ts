@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
 import { upsertWhatsAppLead, logLeadActivity, triggerSalesNotification, recordIncomingWhatsApp } from '@/lib/whatsapp/crm'
+import { recordWhatsAppNotice } from '@/lib/whatsapp/crm'
+import { applyReportStatuses } from '@/lib/whatsapp/report-log'
 import { getActiveAreas, getProjectsByArea, getProjectDetails } from '@/lib/whatsapp/sanity'
 import { COLLABORATE_COUNTY as county } from '@/data/collaborateCounty'
 import { isProjectHidden } from '@/lib/project-visibility'
@@ -198,12 +200,21 @@ export async function POST(request: Request) {
       const changes = entry?.changes?.[0]
       const value = changes?.value
       
-      // Acknowledge read or status updates without action
+      // Sent / delivered / read updates: kept for our own reports, acknowledged for everything else
+      await applyReportStatuses(body.entry)
       if (value?.statuses) return new NextResponse('EVENT_RECEIVED', { status: 200 })
 
       if (value?.messages && value?.messages[0]) {
         const message = value.messages[0]
         const senderPhone = message.from
+        // WhatsApp's own notice (number or account change), not something the customer typed:
+        // keep it on the lead, never reply. It can arrive without a phone number.
+        if (message.type === 'system') {
+          if (typeof message.id === 'string' && message.id && typeof senderPhone === 'string') {
+            await recordWhatsAppNotice(senderPhone, message.id, incomingEvidence(message))
+          }
+          return new NextResponse('EVENT_RECEIVED', { status: 200 })
+        }
         if (typeof message.id !== 'string' || !message.id || typeof senderPhone !== 'string' || !/^\d{7,15}$/.test(senderPhone)) {
           return new NextResponse('Invalid message identity', { status: 400 })
         }
