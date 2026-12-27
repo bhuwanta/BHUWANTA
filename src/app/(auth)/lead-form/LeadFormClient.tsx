@@ -6,13 +6,13 @@ import { BrandLogo } from '@/components/branding/BrandLogo'
 import { AGENT_LEAD_LIMITS, checkAgentLead, type AgentLeadField } from '@/lib/agent-lead'
 
 const AGENT_KEY = 'bhuwanta-agent-name'
-const EMPTY = { name: '', phone: '', email: '', agent: '', notes: '' }
-const ORDER: AgentLeadField[] = ['name', 'phone', 'email', 'agent', 'notes']
+const EMPTY = { name: '', phone: '', email: '', agent: '', project: '', notes: '' }
+const ORDER: AgentLeadField[] = ['name', 'phone', 'email', 'agent', 'project', 'notes']
 
 const inputClass = (bad: boolean) =>
   `w-full rounded-lg border bg-white px-3.5 py-3 text-base text-[#12392c] outline-none transition-colors placeholder:text-[#8b978f] focus:border-[#174d39] focus:ring-2 focus:ring-[#174d39]/20 ${bad ? 'border-red-500' : 'border-[#cfd6cf]'}`
 
-export default function LeadFormClient({ agents }: { agents: string[] | null }) {
+export default function LeadFormClient({ agents, projects }: { agents: string[] | null; projects: { value: string; label: string }[] }) {
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState<Partial<Record<AgentLeadField, string>>>({})
   const [failure, setFailure] = useState('')
@@ -144,6 +144,28 @@ export default function LeadFormClient({ agents }: { agents: string[] | null }) 
                 </div>
                 {agentHelp && <p id="lead-agent-error" className="mt-1.5 text-sm text-red-700">{agentHelp}</p>}
               </div>
+              {projects.length > 0 && (
+                <div>
+                  <label htmlFor="lead-project" className="mb-1.5 block text-sm font-semibold text-[#12392c]">
+                    Project interested in<span className="font-normal text-[#5c695f]"> (optional)</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="lead-project"
+                      value={form.project}
+                      onChange={(e) => set('project', e.target.value)}
+                      aria-invalid={Boolean(errors.project)}
+                      aria-describedby={errors.project ? 'lead-project-error' : undefined}
+                      className={`${inputClass(Boolean(errors.project))} appearance-none truncate pr-11 ${form.project ? '' : 'text-[#5c695f]'}`}
+                    >
+                      <option value="">Not decided yet</option>
+                      {projects.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#5c695f]" aria-hidden />
+                  </div>
+                  {errors.project && <p id="lead-project-error" className="mt-1.5 text-sm text-red-700">{errors.project}</p>}
+                </div>
+              )}
               <div>
                 <label htmlFor="lead-notes" className="mb-1.5 block text-sm font-semibold text-[#12392c]">
                   Notes<span className="font-normal text-[#5c695f]"> (optional)</span>
@@ -156,7 +178,7 @@ export default function LeadFormClient({ agents }: { agents: string[] | null }) 
                   maxLength={AGENT_LEAD_LIMITS.notes}
                   aria-invalid={Boolean(errors.notes)}
                   aria-describedby={errors.notes ? 'lead-notes-error' : undefined}
-                  placeholder="Project, budget, best time to call"
+                  placeholder="Budget, plot size, best time to call"
                   className={inputClass(Boolean(errors.notes))}
                 />
                 {errors.notes && <p id="lead-notes-error" className="mt-1.5 text-sm text-red-700">{errors.notes}</p>}

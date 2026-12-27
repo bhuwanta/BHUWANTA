@@ -25,12 +25,13 @@ function load(path, mocks = {}) {
 
 const good = { name: '  Ravi   Kumar ', phone: '+91 98765 43210', email: 'Ravi@Example.com', agent: ' Suresh ', notes: ' Wants 200 sq yds\nCall after 6 ' }
 
-function api({ existing = [], insertError = null, allowed = true, agents = ['Suresh'], agentError = null } = {}) {
+function api({ existing = [], insertError = null, allowed = true, agents = ['Suresh'], agentError = null, projects = async () => [{ name: 'ARUDRA ', location: 'Kothur' }] } = {}) {
   const saved = [], limited = []
   const agentQuery = { select: () => ({ eq: (_, name) => ({ limit: async () => ({ data: agents.filter(a => a === name).map(id => ({ id })), error: agentError }) }) }) }
-  const query = { select: () => query, eq: () => query, gte: () => query, limit: async () => ({ data: existing }) }
+  const query = { select: () => query, eq: () => query, is: () => query, gte: () => query, limit: async () => ({ data: existing }) }
   const { POST } = load('src/app/api/lead-form/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) } },
+    '@/lib/lead-projects': { getLeadProjects: projects },
     '@/lib/redis': { agentLeadRateLimiter: { limit: async ip => { limited.push(ip); return { success: allowed } } } },
     '@/lib/supabase/server': { createServiceClient: () => ({ from: table => table === 'lead_agents' ? agentQuery : ({
       ...query, insert: async row => { saved.push({ table, row }); return { error: insertError } },
@@ -45,7 +46,7 @@ test('a saved form becomes a new lead with the agent name, notes and its own sou
   const response = await send(good)
   assert.equal(response.status, 200)
   assert.deepEqual(saved, [{ table: 'leads', row: {
-    name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.com', message: 'Wants 200 sq yds\nCall after 6',
+    name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.com', message: 'Wants 200 sq yds\nCall after 6', project: null, location: null,
     referred_by: 'Suresh', source_page: 'Agent Form', enquiry_type: 'Agent Form', status: 'new',
   } }])
   assert.deepEqual(limited, ['1.2.3.4'])
@@ -95,6 +96,24 @@ test('only an agent name from the CRM list is accepted', async () => {
   const broken = api({ agentError: new Error('database down') })
   assert.equal((await broken.send(good)).status, 500)
   assert.equal(broken.saved.length, 0)
+})
+
+test('the chosen project and its area are saved; a project not on the list is refused', async () => {
+  const { send, saved } = api()
+  assert.equal((await send({ ...good, project: 'ARUDRA ' })).status, 200)
+  assert.equal(saved[0].row.project, 'ARUDRA ')
+  assert.equal(saved[0].row.location, 'Kothur')
+  const response = await send({ ...good, project: 'Made Up County' })
+  assert.equal(response.status, 400)
+  assert.deepEqual(Object.keys(response.body.errors), ['project'])
+  assert.equal(saved.length, 1)
+})
+
+test('a lead is not lost when the project list cannot be read', async () => {
+  const { send, saved } = api({ projects: async () => { throw new Error('Sanity down') } })
+  assert.equal((await send({ ...good, project: 'ARUDRA ' })).status, 200)
+  assert.equal(saved[0].row.project, 'ARUDRA ')
+  assert.equal(saved[0].row.location, null)
 })
 
 function agentActions({ mayEdit = true, insertError = null } = {}) {
