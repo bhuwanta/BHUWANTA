@@ -1,12 +1,22 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, XCircle } from 'lucide-react'
 import { BrandLockup } from '@/components/layout/BrandLockup'
 import { updatePassword } from './actions'
 import { createClient } from '@/lib/supabase/client'
 
+// Which account the link was opened for, so a page refresh keeps working
+const LINK_USER_KEY = 'crm_set_password_user'
+const INVALID_LINK = 'This link is invalid or has expired. Please ask your administrator for a new one, or use "Forgot password?" on the login page.'
+
 export default function UpdatePasswordPage() {
+  // The form appears only for the account in the link. Without this, an expired
+  // link opened while signed in would change the signed-in person's password.
+  const [account, setAccount] = useState<{ id: string; email: string } | null>(null)
+  const [isChecking, setIsChecking] = useState(true)
+  const [isUpdated, setIsUpdated] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -25,29 +35,44 @@ export default function UpdatePasswordPage() {
     const refreshToken = params.get('refresh_token')
     const linkError = params.get('error_description')
 
-    if (linkError) {
-      setError('This reset link is invalid or has expired. Please request a new one.')
-      return
-    }
-    if (!accessToken || !refreshToken) return
-
-    createClient()
-      .auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
-      .then(({ error: sessionError }) => {
-        if (sessionError) {
-          setError('This reset link is invalid or has expired. Please request a new one.')
-        }
+    async function openLink() {
+      const auth = createClient().auth
+      let user = null
+      if (accessToken && refreshToken) {
+        const { data, error: sessionError } = await auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
         // Keep the tokens out of the address bar and browser history.
         window.history.replaceState(null, '', window.location.pathname)
-      })
+        if (!sessionError) user = data.user
+      } else if (!linkError) {
+        // Refreshed after opening the link: carry on only for that same account
+        const { data } = await auth.getUser()
+        if (data.user && data.user.id === sessionStorage.getItem(LINK_USER_KEY)) user = data.user
+      }
+      if (user) {
+        sessionStorage.setItem(LINK_USER_KEY, user.id)
+        setAccount({ id: user.id, email: user.email || '' })
+      } else {
+        sessionStorage.removeItem(LINK_USER_KEY)
+        setError(INVALID_LINK)
+      }
+    }
+    openLink().catch(() => setError(INVALID_LINK)).finally(() => setIsChecking(false))
   }, [])
 
   async function handleSubmit(formData: FormData) {
     setIsPending(true)
     setError(null)
-    const result = await updatePassword(formData)
-    if (result?.error) {
-      setError(result.error)
+    try {
+      const result = await updatePassword(formData)
+      if (result.error) {
+        setError(result.error)
+      } else {
+        sessionStorage.removeItem(LINK_USER_KEY)
+        setIsUpdated(true)
+      }
+    } catch {
+      setError('Something went wrong. Please try again.')
+    } finally {
       setIsPending(false)
     }
   }
@@ -58,6 +83,26 @@ export default function UpdatePasswordPage() {
   const isLengthValid = password.length >= 8 && password.length <= 20;
   const passwordsMatch = password.length > 0 && password === confirmPassword;
   const confirmStarted = confirmPassword.length > 0;
+
+  if (isUpdated) {
+    return (
+      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 py-16">
+        <div role="status" className="w-full max-w-md bg-white border border-[#e8ecf2] shadow-sm rounded-xl p-8 text-center">
+          <div className="flex justify-center mb-6">
+            <BrandLockup priority />
+          </div>
+          <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" />
+          <h1 className="mt-4 text-2xl font-bold text-[#0f1d33]">Password updated</h1>
+          <p className="mt-2 text-sm text-[#5a6a82]">
+            You can now log in with <strong className="text-[#0f1d33] [overflow-wrap:anywhere]">{account?.email}</strong> and your new password.
+          </p>
+          <Link href="/crm/login" className="mt-6 flex min-h-[44px] w-full items-center justify-center rounded-lg gradient-gold font-semibold text-white shadow-lg shadow-[#c4a55a]/20">
+            Go to Login
+          </Link>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#f7f8fa] px-4 pt-28 pb-16">
@@ -71,7 +116,7 @@ export default function UpdatePasswordPage() {
             Create New Password
           </h1>
           <p className="text-[#5a6a82] text-sm">
-            Enter a new password for your CRM account.
+            {account ? <>Set a password for <strong className="text-[#0f1d33] [overflow-wrap:anywhere]">{account.email}</strong></> : isChecking ? 'Checking your link…' : 'We could not open this link.'}
           </p>
         </div>
 
@@ -82,7 +127,13 @@ export default function UpdatePasswordPage() {
           </div>
         )}
 
-        <form action={handleSubmit} className="space-y-5">
+        {isChecking && <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#c4a55a]" aria-label="Checking your link" />}
+        {!isChecking && !account && (
+          <Link href="/crm/login" className="flex min-h-[44px] items-center justify-center text-sm font-medium text-[#c4a55a] hover:underline">Go to login</Link>
+        )}
+
+        {account && <form action={handleSubmit} className="space-y-5">
+          <input type="hidden" name="userId" value={account.id} />
           <div>
             <label htmlFor="password" className="block text-sm font-medium text-[#0f1d33] mb-1.5">
               New Password
@@ -191,7 +242,7 @@ export default function UpdatePasswordPage() {
             {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
             {isPending ? 'Updating...' : 'Update Password'}
           </button>
-        </form>
+        </form>}
       </div>
     </div>
   )

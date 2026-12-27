@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
+import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { isFollowUpActivity } from '@/lib/lead-follow-up'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
@@ -17,64 +18,6 @@ import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
 import ExportLeadsModal from './components/ExportLeadsModal'
-
-const extractIncomingMessage = (details: string) => {
-  if (!details) return '(no text content)';
-  
-  const lines = details.split('\n');
-  const msgLine = lines.find(l => l.startsWith('Message: '));
-  
-  if (msgLine) {
-    let msg = msgLine.replace('Message: ', '').trim();
-    if (msg.startsWith('"') && msg.endsWith('"')) {
-      msg = msg.slice(1, -1);
-    }
-    if (msg && msg !== '(no text content)') {
-      return msg;
-    }
-  }
-
-  // Fallback for historical/interactive/ad records where Message was logged as '(no text content)'
-  const selectionLine = lines.find(l => l.startsWith('Selection: '));
-  if (selectionLine) {
-    const rawSelection = selectionLine.replace('Selection: ', '').trim();
-    const cleaned = rawSelection.replace(/^(area_|proj_|action_)/, '').replace(/_/g, ' ');
-    if (cleaned) return `Selected: ${cleaned}`;
-  }
-
-  const referralTypeLine = lines.find(l => l.startsWith('WhatsApp referral source type: '));
-  const ctwaLine = lines.find(l => l.startsWith('Click-to-WhatsApp ID: '));
-  if (referralTypeLine || ctwaLine) {
-    return 'Ad Interaction (Click-to-WhatsApp)';
-  }
-
-  const typeLine = lines.find(l => l.startsWith('Type: '));
-  if (typeLine) {
-    const typeVal = typeLine.replace('Type: ', '').trim().toLowerCase();
-    if (typeVal === 'unsupported') {
-      const isReferral = lines.some(l => l.includes('referral') || l.includes('Click-to-WhatsApp'));
-      return isReferral ? 'Ad Interaction (Click-to-WhatsApp)' : 'Chat Initiated (Ad CTA / Interactive Button)';
-    }
-    if (typeVal && typeVal !== 'text') {
-      return `[${typeVal.charAt(0).toUpperCase() + typeVal.slice(1)} message]`;
-    }
-  }
-
-  return msgLine ? '(no text content)' : details.trim() || '(no text content)';
-};
-
-const extractMediaInfo = (details: string) => {
-  if (!details) return null;
-  const lines = details.split('\n');
-  const mediaLine = lines.find(l => l.startsWith('Media ID: '));
-  const typeLine = lines.find(l => l.startsWith('Type: '));
-  const mimeLine = lines.find(l => l.startsWith('MIME: '));
-  if (!mediaLine) return null;
-  const mediaId = mediaLine.replace('Media ID: ', '').trim();
-  const type = typeLine ? typeLine.replace('Type: ', '').trim().toLowerCase() : '';
-  const mime = mimeLine ? mimeLine.replace('MIME: ', '').trim().toLowerCase() : '';
-  return { mediaId, type, mime };
-};
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -161,16 +104,20 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
-  canEditFollowUps = false
+  canEdit = false,
+  canViewWhatsapp = false
 }: { 
   initialLeads: any[]
   totalCount?: number
   userRole?: string
   initialStatuses?: any[]
-  canEditFollowUps?: boolean
+  /** Leads → Edit Access: add, edit, change status and follow ups. Deleting stays Super Admin only. */
+  canEdit?: boolean
+  canViewWhatsapp?: boolean
   initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
 }) {
   const router = useRouter()
+  const canDelete = userRole === 'Super Admin'
   const [leads, setLeads] = useState(initialLeads)
   const [statuses, setStatuses] = useState<any[]>(initialStatuses)
   const [currentPage, setCurrentPage] = useState(1)
@@ -338,6 +285,8 @@ export default function LeadsClient({
 
   // The message (WhatsApp History) icon in Actions only appears while the WhatsApp source filter is selected
   const hasWhatsappHistory = (_lead: any) => selectedSources.includes('whatsapp')
+
+  const showActions = canEdit || (canViewWhatsapp && selectedSources.includes('whatsapp'))
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
@@ -636,7 +585,7 @@ export default function LeadsClient({
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-          {selectedLeadIds.length > 0 && userRole === 'Super Admin' && (
+          {selectedLeadIds.length > 0 && canDelete && (
             <button
               onClick={handleBulkDelete}
               className="inline-flex items-center w-full sm:w-auto justify-center rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-100 transition-colors"
@@ -646,13 +595,15 @@ export default function LeadsClient({
             </button>
           )}
 
-          <button
-            onClick={openAddModal}
-            className="inline-flex items-center w-full sm:w-auto justify-center rounded-lg bg-gradient-to-r from-[#c4a55a] to-[#b3954c] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-[#c4a55a]/20 hover:opacity-90 transition-opacity"
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Add Lead
-          </button>
+          {canEdit && (
+            <button
+              onClick={openAddModal}
+              className="inline-flex items-center w-full sm:w-auto justify-center rounded-lg bg-gradient-to-r from-[#c4a55a] to-[#b3954c] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-[#c4a55a]/20 hover:opacity-90 transition-opacity"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              Add Lead
+            </button>
+          )}
 
           <button
             type="button"
@@ -985,7 +936,7 @@ export default function LeadsClient({
                 <th className="px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
                   <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
-                {userRole === 'Super Admin' && (
+                {showActions && (
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
                 )}
               </tr>
@@ -1054,8 +1005,9 @@ export default function LeadsClient({
                     <td className="px-3 py-2">
                       <select
                         value={lead.status || 'new'}
+                        disabled={!canEdit}
                         onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
                       >
                         {statuses.length > 0 ? (
                           statuses.map(s => (
@@ -1075,13 +1027,13 @@ export default function LeadsClient({
                         )}
                       </select>
                       <div className="mt-1.5">
-                        <FollowUpButton lead={lead} canEdit={canEditFollowUps} onClick={() => setFollowUpLead(lead)} />
+                        <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} />
                       </div>
                     </td>
-                    {userRole === 'Super Admin' && (
+                    {showActions && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
-                          {lead.phone && hasWhatsappHistory(lead) && (
+                          {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
                               className="text-green-600 hover:text-green-700 bg-green-50 p-1.5 rounded-full"
@@ -1090,20 +1042,24 @@ export default function LeadsClient({
                               <MessageCircle className="h-4 w-4" />
                             </button>
                           )}
-                          <button
-                            onClick={() => openEditModal(lead)}
-                            className="text-[#1e3a5f] hover:text-[#0f1d33]"
-                            title="Edit"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(lead)}
-                            className="text-red-500 hover:text-red-700"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              onClick={() => openEditModal(lead)}
+                              className="text-[#1e3a5f] hover:text-[#0f1d33]"
+                              title="Edit"
+                            >
+                              <Edit2 className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              onClick={() => handleDelete(lead)}
+                              className="text-red-500 hover:text-red-700"
+                              title="Delete"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -1111,7 +1067,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={userRole !== 'Super Admin' ? 6 : 7} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={showActions ? 7 : 6} className="px-6 py-8 text-center text-[#5a6a82]">
                     No leads found.
                   </td>
                 </tr>
@@ -1172,8 +1128,9 @@ export default function LeadsClient({
                 <div className="flex items-center justify-between ml-7 mt-2 pt-3 border-t border-[#e8ecf2]">
                   <select
                     value={lead.status || 'new'}
+                    disabled={!canEdit}
                     onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                    className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
+                    className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
                   >
                     {statuses.length > 0 ? (
                       statuses.map(s => (
@@ -1193,11 +1150,11 @@ export default function LeadsClient({
                     )}
                   </select>
 
-                  <FollowUpButton lead={lead} canEdit={canEditFollowUps} size="md" onClick={() => setFollowUpLead(lead)} />
+                  <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 
-                  {userRole === 'Super Admin' && (
+                  {showActions && (
                     <div className="flex items-center space-x-2">
-                      {lead.phone && hasWhatsappHistory(lead) && (
+                      {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
                           className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
@@ -1207,22 +1164,26 @@ export default function LeadsClient({
                           <MessageCircle className="h-4 w-4" />
                         </button>
                       )}
-                      <button 
-                        onClick={() => openEditModal(lead)} 
-                        className="text-[#1e3a5f] hover:text-[#0f1d33] p-2 hover:bg-[#f3f5f8] rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
-                        title="Edit Lead"
-                        aria-label="Edit Lead"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(lead)} 
-                        className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
-                        title="Delete Lead"
-                        aria-label="Delete Lead"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <button 
+                          onClick={() => openEditModal(lead)} 
+                          className="text-[#1e3a5f] hover:text-[#0f1d33] p-2 hover:bg-[#f3f5f8] rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+                          title="Edit Lead"
+                          aria-label="Edit Lead"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button 
+                          onClick={() => handleDelete(lead)} 
+                          className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+                          title="Delete Lead"
+                          aria-label="Delete Lead"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1589,86 +1550,7 @@ export default function LeadsClient({
                   <p>No messages recorded yet.</p>
                 </div>
               ) : (
-                whatsappActivities.map((activity, idx) => {
-                  const type = activity.activity_type.toLowerCase();
-                  const time = new Date(activity.created_at).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true });
-                  
-                  if (type.includes('incoming whatsapp')) {
-                    const msg = extractIncomingMessage(activity.details);
-                    const media = extractMediaInfo(activity.details);
-                    return (
-                      <div key={idx} className="flex flex-col items-end self-end max-w-[85%] mt-1">
-                        <div className="bg-[#d9fdd3] text-[#111b21] px-3 pt-2 pb-1.5 rounded-lg rounded-tr-none shadow-sm relative text-sm border border-[#c3e8bd]">
-                           <span className="font-bold text-[#025c4c] text-[11px] leading-tight block mb-0.5">{whatsappLead.name || 'User'}</span>
-                           <div className="whitespace-pre-wrap leading-snug">{msg}</div>
-                           {media && (
-                             <div className="mt-2 rounded-lg overflow-hidden border border-[#c3e8bd]/60 bg-black/5">
-                               {media.type === 'video' || media.mime.startsWith('video/') ? (
-                                 <video
-                                   controls
-                                   playsInline
-                                   className="rounded-lg max-w-full max-h-60 bg-black"
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                 />
-                               ) : media.type === 'image' || media.mime.startsWith('image/') ? (
-                                 <img
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                   alt="Attachment"
-                                   className="rounded-lg max-w-full max-h-60 object-cover cursor-pointer hover:opacity-95"
-                                   onClick={() => window.open(`/api/whatsapp/media/${media.mediaId}`, '_blank')}
-                                 />
-                               ) : media.type === 'audio' || media.mime.startsWith('audio/') ? (
-                                 <audio
-                                   controls
-                                   className="w-full max-w-xs mt-1"
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                 />
-                               ) : (
-                                 <a
-                                   href={`/api/whatsapp/media/${media.mediaId}`}
-                                   download
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-xs font-semibold rounded-md border border-[#c3e8bd] text-[#025c4c] hover:bg-[#d9fdd3] transition-colors"
-                                 >
-                                   📎 Download Attachment
-                                 </a>
-                               )}
-                             </div>
-                           )}
-                           <div className="text-[10px] text-[#667781] text-right mt-1 -mb-0.5 ml-4 float-right">{time}</div>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  if (type.includes('outgoing whatsapp')) {
-                    return (
-                      <div key={idx} className="flex flex-col items-start self-start max-w-[85%] mt-1">
-                        <div className="bg-white text-[#111b21] px-3 pt-2 pb-1.5 rounded-lg rounded-tl-none shadow-sm relative text-sm border border-[#e8ecf2]">
-                           <span className="font-bold text-[#c4a55a] text-[11px] leading-tight block mb-0.5">Bhuwanta Bot</span>
-                           <div className="whitespace-pre-wrap leading-snug">{activity.details}</div>
-                           <div className="text-[10px] text-[#667781] text-right mt-1 -mb-0.5 ml-4 float-right">{time}</div>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  // System Chip
-                  let chipText = activity.activity_type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
-                  if (type === 'bot started') chipText = 'Bot Started Conversation';
-                  else if (activity.details && !activity.details.includes('Provider timestamp')) {
-                    chipText = `${chipText}: ${activity.details}`;
-                  }
-                  
-                  return (
-                    <div key={idx} className="flex justify-center my-2">
-                      <div className="bg-[#f3f5f8] text-[#5a6a82] px-3 py-1.5 rounded-full text-[11px] font-medium shadow-sm border border-[#e8ecf2]">
-                        {chipText} • {time}
-                      </div>
-                    </div>
-                  );
-                })
+                <WhatsAppChatTimeline activities={whatsappActivities} customerName={whatsappLead.name} />
               )}
               <div ref={messagesEndRef} />
               </div>
@@ -1680,7 +1562,7 @@ export default function LeadsClient({
       {followUpLead && (
         <FollowUpDialog
           lead={followUpLead}
-          canEdit={canEditFollowUps}
+          canEdit={canEdit}
           onClose={() => setFollowUpLead(null)}
           onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
         />

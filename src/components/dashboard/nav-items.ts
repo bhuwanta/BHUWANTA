@@ -24,9 +24,13 @@ export const navigation: NavItem[] = [
 export function visibleNavigation(permissions: Record<string, string>): NavItem[] {
   return navigation.filter(item => {
     const access = permissions[item.id]
-    if (access === 'none' || !access) return item.id === 'dashboard'
-    return true
+    return access === 'view' || access === 'edit'
   })
+}
+
+/** Where /crm takes this person: the Dashboard, else the first menu they may open. */
+export function homePath(permissions: Record<string, string>): string {
+  return visibleNavigation(permissions)[0]?.href ?? '/crm/unauthorized'
 }
 
 /** Saved ids first (in saved order), then anything not mentioned in default order. */

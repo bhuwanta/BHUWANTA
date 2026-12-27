@@ -1,7 +1,6 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
 
 import { validatePassword } from '@/app/(REALESTATE_SOFTWARE)/REALESTATE_SOFTWARE/role/platform/policies/password-policy'
 
@@ -30,6 +29,12 @@ export async function updatePassword(formData: FormData) {
     return { error: 'You must be logged in via a reset link to change your password. The link may have expired.' }
   }
 
+  // The browser may hold someone else's session (an admin opening a colleague's
+  // link). Only change the password of the account the link was opened for.
+  if (formData.get('userId') !== user.id) {
+    return { error: 'This page no longer matches the link you opened. Please open the link from your email again.' }
+  }
+
   // Update password
   const { error } = await supabase.auth.updateUser({
     password: password
@@ -41,5 +46,5 @@ export async function updatePassword(formData: FormData) {
 
   // Force them to sign in again with the new password
   await supabase.auth.signOut()
-  redirect('/crm/login')
+  return { success: true }
 }

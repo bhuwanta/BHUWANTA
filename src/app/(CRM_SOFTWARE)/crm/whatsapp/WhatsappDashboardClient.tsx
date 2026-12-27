@@ -3,65 +3,8 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { MessageCircle, Download, PhoneCall, X, Clock } from 'lucide-react'
 import { getWhatsappLeadsWithActivity } from './actions'
+import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { COLLABORATE_COUNTY } from '@/data/collaborateCounty'
-
-const extractIncomingMessage = (details: string) => {
-  if (!details) return '(no text content)';
-  
-  const lines = details.split('\n');
-  const msgLine = lines.find(l => l.startsWith('Message: '));
-  
-  if (msgLine) {
-    let msg = msgLine.replace('Message: ', '').trim();
-    if (msg.startsWith('"') && msg.endsWith('"')) {
-      msg = msg.slice(1, -1);
-    }
-    if (msg && msg !== '(no text content)') {
-      return msg;
-    }
-  }
-
-  // Fallback for historical/interactive/ad records where Message was logged as '(no text content)'
-  const selectionLine = lines.find(l => l.startsWith('Selection: '));
-  if (selectionLine) {
-    const rawSelection = selectionLine.replace('Selection: ', '').trim();
-    const cleaned = rawSelection.replace(/^(area_|proj_|action_)/, '').replace(/_/g, ' ');
-    if (cleaned) return `Selected: ${cleaned}`;
-  }
-
-  const referralTypeLine = lines.find(l => l.startsWith('WhatsApp referral source type: '));
-  const ctwaLine = lines.find(l => l.startsWith('Click-to-WhatsApp ID: '));
-  if (referralTypeLine || ctwaLine) {
-    return 'Ad Interaction (Click-to-WhatsApp)';
-  }
-
-  const typeLine = lines.find(l => l.startsWith('Type: '));
-  if (typeLine) {
-    const typeVal = typeLine.replace('Type: ', '').trim().toLowerCase();
-    if (typeVal === 'unsupported') {
-      const isReferral = lines.some(l => l.includes('referral') || l.includes('Click-to-WhatsApp'));
-      return isReferral ? 'Ad Interaction (Click-to-WhatsApp)' : 'Chat Initiated (Ad CTA / Interactive Button)';
-    }
-    if (typeVal && typeVal !== 'text') {
-      return `[${typeVal.charAt(0).toUpperCase() + typeVal.slice(1)} message]`;
-    }
-  }
-
-  return msgLine ? '(no text content)' : details.trim() || '(no text content)';
-};
-
-const extractMediaInfo = (details: string) => {
-  if (!details) return null;
-  const lines = details.split('\n');
-  const mediaLine = lines.find(l => l.startsWith('Media ID: '));
-  const typeLine = lines.find(l => l.startsWith('Type: '));
-  const mimeLine = lines.find(l => l.startsWith('MIME: '));
-  if (!mediaLine) return null;
-  const mediaId = mediaLine.replace('Media ID: ', '').trim();
-  const type = typeLine ? typeLine.replace('Type: ', '').trim().toLowerCase() : '';
-  const mime = mimeLine ? mimeLine.replace('MIME: ', '').trim().toLowerCase() : '';
-  return { mediaId, type, mime };
-};
 
 type WhatsAppActivity = { activity_type: string; details: string; created_at: string }
 type WhatsAppLead = {
@@ -512,86 +455,7 @@ export default function WhatsappDashboardClient({
             <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-4 bg-[#efeae2] flex flex-col relative overscroll-contain">
               <div className="relative z-10 flex flex-col gap-3 pb-4">
               {selectedLead.lead_activities?.length > 0 ? (
-                selectedLead.lead_activities.map((activity, idx) => {
-                  const type = activity.activity_type.toLowerCase();
-                  const time = new Date(activity.created_at).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true });
-                  
-                  if (type.includes('incoming whatsapp')) {
-                    const msg = extractIncomingMessage(activity.details);
-                    const media = extractMediaInfo(activity.details);
-                    return (
-                      <div key={idx} className="flex flex-col items-end self-end max-w-[85%] mt-1">
-                        <div className="bg-[#d9fdd3] text-[#111b21] px-3 pt-2 pb-1.5 rounded-lg rounded-tr-none shadow-sm relative text-sm border border-[#c3e8bd]">
-                           <span className="font-bold text-[#025c4c] text-[11px] leading-tight block mb-0.5">{selectedLead.name || 'User'}</span>
-                           <div className="whitespace-pre-wrap leading-snug">{msg}</div>
-                           {media && (
-                             <div className="mt-2 rounded-lg overflow-hidden border border-[#c3e8bd]/60 bg-black/5">
-                               {media.type === 'video' || media.mime.startsWith('video/') ? (
-                                 <video
-                                   controls
-                                   playsInline
-                                   className="rounded-lg max-w-full max-h-60 bg-black"
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                 />
-                               ) : media.type === 'image' || media.mime.startsWith('image/') ? (
-                                 <img
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                   alt="Attachment"
-                                   className="rounded-lg max-w-full max-h-60 object-cover cursor-pointer hover:opacity-95"
-                                   onClick={() => window.open(`/api/whatsapp/media/${media.mediaId}`, '_blank')}
-                                 />
-                               ) : media.type === 'audio' || media.mime.startsWith('audio/') ? (
-                                 <audio
-                                   controls
-                                   className="w-full max-w-xs mt-1"
-                                   src={`/api/whatsapp/media/${media.mediaId}`}
-                                 />
-                               ) : (
-                                 <a
-                                   href={`/api/whatsapp/media/${media.mediaId}`}
-                                   download
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-xs font-semibold rounded-md border border-[#c3e8bd] text-[#025c4c] hover:bg-[#d9fdd3] transition-colors"
-                                 >
-                                   📎 Download Attachment
-                                 </a>
-                               )}
-                             </div>
-                           )}
-                           <div className="text-[10px] text-[#667781] text-right mt-1 -mb-0.5 ml-4 float-right">{time}</div>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  if (type.includes('outgoing whatsapp')) {
-                    return (
-                      <div key={idx} className="flex flex-col items-start self-start max-w-[85%] mt-1">
-                        <div className="bg-white text-[#111b21] px-3 pt-2 pb-1.5 rounded-lg rounded-tl-none shadow-sm relative text-sm border border-[#e8ecf2]">
-                           <span className="font-bold text-[#c4a55a] text-[11px] leading-tight block mb-0.5">Bhuwanta Bot</span>
-                           <div className="whitespace-pre-wrap leading-snug">{activity.details}</div>
-                           <div className="text-[10px] text-[#667781] text-right mt-1 -mb-0.5 ml-4 float-right">{time}</div>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  // System Chip
-                  let chipText = activity.activity_type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
-                  if (type === 'bot started') chipText = 'Bot Started Conversation';
-                  else if (activity.details && !activity.details.includes('Provider timestamp')) {
-                    chipText = `${chipText}: ${activity.details}`;
-                  }
-                  
-                  return (
-                    <div key={idx} className="flex justify-center my-2">
-                      <div className="bg-[#f3f5f8] text-[#5a6a82] px-3 py-1.5 rounded-full text-[11px] font-medium shadow-sm border border-[#e8ecf2]">
-                        {chipText} • {time}
-                      </div>
-                    </div>
-                  );
-                })
+                <WhatsAppChatTimeline activities={selectedLead.lead_activities} customerName={selectedLead.name} />
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-[#5a6a82] mt-20">
                   <MessageCircle className="h-12 w-12 text-[#5a6a82]/30 mb-4" />

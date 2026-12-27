@@ -4,6 +4,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { Ratelimit } from '@upstash/ratelimit'
 import { redis } from '@/lib/redis'
+import { crmAccountEmail, crmSender } from '@/lib/emails/crm-account'
 
 // Same limit as the Real Estate login: 10 tries per email per 15 minutes,
 // so a password can't be guessed by brute force.
@@ -80,11 +81,8 @@ export async function login(formData: FormData) {
     sameSite: 'lax',
   })
 
-  if (data?.user?.user_metadata?.role === 'Telecaller') {
-    redirect('/crm/leads')
-  } else {
-    redirect('/crm')
-  }
+  // /crm picks the first page this person may open (Modules → Access Control).
+  redirect('/crm')
 }
 
 export async function logout() {
@@ -134,44 +132,19 @@ export async function resetPassword(formData: FormData) {
   // 2. Send email via Resend
   const { Resend } = await import('resend')
   const resend = new Resend(process.env.RESEND_API_KEY)
-  const fromEmail = process.env.RESEND_FROM_EMAIL || 'info@bhuwanta.com'
-  const logoUrl = 'https://bhuwanta.com/api/branding/asset/logo.png'
 
   try {
     const { error: resendError } = await resend.emails.send({
-      from: `Bhuwanta CRM <${fromEmail}>`,
+      from: crmSender(),
       to: email,
       subject: 'Reset your Bhuwanta CRM Password',
-      html: `
-        <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e8ecf2; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-          <div style="background-color: #0f1d33; padding: 24px; text-align: center;">
-            <img src="${logoUrl}" alt="Bhuwanta" style="height: 76px; width: 76px; display: inline-block; margin-bottom: 14px;" onerror="this.style.display='none'" />
-            <h2 style="color: #ffffff; margin: 0; font-size: 24px;">Password Reset Request</h2>
-          </div>
-          
-          <div style="padding: 32px 24px;">
-            <p style="color: #5a6a82; font-size: 16px; line-height: 1.5; margin-top: 0; margin-bottom: 24px;">
-              We received a request to reset the password for your <strong>Bhuwanta CRM</strong> account.
-            </p>
-            
-            <div style="text-align: center; margin: 32px 0;">
-              <a href="${actionLink}" style="background-color: #c4a55a; color: #ffffff; font-weight: 600; padding: 14px 28px; border-radius: 8px; text-decoration: none; display: inline-block;">
-                Reset My Password
-              </a>
-            </div>
-
-            <p style="color: #8c9bad; font-size: 13px; line-height: 1.5; margin-bottom: 0;">
-              If you didn't request a password reset, you can safely ignore this email. Your password will not be changed.
-            </p>
-          </div>
-          
-          <div style="background-color: #f8fafc; border-top: 1px solid #e8ecf2; padding: 16px 24px; text-align: center;">
-            <p style="color: #8c9bad; font-size: 12px; margin: 0;">
-              &copy; ${new Date().getFullYear()} Bhuwanta. All rights reserved.
-            </p>
-          </div>
-        </div>
-      `
+      html: crmAccountEmail({
+        title: 'Password Reset Request',
+        paragraphs: ['We received a request to reset the password for your **Bhuwanta CRM** account.'],
+        button: 'Reset My Password',
+        link: actionLink,
+        note: "The link works once, for 1 hour. If you didn't request a password reset, you can safely ignore this email. Your password will not be changed.",
+      }),
     })
 
     if (resendError) {

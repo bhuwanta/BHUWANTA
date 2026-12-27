@@ -4,6 +4,7 @@ import { Resend } from 'resend';
 import { generateExcelBuffer, generateMasterExcelBuffer, generatePDFBuffer, formatLead } from '@/lib/reports/generator';
 import { buildReportDownloadUrl } from '@/lib/reports/token';
 import { sendSystemMonitoringAlert } from '@/lib/monitoring/alerts';
+import { finishReportLog, pruneReportLog, reportTag, startReportLog } from '@/lib/whatsapp/report-log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,6 +14,16 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+/** WhatsApp's own reason, short enough for the audit log. */
+function metaErrorText(body: string, status: number): string {
+  try {
+    const e = JSON.parse(body)?.error;
+    return String(e?.error_data?.details || e?.error_user_msg || e?.message || `WhatsApp error ${status}`);
+  } catch {
+    return `WhatsApp error ${status}`;
+  }
+}
 
 export async function GET(request: Request) {
   try {
@@ -247,19 +258,21 @@ export async function GET(request: Request) {
       // -- 2. Send WhatsApp Messages --
       if (!testEmail) { // Skip WA if testing only email
         let waList: string[] = [];
+        const toWaDigits = (value: unknown) => {
+          const raw = String(value || '').replace(/\D/g, '');
+          return raw.length === 10 ? `91${raw}` : raw;
+        };
+        const { data: waRecipients } = await supabase.from('whatsapp_report_recipients').select('*');
+        // Names for the audit log
+        const waNames = new Map<string, string | null>((waRecipients || []).map((r: any) => [toWaDigits(r.phone_number), r.name || null]));
         if (testWaPhone) {
-          const cleanTest = testWaPhone.replace(/\D/g, '');
-          waList = [cleanTest.length === 10 ? `91${cleanTest}` : cleanTest];
+          waList = [toWaDigits(testWaPhone)];
         } else {
-          const { data: waRecipients } = await supabase.from('whatsapp_report_recipients').select('*');
           if (waRecipients && waRecipients.length > 0) {
             waList = [...new Set(
               waRecipients
                 .filter((r: any) => !r.report_times || r.report_times.length === 0 || r.report_times.includes(slotCode))
-                .map((r: any) => {
-                  const raw = String(r.phone_number || '').replace(/\D/g, '');
-                  return raw.length === 10 ? `91${raw}` : raw;
-                })
+                .map((r: any) => toWaDigits(r.phone_number))
                 .filter((p: string) => p.length >= 10)
             )];
           }
@@ -299,6 +312,22 @@ export async function GET(request: Request) {
                 leadCountsSummary = `Total Leads in Slot: ${slotLeadsCount} • Download Excel: ${downloadUrl}`;
               }
 
+              // Audit log: a failure here never stops the report from going out
+              const logId = await startReportLog({
+                report_date: todayIstStr,
+                slot_code: slotCode,
+                report_period: reportPeriod,
+                slot_leads: slotLeadsCount,
+                today_leads: isMaster ? todayLeadsCount : null,
+                all_time_leads: isMaster ? allTimeCount : null,
+                is_test: !!testWaPhone || !!testHourParam,
+                recipient_name: waNames.get(phone) ?? null,
+                phone_number: phone,
+              });
+              let waSendError = 'Could not reach WhatsApp';
+              const sentMessageId = async (res: Response): Promise<string | null> =>
+                (await res.json().catch(() => null))?.messages?.[0]?.id ?? null;
+
               // Try sending via Template Message first (works outside 24-hour window)
               let templateSent = false;
               try {
@@ -311,6 +340,7 @@ export async function GET(request: Request) {
                   body: JSON.stringify({
                     messaging_product: 'whatsapp',
                     to: phone,
+                    ...reportTag(logId),
                     type: 'template',
                     template: {
                       name: 'crm_leads_report',
@@ -333,10 +363,12 @@ export async function GET(request: Request) {
                 if (templateRes.ok) {
                   templateSent = true;
                   waDeliveredCount++;
+                  await finishReportLog(logId, { ok: true, method: 'template', messageId: await sentMessageId(templateRes) });
                   console.log(`✅ WhatsApp template report sent to ${phone}`);
                 } else {
                   const errBody = await templateRes.text();
                   waLastStatusCode = templateRes.status;
+                  waSendError = metaErrorText(errBody, templateRes.status);
                   if (templateRes.status === 401 || templateRes.status === 403 || errBody.includes('OAuthException') || errBody.includes('190')) {
                     waAuthFailureMessage = errBody;
                   }
@@ -362,6 +394,7 @@ export async function GET(request: Request) {
                 }
 
                 summaryText += `📥 *Download Excel Report:*\n${downloadUrl}`;
+                let textSent = false;
 
                 try {
                   const textRes = await fetch(`https://graph.facebook.com/v19.0/${waPhoneId}/messages`, {
@@ -373,6 +406,7 @@ export async function GET(request: Request) {
                     body: JSON.stringify({
                       messaging_product: 'whatsapp',
                       to: phone,
+                      ...reportTag(logId),
                       type: 'text',
                       text: { body: summaryText }
                     })
@@ -381,19 +415,26 @@ export async function GET(request: Request) {
                   if (!textRes.ok) {
                     const textErr = await textRes.text();
                     waLastStatusCode = textRes.status;
+                    waSendError = metaErrorText(textErr, textRes.status);
                     if (textRes.status === 401 || textRes.status === 403 || textErr.includes('OAuthException') || textErr.includes('190')) {
                       waAuthFailureMessage = textErr;
                     }
                     console.error(`❌ WhatsApp text send also failed for ${phone} (${textRes.status}): ${textErr}`);
                   } else {
                     waDeliveredCount++;
+                    textSent = true;
+                    await finishReportLog(logId, { ok: true, method: 'text', messageId: await sentMessageId(textRes) });
                     console.log(`✅ WhatsApp text report sent to ${phone} (fallback)`);
                   }
                 } catch (e) {
                   console.error(`❌ WhatsApp text send error for ${phone}:`, e);
                 }
+                if (!textSent) await finishReportLog(logId, { ok: false, error: waSendError });
               }
             }
+
+            // The audit log keeps 45 days
+            if (!testWaPhone) await pruneReportLog(nowUtc);
 
             // CRITICAL AUDIT GATE: If all WhatsApp deliveries failed due to Meta token/auth failure, alert the team immediately
             if (waList.length > 0 && waDeliveredCount === 0 && waAuthFailureMessage) {

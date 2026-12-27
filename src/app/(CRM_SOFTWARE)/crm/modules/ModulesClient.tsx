@@ -466,7 +466,7 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start pb-20">
         {/* Left Column: Downloads OTP */}
         <div className="space-y-6">
-          <AccessControl roles={roles} users={users} />
+          {isSuperAdmin && <AccessControl roles={roles} users={users} />}
           
           <WebsiteDownloadsOtp
             otpEnabled={otpEnabled}

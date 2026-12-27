@@ -143,14 +143,24 @@ export async function triggerSalesNotification(phone: string, project: string) {
 }
 
 /** Preserve evidence once per provider message; do not qualify the contact. */
-export async function recordIncomingWhatsApp(leadId: string, messageId: string, details: string): Promise<boolean> {
+export async function recordIncomingWhatsApp(leadId: string, messageId: string, details: string, activityType = 'Incoming WhatsApp message'): Promise<boolean> {
   const hash = createHash('sha256').update(`whatsapp:${messageId}`).digest('hex')
   const id = `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`
   const { error } = await supabase.from('lead_activities').insert({
-    id, lead_id: leadId, activity_type: 'Incoming WhatsApp message', details
+    id, lead_id: leadId, activity_type: activityType, details
   })
   // Provider retries must not create another copy of the evidence.
   if (error && error.code === '23505') return false
   if (error) throw new Error('Could not preserve incoming WhatsApp evidence')
   return true
+}
+
+/**
+ * A notice from WhatsApp itself (the person changed number or account). Kept on a lead we already have;
+ * it never creates a lead. Its own activity type keeps it from opening the free 24-hour reply window.
+ */
+export async function recordWhatsAppNotice(phone: string, messageId: string, details: string): Promise<void> {
+  const canonicalPhone = canonicalPhoneNumber(phone)
+  const lead = canonicalPhone ? await findLatestLeadByPhone(canonicalPhone) : null
+  if (lead) await recordIncomingWhatsApp(lead.id, messageId, details, 'WhatsApp Notice')
 }

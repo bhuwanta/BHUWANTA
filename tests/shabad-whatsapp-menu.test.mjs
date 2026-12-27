@@ -75,7 +75,9 @@ function bot() {
       },
       getProjectDetails: async name => state.projects.find(p => p.name === name),
     },
+    '@/lib/whatsapp/report-log': { applyReportStatuses: async () => {} },
     '@/lib/whatsapp/crm': {
+      recordWhatsAppNotice: async () => {},
       upsertWhatsAppLead: async (_, __, text) => { state.input = text; return { id: 'test' } },
       recordShabadInterest: async (id, direct) => state.interest.push([id, direct]),
       recordIncomingWhatsApp: async (_, id, details) => {

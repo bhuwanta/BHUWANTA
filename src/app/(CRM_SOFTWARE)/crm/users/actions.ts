@@ -79,6 +79,7 @@ export async function addAdminUser(formData: FormData) {
   // That was harmless while nothing checked membership. Now that `profiles` is
   // what grants CRM access, a missing row means the account cannot log in, so
   // this has to create the row rather than assume something else did.
+  let emailSent = false
   if (data?.user) {
     const { error: updateError } = await supabaseAdmin
       .from('profiles')
@@ -94,25 +95,31 @@ export async function addAdminUser(formData: FormData) {
     }
 
     // Generate password recovery link so the user can set their own password
-    const loginUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://bhuwanta.com'}/crm/login`
+    const setPasswordUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://bhuwanta.com'}/crm/update-password`
     const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
       type: 'recovery',
       email: email,
       options: {
-        redirectTo: loginUrl
+        redirectTo: setPasswordUrl
       }
     })
 
     if (linkError || !linkData.properties?.action_link) {
       console.error('Failed to generate invite link:', linkError?.message)
-      // We still return success but maybe we should notify the admin that email failed
+      // The account exists; emailSent stays false so the admin is told
     } else {
       // Send the setup email with the invite link
-      await sendUserCredentials(email, name, role, linkData.properties.action_link)
+      try {
+        const sent = await sendUserCredentials(email, name, role, linkData.properties.action_link)
+        emailSent = !!sent && !sent.error
+        if (!emailSent) console.error('Invite email was not sent:', sent?.error?.message || 'email is not set up')
+      } catch (e) {
+        console.error('Invite email was not sent:', e)
+      }
     }
   }
 
-  return { success: true, user: data.user }
+  return { success: true, user: data.user, emailSent }
 }
 
 export async function listAdminUsers() {
@@ -248,12 +255,12 @@ export async function sendPasswordResetEmail(email: string) {
   const target = await assertCrmTarget(supabaseAdmin, caller, { email })
   if ('error' in target) return { error: target.error }
 
-  const loginUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://bhuwanta.com'}/crm/login`
+  const setPasswordUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'https://bhuwanta.com'}/crm/update-password`
   const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
     type: 'recovery',
     email: email,
     options: {
-      redirectTo: loginUrl
+      redirectTo: setPasswordUrl
     }
   })
 
@@ -261,8 +268,9 @@ export async function sendPasswordResetEmail(email: string) {
     return { error: linkError?.message || 'Failed to generate reset link' }
   }
 
-  await sendPasswordResetLink(email, linkData.properties.action_link)
-  
+  const sent = await sendPasswordResetLink(email, linkData.properties.action_link)
+  if (!sent || sent.error) return { error: 'The reset email could not be sent. Please try again.' }
+
   return { success: true }
 }
 

@@ -3,6 +3,13 @@
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import { revalidatePath } from 'next/cache'
+import { requireCrmAction } from '@/lib/auth/permissions'
+
+/** The reason this person may not do it, or null when they may. */
+async function refused(module: string, level: 'view' | 'edit' = 'view'): Promise<string | null> {
+  try { await requireCrmAction(module, level); return null }
+  catch { return 'You do not have permission to do this.' }
+}
 
 export async function getLeads(
   page: number = 1, 
@@ -18,6 +25,7 @@ export async function getLeads(
     sortOrder?: 'asc' | 'desc'
   }
 ) {
+  if (await refused('leads')) return { data: [], count: 0 }
   const supabase = await createClient()
   const from = (page - 1) * limit
   const to = from + limit - 1
@@ -93,6 +101,8 @@ export async function getLeads(
 }
 
 export async function createLead(formData: FormData) {
+  const no = await refused('leads', 'edit')
+  if (no) return { error: no }
   const supabase = await createClient()
   
   const name = formData.get('name') as string
@@ -137,6 +147,8 @@ export async function createLead(formData: FormData) {
 }
 
 export async function updateLead(id: string, formData: FormData) {
+  const no = await refused('leads', 'edit')
+  if (no) return { error: no }
   const supabase = await createClient()
   
   const name = formData.get('name') as string
@@ -183,6 +195,8 @@ export async function updateLead(id: string, formData: FormData) {
 }
 
 export async function deleteLead(id: string) {
+  // Only the Super Admin sees the delete buttons, so only the Super Admin may call this.
+  if (await refused('super_admin')) return { error: 'Only the Super Admin can delete leads.' }
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
   if (!isUuid) {
     return { error: 'Invalid lead ID format.' }
@@ -204,6 +218,8 @@ export async function deleteLead(id: string) {
 }
 
 export async function deleteMultipleLeads(ids: string[]) {
+  // Only the Super Admin sees the delete buttons, so only the Super Admin may call this.
+  if (await refused('super_admin')) return { error: 'Only the Super Admin can delete leads.' }
   if (!ids || ids.length === 0) return { success: true }
 
   const validIds = ids.filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
@@ -231,6 +247,8 @@ export async function updateLeadStatus(id: string, status: string): Promise<{
   phone?: string | null
   name?: string | null
 }> {
+  const no = await refused('leads', 'edit')
+  if (no) return { success: false, error: no }
   const supabase = await createClient()
 
   // 1. Fetch lead details to check phone number
@@ -307,6 +325,8 @@ export async function updateLeadStatus(id: string, status: string): Promise<{
 }
 
 export async function getLeadActivities(leadId: string) {
+  const no = await refused('leads', 'view')
+  if (no) return { data: [], error: no }
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('lead_activities')
@@ -325,6 +345,8 @@ export async function getLeadActivities(leadId: string) {
 
 // Meta Forms Server Actions
 export async function getMetaForms() {
+  const no = await refused('meta', 'view')
+  if (no) return { data: [], error: no }
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('meta_forms')
@@ -340,6 +362,8 @@ export async function getMetaForms() {
 }
 
 export async function addMetaForm(form_id: string, name: string = '') {
+  const no = await refused('meta', 'edit')
+  if (no) return { error: no }
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('meta_forms')
@@ -353,6 +377,8 @@ export async function addMetaForm(form_id: string, name: string = '') {
 }
 
 export async function deleteMetaForm(id: string) {
+  const no = await refused('meta', 'edit')
+  if (no) return { error: no }
   const supabase = await createClient()
   const { error } = await supabase
     .from('meta_forms')
@@ -366,6 +392,8 @@ export async function deleteMetaForm(id: string) {
 }
 
 export async function updateMetaFormName(id: string, name: string) {
+  const no = await refused('meta', 'edit')
+  if (no) return { error: no }
   const supabase = await createClient()
   const { error } = await supabase
     .from('meta_forms')
