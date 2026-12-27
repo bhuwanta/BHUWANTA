@@ -10,10 +10,12 @@ import { createClient } from "@/lib/supabase/client"
 import { Menu, X } from "lucide-react"
 import Link from "next/link"
 import { BrandLogo } from "@/components/branding/BrandLogo"
+import { useBranding } from "@/components/branding/BrandingProvider"
 import { DEFAULT_THEME, THEME_CACHE_KEY, THEME_EVENT, sanitizeTheme, themeVars, type ThemeSettings } from "@/lib/crm-theme"
 import { getMyTheme } from "@/app/(CRM_SOFTWARE)/crm/settings/theme-actions"
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { branding } = useBranding()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [userRole, setUserRole] = useState<string>('Admin')
@@ -70,11 +72,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="crm-themed flex h-[100dvh] min-h-[100dvh] w-full bg-[#f7f8fa] overflow-hidden" style={themeVars(theme) as React.CSSProperties}>
       {/* Mobile Top Bar */}
       <div className="lg:hidden flex items-center justify-between bg-white border-b border-[#e8ecf2] h-16 px-4 shrink-0 absolute top-0 w-full z-20">
-        <Link href="/crm" className="flex items-center gap-2 font-bold text-lg tracking-tight text-[#0f1d33]" onClick={() => setIsMobileMenuOpen(false)}>
+        <Link href="/crm" className="flex min-w-0 items-center gap-2 font-bold text-lg tracking-tight text-[#0f1d33]" onClick={() => setIsMobileMenuOpen(false)}>
           <BrandLogo size={32} priority />
-          <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>
+          {/* The name saved in Settings → Company name */}
+          {branding.name ? <span className="truncate">{branding.name}</span> : <span>Bhuwanta<span className="text-[#c4a55a]">CRM</span></span>}
         </Link>
-        <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="crm-tap p-2 -mr-2 text-[#5a6a82] hover:text-[#0f1d33] transition-colors" aria-label="Toggle navigation menu" aria-expanded={isMobileMenuOpen}>
+        <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="crm-tap shrink-0 p-2 -mr-2 text-[#5a6a82] hover:text-[#0f1d33] transition-colors" aria-label="Toggle navigation menu" aria-expanded={isMobileMenuOpen}>
           {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>

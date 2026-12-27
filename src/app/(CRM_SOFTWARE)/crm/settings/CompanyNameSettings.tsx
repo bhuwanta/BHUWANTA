@@ -7,7 +7,7 @@ import { COMPANY_NAME_MAX } from '@/lib/company-name'
 import { useBranding } from '@/components/branding/BrandingProvider'
 import { getBranding, saveCompanyName } from './branding-actions'
 
-/** Settings → Company name. Shown in the sidebar under the logo. Super Admin only. */
+/** Settings → Company name. Shown in the sidebar under the logo and in the top bar on phones. Super Admin only. */
 export default function CompanyNameSettings() {
   const { updateBranding } = useBranding()
   const [name, setName] = useState('')
@@ -38,7 +38,7 @@ export default function CompanyNameSettings() {
           <div className="w-8 h-8 rounded-lg bg-[#0f1d33] flex items-center justify-center text-[var(--crm-accent,#c4a55a)] shadow-xs"><Building2 size={16} /></div>
           <div>
             <h2 className="text-base font-bold text-[#0f1d33]">Company name</h2>
-            <p className="text-xs text-[#5a6a82]">Shown in the sidebar under the logo, for everyone.</p>
+            <p className="text-xs text-[#5a6a82]">Shown in the sidebar under the logo and at the top on phones, for everyone.</p>
           </div>
         </div>
       </div>

@@ -38,3 +38,9 @@ test('phones: the keyboard never hides the box being typed in, and Users emails 
   const password = read('src/app/(auth)/crm/update-password/page.tsx')
   assert.equal(password.match(/text-base lg:text-sm/g)?.length, 2)
 })
+
+test('the top bar on phones shows the company name saved in Settings', () => {
+  const layout = read('src/app/(CRM_SOFTWARE)/crm/layout.tsx')
+  assert.match(layout, /const \{ branding \} = useBranding\(\)/)
+  assert.match(layout, /\{branding\.name \? <span className="truncate">\{branding\.name\}<\/span>/)
+})
