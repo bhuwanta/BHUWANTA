@@ -14,6 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,6 +37,11 @@ class MainActivity : AppCompatActivity() {
     }
     private var pairing = false
     private var problem = ""
+    private var shown = ""
+    // A recording or a removal can arrive while this screen is open, so the ticks follow by themselves.
+    private val refresh = object : Runnable {
+        override fun run() { if (state() != shown) show(); window.decorView.postDelayed(this, 3000) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,9 +56,16 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         show()
         if (Store.paired) { ReadyService.start(this); Sync.now(this) }
+        window.decorView.postDelayed(refresh, 3000)
     }
 
+    override fun onPause() { super.onPause(); window.decorView.removeCallbacks(refresh) }
+
+    private fun state() = listOf(Store.paired, Store.lastRecording, Store.missing, Store.calls().size).joinToString()
+
     private fun show() {
+        shown = state()
+        val brand = Guides.brand(Build.MANUFACTURER)
         val steps = findViewById<LinearLayout>(R.id.steps).apply { removeAllViews() }
         val permissions = Setup.permissions.all { Setup.has(this, it) }
         val ready = Store.paired && Setup.ready(this)
@@ -70,25 +83,53 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        step(steps, "1. Allow calls and notifications", "Lets the CRM dial on this phone and see when a call ends.", permissions, "Allow") { ask.launch(Setup.permissions) }
-        if (Build.VERSION.SDK_INT >= 30) step(steps, "2. Allow all files", "Lets the app find the recordings this phone makes.", Setup.filesAllowed(this), "Allow") { openSettings(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) }
-        step(steps, "3. Display over other apps", "Lets the phone dial while the screen is off. If it is greyed out: App info → ⋮ → Allow restricted settings.", Setup.overlayAllowed(this), "Allow") { openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
-        step(steps, "4. Turn off battery saving", "Keeps the app awake between calls.", Setup.batteryFree(this), "Turn off") { batteryScreen() }
-        step(steps, "5. Turn on auto-record", "In your phone app: Settings → Call recording → record all calls automatically. This is ticked after the first saved recording.", Store.lastRecording > 0, "Open phone app") { startActivity(Intent(Intent.ACTION_DIAL)) }
-        if (Dialer.sims(this).size > 1) step(steps, "6. SIM for calls", "Calls go out on: ${simName(Dialer.sims(this).firstOrNull { it.id == Store.sim } ?: Dialer.sims(this)[0])}", Store.sim != null, "Choose", always = true) { chooseSim() }
-        step(steps, if (Store.paired) "Paired" else "Pair with the CRM", if (Store.paired) "To use another login, pair again." else "On the laptop: CRM → Leads → Pair phone.", Store.paired, "Scan QR code", always = true) {
+        step(steps, "1. Allow calls and notifications", "Lets the CRM dial on this phone and see when a call ends.", permissions, "Allow", Guides.permissions) { ask.launch(Setup.permissions) }
+        if (Build.VERSION.SDK_INT >= 30) step(steps, "2. Allow all files", "Lets the app find the recordings this phone makes.", Setup.filesAllowed(this), "Allow", Guides.files) { openSettings(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) }
+        step(steps, "3. Display over other apps", "Lets the phone dial while the screen is off. If it is greyed out: App info → ⋮ → Allow restricted settings.", Setup.overlayAllowed(this), "Allow", Guides.overlay) { openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
+        step(steps, "4. Turn off battery saving", "Keeps the app awake between calls. Tap ⓘ for the exact steps.", Setup.batteryFree(this), "Open setting", Guides.battery(brand)) { batteryScreen() }
+        step(steps, "5. Turn on auto-record", "In your phone app: Settings → Call recording → record all calls automatically. This turns green after the first saved recording. Tap ⓘ for the exact steps.", Store.lastRecording > 0, "Open phone app", Guides.autoRecord(brand, googleDialer())) { startActivity(Intent(Intent.ACTION_DIAL)) }
+        if (Dialer.sims(this).size > 1) step(steps, "6. SIM for calls", "Calls go out on: ${simName(Dialer.sims(this).firstOrNull { it.id == Store.sim } ?: Dialer.sims(this)[0])}", Store.sim != null, "Choose", Guides.sim, always = true) { chooseSim() }
+        step(steps, if (Store.paired) "Paired" else "Pair with the CRM", if (Store.paired) "To use another login, pair again." else "On the laptop: CRM → Leads → Pair phone. Tap ⓘ for the exact steps.", Store.paired, "Scan QR code", Guides.pair(Store.paired), always = true) {
             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on the laptop").setBeepEnabled(false).setOrientationLocked(true))
         }
         if (!Store.paired) button(steps, "Type the code instead") { typeCode() }
     }
 
-    private fun step(into: LinearLayout, title: String, text: String, done: Boolean, action: String, always: Boolean = false, go: () -> Unit) {
+    private fun step(into: LinearLayout, title: String, text: String, done: Boolean, action: String, guide: Guide, always: Boolean = false, go: () -> Unit) {
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.card); setPadding(dp(16), dp(14), dp(16), dp(14)) }
         into.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        card.addView(TextView(this).apply { this.text = if (done) "✓ $title" else title; setTextColor(getColor(if (done) R.color.ok else R.color.navy)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        card.addView(head)
+        head.addView(TextView(this).apply { this.text = if (done) "✓ $title" else title; setTextColor(getColor(if (done) R.color.ok else R.color.navy)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_info); contentDescription = "Guide: ${guide.title}"
+            setBackgroundResource(TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true) }.resourceId)
+            setOnClickListener { openGuide(guide, if (!done || always) action else null, go) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = -dp(8) })
         card.addView(TextView(this).apply { this.text = text; setTextColor(getColor(R.color.muted)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(4), 0, 0) })
         if (!done || always) button(card, action, go)
     }
+
+    /** The full help for one step, with the step's own button at the bottom while there is something to do. */
+    private fun openGuide(guide: Guide, action: String?, go: () -> Unit) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        fun line(text: String, color: Int = R.color.navy, bold: Boolean = false, top: Int = 8) = body.addView(TextView(this).apply {
+            this.text = text; setTextColor(getColor(color)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setLineSpacing(0f, 1.15f)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
+        if (guide.warning.isNotEmpty()) line("⚠ ${guide.warning}", R.color.warn, bold = true)
+        line("What to do", bold = true)
+        guide.steps.forEachIndexed { i, s -> line("${i + 1}. $s") }
+        line("When it turns green", R.color.ok, bold = true, top = 20)
+        line(guide.green)
+        if (guide.help.isNotEmpty()) { line("Good to know", bold = true, top = 20); guide.help.forEach { line("• $it", R.color.muted) } }
+        val dialog = AlertDialog.Builder(this).setTitle(guide.title).setView(ScrollView(this).apply { addView(body) }).setNegativeButton("Close", null)
+            .apply { if (action != null) setPositiveButton(action) { _, _ -> go() } }.show()
+        // The steps name these buttons, so they must read the same
+        for (b in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) dialog.getButton(b)?.isAllCaps = false
+    }
+
+    private fun googleDialer() = getSystemService(TelecomManager::class.java)?.defaultDialerPackage == Guides.GOOGLE_DIALER
 
     private fun button(into: LinearLayout, label: String, go: () -> Unit) = into.addView(Button(this).apply {
         text = label; isAllCaps = false; setTextColor(getColor(android.R.color.white)); setBackgroundResource(R.drawable.button); gravity = Gravity.CENTER; minHeight = dp(48); stateListAnimator = null

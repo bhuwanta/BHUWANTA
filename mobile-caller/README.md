@@ -43,5 +43,6 @@ Set `CALLER_SIGNING_FILE` to use another location. Without the file the release 
 | `Sync.kt` | Reads the call log, reports calls, uploads recordings, retries |
 | `Recordings.kt`, `Matcher.kt` | Find the recording that belongs to a call |
 | `Setup.kt`, `MainActivity.kt` | Permissions, pairing and the setup screen |
+| `Guides.kt` | The help behind the ⓘ button on each step, by phone brand |
 
 The server side is in `src/app/api/phone/` and `src/lib/calls/`. Firebase settings come from the CRM when a phone is paired, so there is no `google-services.json`.
