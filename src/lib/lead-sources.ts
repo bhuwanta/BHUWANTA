@@ -27,13 +27,13 @@ export function leadOrigin(lead: LeadSourceInfo, sourceName: string): string | n
   return `text:${parts.slice(0, parts[1] && parts[0].trim().toLowerCase() === sourceName.toLowerCase() ? 2 : 1).join(' | ')}`
 }
 
-/** "Website - /projects/arudra - Book Your Visit" → "Website - Arudra - Book Your Visit" */
+/** "Website - /projects/arudra - Book Your Visit" → "Arudra - Book Your Visit". Short, so the lead count after it stays visible in the list. */
 export function originLabel(origin: string): string {
   if (origin === 'meta-unknown') return 'Form not known'
-  return origin.replace(/^(text|form):/, '').replace(/\s\/(\S*)/g, (_, path: string) => {
+  return origin.replace(/^(text|form):/, '').replace(/^website( - | )(?=\S)/i, ' ').replace(/\s\/(\S*)/g, (_, path: string) => {
     const last = path.split('/').filter(Boolean).pop()
     return ` ${last ? last.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()) : 'Home page'}`
-  })
+  }).trim()
 }
 
 /** Text inside a database filter: quotes keep commas and brackets from ending it early. */

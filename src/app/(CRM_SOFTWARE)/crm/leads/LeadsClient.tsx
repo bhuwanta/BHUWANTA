@@ -781,7 +781,7 @@ export default function LeadsClient({
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">{source ? `${source.name} leads` : 'Leads'}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">{source ? source.name : 'Leads'}</h1>
           <p className="mt-2 text-sm text-[#5a6a82]">
             {ownLeadsOnly ? `${source ? `${source.name} leads` : 'Leads'} assigned to you. Call them and update the status.` : source ? `Only the leads that came from ${source.key === 'unassigned' ? 'no known source' : source.name}.` : 'Manage and view your leads from all sources.'}
           </p>
@@ -1050,7 +1050,7 @@ export default function LeadsClient({
           {source && (origins.length > 1 || selectedOrigin) && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
               <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">{originTitle}:</span>
-              <CrmSelect ariaLabel={`Filter by ${originTitle.toLowerCase()}`} value={selectedOrigin} onChange={setSelectedOrigin} className="w-full sm:w-80"
+              <CrmSelect ariaLabel={`Filter by ${originTitle.toLowerCase()}`} value={selectedOrigin} onChange={setSelectedOrigin} className="w-full sm:w-64"
                 buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 max-lg:min-h-10 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedOrigin ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
                 options={[{ value: '', label: 'All' }, ...origins.map((o) => ({ value: o.value, label: `${o.label} (${o.count})` }))]} />
             </div>

@@ -33,9 +33,11 @@ test('leads are grouped by form or page, not by campaign, ad or lead number', ()
 })
 
 test('labels are readable', () => {
-  assert.equal(originLabel('text:Website - /projects/arudra - Book Your Visit'), 'Website - Arudra - Book Your Visit')
-  assert.equal(originLabel('text:Website - / - Contact'), 'Website - Home page - Contact')
-  assert.equal(originLabel('text:Website Popup'), 'Website Popup')
+  assert.equal(originLabel('text:Website - /projects/arudra - Book Your Visit'), 'Arudra - Book Your Visit')
+  assert.equal(originLabel('text:Website - / - Contact'), 'Home page - Contact')
+  assert.equal(originLabel('text:Website Popup'), 'Popup')
+  assert.equal(originLabel('text:Website'), 'Website')
+  assert.equal(originLabel('text:Google Ads'), 'Google Ads')
 })
 
 test('a filter value cannot break out of the database filter', () => {
