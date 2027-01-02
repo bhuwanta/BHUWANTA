@@ -198,6 +198,40 @@ export async function deleteAdminUser(id: string) {
   return { success: true }
 }
 
+/**
+ * Deletes several users (Users → select → Delete). Super Admins and your own account are never deleted in bulk,
+ * so a "select all" cannot remove the owners. Leads, calls and recordings stay: the database only clears the link to the person.
+ */
+export async function deleteAdminUsers(ids: string[]): Promise<{ error: string } | { error?: undefined; deleted: string[]; failed: { id: string; error: string }[] }> {
+  let caller: CrmStaff
+  try { caller = await requireCrmAction('users', 'edit') } catch { return { error: 'You do not have permission to do this.' } }
+  const list = [...new Set(Array.isArray(ids) ? ids : [])]
+  if (!list.length) return { error: 'Select at least one user.' }
+  if (list.length > 200 || !list.every((id) => /^[0-9a-f-]{36}$/i.test(String(id)))) return { error: 'Something was not right with the selection. Refresh the page and try again.' }
+
+  const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  )
+  const deleted: string[] = [], failed: { id: string; error: string }[] = []
+  const remove = async (id: string): Promise<string | null> => {
+    if (id === caller.id) return 'This is your own account.'
+    const target = await assertCrmTarget(supabaseAdmin, caller, { id })
+    if ('error' in target) return target.error
+    if (target.role === 'Super Admin') return 'A Super Admin is deleted one at a time, with the bin icon.'
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(id)
+    return error ? error.message : null
+  }
+  for (let i = 0; i < list.length; i += 5) {
+    await Promise.all(list.slice(i, i + 5).map(async (id) => {
+      const error = await remove(id).catch(() => 'Could not be deleted. Please try again.')
+      if (error) failed.push({ id, error }); else deleted.push(id)
+    }))
+  }
+  return { deleted, failed }
+}
+
 export async function changeAdminPassword(formData: FormData) {
   const caller = await requireCrmAction('users', 'edit')
   const id = formData.get('id') as string

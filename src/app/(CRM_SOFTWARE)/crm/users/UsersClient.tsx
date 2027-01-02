@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import BulkPasswordDialog from './components/BulkPasswordDialog'
+import BulkDeleteDialog from './components/BulkDeleteDialog'
 import { listAdminUsers, addAdminUser, deleteAdminUser, changeAdminPassword, toggleAdminStatus, editAdminUser, getRoles, addRole, deleteRole, deleteAndReassignRole, sendPasswordResetEmail } from './actions'
 import { Users, Loader2, Plus, Search, X, Eye, EyeOff, Shield, Trash2, Key, UserX, UserCheck, ChevronLeft, ChevronRight, Pencil, MailCheck, AlertTriangle } from 'lucide-react'
 
@@ -63,10 +64,11 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [passwordError, setPasswordError] = useState('')
   
-  // Users ticked to set one password for all of them
+  // Users ticked to set one password for all of them, or to delete them together
   const [myId, setMyId] = useState('')
   const [pickedIds, setPickedIds] = useState<string[]>([])
   const [isBulkPasswordOpen, setIsBulkPasswordOpen] = useState(false)
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
   /** Super Admins and your own account are changed one at a time (the server checks this too) */
   const canPick = (u: AdminUser) => canEdit && u.role !== 'Super Admin' && u.id !== myId
   const picked = users.filter((u) => pickedIds.includes(u.id) && canPick(u))
@@ -75,6 +77,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
   const togglePick = (id: string) => setPickedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   const toggleAll = () => setPickedIds((ids) => { const shown = pickable.map((u) => u.id); return allPicked ? ids.filter((id) => !shown.includes(id)) : [...new Set([...ids, ...shown])] })
   const closeBulkPassword = useCallback(() => setIsBulkPasswordOpen(false), [])
+  const closeBulkDelete = useCallback(() => setIsBulkDeleteOpen(false), [])
 
   // Action State
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null)
@@ -497,10 +500,13 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
             <button onClick={() => setIsBulkPasswordOpen(true)} className="inline-flex items-center justify-center rounded-lg bg-[#1e3a5f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0f1d33]">
               <Key className="mr-2 h-4 w-4" /> Set password
             </button>
+            <button onClick={() => setIsBulkDeleteOpen(true)} className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50">
+              <Trash2 className="mr-2 h-4 w-4" /> Delete
+            </button>
           </div>
         ) : (
           <label className="flex cursor-pointer items-center gap-2.5 border-b border-[#e8ecf2] px-4 py-3 text-sm font-medium text-[#5a6a82] lg:hidden">
-            <input type="checkbox" checked={false} onChange={toggleAll} className="h-4 w-4 accent-[#1e3a5f]" /> Select all to set a password
+            <input type="checkbox" checked={false} onChange={toggleAll} className="h-4 w-4 accent-[#1e3a5f]" /> Select all
           </label>
         ))}
 
@@ -1085,6 +1091,10 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
 
       {isBulkPasswordOpen && picked.length > 0 && (
         <BulkPasswordDialog users={picked} onClose={closeBulkPassword} onDone={(changed) => setPickedIds((ids) => ids.filter((id) => !changed.includes(id)))} />
+      )}
+
+      {isBulkDeleteOpen && picked.length > 0 && (
+        <BulkDeleteDialog users={picked} onClose={closeBulkDelete} onDone={(deleted) => { setPickedIds((ids) => ids.filter((id) => !deleted.includes(id))); fetchUsers() }} />
       )}
 
       {/* Edit User Modal */}
