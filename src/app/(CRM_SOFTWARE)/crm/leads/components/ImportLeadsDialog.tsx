@@ -25,9 +25,11 @@ interface Review {
 }
 
 /** Adds leads from an Excel or CSV file. Shows what will happen before anything is saved. */
-export default function ImportLeadsDialog({ statuses, sources, canAssign, onClose, onDone }: {
+export default function ImportLeadsDialog({ statuses, sources, defaultSource, canAssign, onClose, onDone }: {
   statuses: { key: string; name: string }[]
   sources: { key: string; name: string }[]
+  /** Opened from a source's own page */
+  defaultSource?: string
   /** Super Admin: the agent column also gives the lead to that agent */
   canAssign: boolean
   onClose: () => void
@@ -35,7 +37,7 @@ export default function ImportLeadsDialog({ statuses, sources, canAssign, onClos
   onDone: () => void
 }) {
   const [review, setReview] = useState<Review | null>(null)
-  const [source, setSource] = useState(() => sources.find((s) => s.key === 'unassigned')?.name || 'Unassigned')
+  const [source, setSource] = useState(() => defaultSource || sources.find((s) => s.key === 'unassigned')?.name || 'Unassigned')
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)

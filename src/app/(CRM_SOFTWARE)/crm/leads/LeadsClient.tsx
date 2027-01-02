@@ -16,11 +16,12 @@ import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-act
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
 import { leadInteractions } from '@/lib/lead-activity'
+import { leadMatchesSource, leadOrigin } from '@/lib/lead-sources'
 import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
 import { normalizeIndianPhoneInput } from '@/lib/phone-input'
-import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
+import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeadOrigins, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
@@ -129,6 +130,7 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
+  source,
   canEdit = false,
   canViewWhatsapp = false,
   canListen = false,
@@ -153,7 +155,9 @@ export default function LeadsClient({
   ownLeadsOnly?: boolean
   /** The agents in Modules → Agent Names, who leads can be given to. Super Admin only. */
   assignees?: Assignee[]
-  initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
+  initialSources?: { id: string; name: string; key: string; is_system: boolean; match_terms?: string[] }[]
+  /** This page shows the leads of one source only (side menu → Leads) */
+  source?: { name: string; key: string; match_terms?: string[] }
 }) {
   const router = useRouter()
   const canDelete = userRole === 'Super Admin'
@@ -219,6 +223,16 @@ export default function LeadsClient({
   const [isFiltersOpen, setIsFiltersOpen] = useState(false)
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [selectedSources, setSelectedSources] = useState<string[]>([])
+  // On a source's own page: the form or page inside that source, '' for all
+  const [selectedOrigin, setSelectedOrigin] = useState('')
+  const [origins, setOrigins] = useState<{ value: string; label: string; count: number }[]>([])
+  const sourceKey = source?.key
+  const sourceName = source?.name
+  const originTitle = sourceKey === 'meta' ? 'Form' : 'Came from'
+  const originName = origins.find((o) => o.value === selectedOrigin)?.label || ''
+  /** Whether a lead that just arrived belongs on this page */
+  const belongsHere = useRef<(lead: any) => boolean>(() => true)
+  useEffect(() => { belongsHere.current = (lead) => !source || (leadMatchesSource(lead, source) && (!selectedOrigin || leadOrigin(lead, source.name) === selectedOrigin)) }, [source, selectedOrigin])
   // Who the lead is assigned to: an agent's id, 'none' for nobody, '' for everyone
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const selectedAssigneeRef = useRef('')
@@ -291,7 +305,7 @@ export default function LeadsClient({
         // One agent's list must not pick up a lead that may not be theirs
         if (selectedAssigneeRef.current) return currentLeads
         // Prevent duplicates if local state was updated optimistically
-        const added = fresh.filter((lead) => !currentLeads.some(l => l.id === lead.id))
+        const added = fresh.filter((lead) => belongsHere.current(lead) && !currentLeads.some(l => l.id === lead.id))
         return added.length ? [...added, ...currentLeads].slice(0, Math.max(pageSize, currentLeads.length)) : currentLeads
       })
     }
@@ -359,7 +373,7 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
-    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormAgentBefore(''); setFormStatus('new'); setFormSource('Unassigned')
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormAgentBefore(''); setFormStatus('new'); setFormSource(source?.name || 'Unassigned')
     setError('')
     setIsModalOpen(true)
   }
@@ -604,7 +618,7 @@ export default function LeadsClient({
           if (editingLead) {
             setLeads(leads.map(l => l.id === editingLead.id ? result.data[0] : l))
           } else {
-            setLeads([result.data[0], ...leads])
+            if (belongsHere.current(result.data[0])) setLeads([result.data[0], ...leads])
           }
         }
         closeModal()
@@ -700,7 +714,8 @@ export default function LeadsClient({
 
   const currentFilters = () => ({
     searchQuery: debouncedSearchQuery,
-    sources: selectedSources,
+    sources: source ? [source.key] : selectedSources,
+    origin: selectedOrigin || undefined,
     assignee: selectedAssignee || undefined,
     status: selectedStatus,
     startDate,
@@ -742,15 +757,23 @@ export default function LeadsClient({
     };
 
     fetchFilteredLeads();
-  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedOrigin, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   // Reset to page 1 when filters change (but not when page changes)
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [debouncedSearchQuery, selectedSources, selectedOrigin, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   const assigneeLabel = selectedAssignee === 'none' ? 'Not assigned' : `Assigned to: ${assignees.find((p) => p.id === selectedAssignee)?.name || ''}`
-  const activeFilterCount = (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + (selectedAssignee ? 1 : 0) + (startDate || endDate ? 1 : 0)
+  // The forms and pages this source's leads came from
+  useEffect(() => {
+    if (!sourceKey || !sourceName) return
+    let stale = false
+    getLeadOrigins(sourceKey, sourceName).then((list) => { if (!stale) setOrigins(list) }).catch(() => { /* the other filters still work */ })
+    return () => { stale = true }
+  }, [sourceKey, sourceName, reload])
+
+  const activeFilterCount = (selectedOrigin ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + (selectedAssignee ? 1 : 0) + (startDate || endDate ? 1 : 0)
   const filteredLeads = leads; // We now use the server-filtered leads directly
 
 
@@ -758,9 +781,9 @@ export default function LeadsClient({
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Leads</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">{source ? `${source.name} leads` : 'Leads'}</h1>
           <p className="mt-2 text-sm text-[#5a6a82]">
-            {ownLeadsOnly ? 'Leads assigned to you. Call them and update the status.' : 'Manage and view your leads from all sources.'}
+            {ownLeadsOnly ? `${source ? `${source.name} leads` : 'Leads'} assigned to you. Call them and update the status.` : source ? `Only the leads that came from ${source.key === 'unassigned' ? 'no known source' : source.name}.` : 'Manage and view your leads from all sources.'}
           </p>
         </div>
         <div className="grid w-full grid-cols-2 items-stretch gap-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 max-sm:[&>a]:min-h-11 max-sm:[&>button]:min-h-11 max-sm:[&>a]:px-2 max-sm:[&>button]:px-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
@@ -838,8 +861,8 @@ export default function LeadsClient({
       </button>
 
       <div id="lead-filters" className={`${isFiltersOpen ? 'flex' : 'hidden'} flex-col gap-3.5 bg-white p-3.5 sm:flex sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm`}>
-        {/* Source & Date Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Source filter. A source's own page has no need of it; its "Clear Filters" is in the bar above the table. */}
+        <div className={`${source ? 'hidden' : 'flex'} flex-col lg:flex-row lg:items-center justify-between gap-3`}>
           {/* Source Filter Group */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 w-full lg:w-auto">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
@@ -895,11 +918,12 @@ export default function LeadsClient({
           </div>
 
           <div className="flex shrink-0 items-center lg:justify-end">
-            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || searchQuery) && (
+            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || searchQuery) && (
               <button
                 onClick={() => {
                   setSelectedStatus('all')
                   setSelectedSources([])
+                  setSelectedOrigin('')
                   setSelectedAssignee('')
                   setStartDate('')
                   setEndDate('')
@@ -915,7 +939,7 @@ export default function LeadsClient({
         </div>
 
         {/* Row 3: Filters Section (Horizontally Scrollable Status Filters) */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
+        <div className={`flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 ${source ? '' : 'pt-2.5 border-t border-[#f0f3f7]'}`}>
           <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
             Filter by Status:
           </span>
@@ -1022,6 +1046,16 @@ export default function LeadsClient({
             </div>
           </div>
 
+          {/* Inside one source: which form or page */}
+          {source && (origins.length > 1 || selectedOrigin) && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">{originTitle}:</span>
+              <CrmSelect ariaLabel={`Filter by ${originTitle.toLowerCase()}`} value={selectedOrigin} onChange={setSelectedOrigin} className="w-full sm:w-80"
+                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 max-lg:min-h-10 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedOrigin ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
+                options={[{ value: '', label: 'All' }, ...origins.map((o) => ({ value: o.value, label: `${o.label} (${o.count})` }))]} />
+            </div>
+          )}
+
           {/* Assigned to filter: the agents in Modules → Agent Names */}
           {canAssign && assignees.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
@@ -1037,7 +1071,7 @@ export default function LeadsClient({
       </div>
 
       {/* Active filters (the lead count itself now sits in the table header) */}
-      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           {selectedStatus !== 'all' && (() => {
@@ -1060,6 +1094,12 @@ export default function LeadsClient({
             </span>
           )}
 
+          {selectedOrigin && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
+              {originTitle}: {originName}
+            </span>
+          )}
+
           {selectedAssignee && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
               {assigneeLabel}
@@ -1079,11 +1119,12 @@ export default function LeadsClient({
           )}
         </div>
 
-        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
           <button
             onClick={() => {
               setSelectedStatus('all')
               setSelectedSources([])
+              setSelectedOrigin('')
               setSelectedAssignee('')
               setStartDate('')
               setEndDate('')
@@ -1872,6 +1913,7 @@ export default function LeadsClient({
         <ImportLeadsDialog
           statuses={statuses}
           sources={initialSources}
+          defaultSource={source?.name}
           canAssign={canAssign}
           onClose={closeImport}
           onDone={() => { setReload((n) => n + 1); router.refresh() }}
@@ -1888,7 +1930,8 @@ export default function LeadsClient({
         activeFiltersSummary={
           [
             selectedStatus !== 'all' ? `Status: ${selectedStatus}` : null,
-            selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            source ? `Source: ${source.name}` : selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            selectedOrigin ? `${originTitle}: ${originName}` : null,
             selectedAssignee ? assigneeLabel : null,
             startDate ? `From: ${startDate}` : null,
             endDate ? `To: ${endDate}` : null,
