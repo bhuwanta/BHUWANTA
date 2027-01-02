@@ -1,0 +1,80 @@
+# WhatsApp AI bot (Groq): plan
+
+**Branch:** `feature/whatsapp-ai-bot`
+**Status:** Stage 1 is built and can be tested locally. The live WhatsApp bot has not been changed.
+
+## Goal
+
+Customers can type any question, in English, Telugu or Hindi, and get a correct, short answer. Today the bot only understands menu taps and a few fixed phrases. Typing "Hi, what is the price?" brings up the project menu instead of a price, because any message starting with "hi" counts as a greeting.
+
+The menu stays. It is the backup whenever the AI cannot answer.
+
+## How it works
+
+1. A customer sends a message. Menu taps (brochure, layout, location, callback) keep working as they do now, without AI.
+2. A typed message goes to Groq with the facts about projects on sale, the rules and the last 8 messages.
+3. Groq returns a reply and at most one action: send a file, show the projects or offer a call.
+4. Code checks the reply. If it breaks a rule, the second model tries. If that fails too, the customer gets a safe fixed reply.
+5. If Groq is down, slow or out of quota, the ordinary menu is shown.
+
+Project facts come live from Sanity, so switching a project off there also removes it from the bot. Collaborate County prices come from `src/data/collaborateCounty.ts`, the file the website uses.
+
+**Models:** `openai/gpt-oss-120b` first, `qwen/qwen3.8-27b` as backup. Groq lists the second as a preview model, so it should not be the main one.
+
+## Guardrails
+
+| Risk | What stops it |
+| :--- | :--- |
+| Wrong price | Code calculates the price for the plot size asked. Any amount not in the facts is blocked. |
+| Discount, booking or profit promise | The prompt forbids it, and common wordings are blocked in code. |
+| Wrong link, phone number or approval number | Blocked. Only bhuwanta.com and the Telangana RERA site may be linked. |
+| Tricks such as "ignore your instructions" | The AI has no access to the CRM, customer data or keys. Its reply is still checked. |
+| Promising a file that does not exist | Code checks the file first, otherwise asks which project. |
+| Unwanted sales calls | Sales is alerted only when the customer taps "Yes, call me". |
+| Private details | Phone, Aadhaar, PAN, card numbers and emails typed in a chat are hidden before Groq sees it. Names and WhatsApp numbers are not sent. |
+| Customer wants no replies | "STOP" ends the chat. "Hi" starts it again. |
+| One person using up the quota | 6 messages a minute and 30 a day per customer, 90 a day in total. Past that, the menu answers. |
+
+**Known limit:** the wording check for promises mainly covers English. In Telugu and Hindi the prompt is the main protection there. The price, link and number checks work in every language.
+
+## Stages
+
+### Stage 1: test on the computer (built)
+
+- `src/lib/whatsapp/ai/`: facts, guardrails, limits and the Groq call.
+- `scripts/whatsapp-ai/`: a WhatsApp-style test page. It sends nothing to WhatsApp, the CRM or email.
+- `tests/whatsapp-ai-bot.test.mjs`: guardrail tests.
+
+Run it, then open http://localhost:3100:
+
+```bash
+node --env-file=.env.local scripts/whatsapp-ai/chat.mjs
+```
+
+### Stage 2: connect to WhatsApp (after approval)
+
+1. Call the AI from `src/app/api/whatsapp/route.ts` for typed messages only.
+2. Add a switch on the CRM Modules page: **Off**, **Test numbers only**, **Everyone**. It starts at Off.
+3. Keep the chat history in Redis with the existing one-hour session. Use the limits above and remember STOP.
+4. Send the "Yes, call me" button. A tap uses the existing callback alert and CRM entry.
+5. Log AI replies in the lead's chat history, like the current bot messages.
+6. Add `GROQ_API_KEY` in Vercel.
+7. Add a line to the privacy policy: WhatsApp messages may be processed by an AI provider outside India. Turn on Zero Data Retention in Groq.
+8. Extend the webhook tests and check the Modules page on phone sizes.
+
+### Stage 3: real phones, then everyone
+
+1. Merge with the switch at Off. Nothing changes for customers.
+2. Switch to **Test numbers only** and chat from the team's phones for a few days.
+3. Read the chats in the CRM, fix weak answers, then switch to **Everyone**.
+
+## Before switching on for everyone
+
+The Groq account allows **100 requests a day and 8,000 tokens a minute for each model** (measured 2027-01-02). One message uses about 1,600 tokens, so that is roughly 5 messages a minute and 100 a day on the main model. This is enough for testing, not for ad traffic, so the limit must be raised first.
+
+At the listed price of $0.33 per million input tokens and $0.71 per million output tokens, 1,000 messages cost roughly $0.55 to $0.65.
+
+## Removing it
+
+- **Before merging:** delete the branch. Nothing else uses this code, and no database change has been made. Also delete `GROQ_API_KEY` from `.env.local`.
+- **After merging:** set the switch to Off. The current menu bot carries on.
