@@ -1,5 +1,5 @@
 // A lead's source is text such as "Website - /projects/arudra - Book Your Visit". The list in Modules → Lead Sources
-// says which words belong to which source. One lead can belong to two: "Google Ads | Website - ..." is both.
+// says which words belong to which source. One lead can belong to two: a website visitor who later wrote on WhatsApp is in both.
 
 export interface SourceRule { key: string; name: string; match_terms?: string[] }
 interface LeadSourceInfo { source_page?: string | null; whatsapp_at?: string | null; form_id?: string | null }
@@ -22,7 +22,7 @@ export function leadOrigin(lead: LeadSourceInfo, sourceName: string): string | n
     if (form) return `form:${form}`
     if (/^meta_[a-z]+_/i.test(text)) return 'meta-unknown'
   }
-  // What follows is the campaign and ad. On the Google Ads page "Google Ads" itself says nothing, so the next part is kept too.
+  // What follows is the campaign and ad. When the first part is only the source's own name, the next part is kept too.
   const parts = text.split(' | ')
   return `text:${parts.slice(0, parts[1] && parts[0].trim().toLowerCase() === sourceName.toLowerCase() ? 2 : 1).join(' | ')}`
 }

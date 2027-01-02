@@ -10,10 +10,12 @@ const rule = (key, ...match_terms) => ({ key, name: key, match_terms })
 
 test('a lead shows on the page of its source, and on two when it has two', () => {
   const ads = { source_page: 'Google Ads | Website - /projects/arudra - Book Your Visit' }
-  assert.equal(leadMatchesSource(ads, rule('google_ads', 'google ads')), true)
-  assert.equal(leadMatchesSource(ads, rule('website', 'website')), true)
+  const website = rule('website', 'website', 'google ads')
+  assert.equal(leadMatchesSource(ads, website), true)
+  assert.equal(leadMatchesSource({ source_page: 'Google Ads' }, website), true, 'from the Google Ads webhook')
+  assert.equal(leadMatchesSource({ source_page: 'Website Popup' }, website), true)
   assert.equal(leadMatchesSource(ads, rule('meta', 'meta', 'facebook')), false)
-  assert.equal(leadMatchesSource({ source_page: 'Website Popup', whatsapp_at: '2027-01-01' }, rule('whatsapp', 'whatsapp')), true, 'later wrote on WhatsApp')
+  for (const r of [website, rule('whatsapp', 'whatsapp')]) assert.equal(leadMatchesSource({ source_page: 'Website Popup', whatsapp_at: '2027-01-01' }, r), true, 'later wrote on WhatsApp')
   for (const source_page of [null, '', 'contact', 'Unassigned']) assert.equal(leadMatchesSource({ source_page }, rule('unassigned', 'unassigned')), true)
   assert.equal(leadMatchesSource({ source_page: 'Property Expo' }, rule('property_expo', 'property expo')), true, 'a source added later')
 })

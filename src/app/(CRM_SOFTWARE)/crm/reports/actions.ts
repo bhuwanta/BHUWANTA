@@ -58,7 +58,7 @@ export async function getLeadsReport(range: ReportRange = 'all'): Promise<{ data
     ])
     const sourceList: ReportSource[] = (sources && sources.length > 0)
       ? sources
-      : [{ key: 'meta', name: 'Meta' }, { key: 'website', name: 'Website' }, { key: 'whatsapp', name: 'WhatsApp' }]
+      : [{ key: 'meta', name: 'Meta' }, { key: 'website', name: 'Google Ads (Website form)' }, { key: 'whatsapp', name: 'WhatsApp' }]
 
     const { data, error } = await db.rpc('crm_leads_report', {
       p_start: startDate ? istStartUtc(startDate) : null,
