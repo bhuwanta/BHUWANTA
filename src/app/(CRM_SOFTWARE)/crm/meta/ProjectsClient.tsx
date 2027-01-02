@@ -52,6 +52,26 @@ import {
   setMetaFormProjectAction
 } from './actions'
 
+/** The client's Facebook account ID, under the client's name. Empty until the client connects Facebook. */
+function ClientId({ id }: { id?: string }) {
+  if (!id) return null
+  return (
+    <div className="mt-0.5 flex items-center gap-1 text-xs text-[#5a6a82]">
+      <Hash className="h-3.5 w-3.5 shrink-0 text-brand" />
+      <span className="break-all">Client ID: <strong className="text-[#1a2d4c]">{id}</strong></span>
+      <button
+        type="button"
+        onClick={() => navigator.clipboard.writeText(id).then(() => toast.success('Client ID copied'), () => toast.error('Could not copy the client ID'))}
+        className="crm-tap shrink-0 cursor-pointer rounded p-1 hover:bg-[#f3f5f8] hover:text-[#0f1d33]"
+        title="Copy client ID"
+        aria-label="Copy client ID"
+      >
+        <Copy className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
+}
+
 interface ProjectsClientProps {
   initialProjects: ProjectRecord[]
   /** 'edit' access on Meta. View-only users get a read-only screen (diagnostics still allowed). */
@@ -184,10 +204,11 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
     return projects.filter((p) => {
       const matchName = p.name?.toLowerCase().includes(q)
       const matchClient = p.client_name?.toLowerCase().includes(q)
+      const matchClientId = p.client_id?.includes(q)
       const matchLoc = p.location?.toLowerCase().includes(q)
       const matchEmail = p.email?.toLowerCase().includes(q)
       const matchPhone = (p.phone_numbers || []).some((ph) => ph.toLowerCase().includes(q))
-      return matchName || matchClient || matchLoc || matchEmail || matchPhone
+      return matchName || matchClient || matchClientId || matchLoc || matchEmail || matchPhone
     })
   }, [projects, searchQuery])
 
@@ -500,7 +521,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by project name, client, or location..."
+            placeholder="Search by project name, client, client ID, or location..."
             className="w-full pl-9 pr-8 py-2 max-lg:min-h-11 text-xs bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg text-[#0f1d33] placeholder-[#5a6a82] focus:outline-none focus:border-[#0f1d33] transition-colors"
           />
           {searchQuery && (
@@ -581,6 +602,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           <Building2 className="h-3.5 w-3.5 text-brand" />
                           <span>Client: <strong className="text-[#1a2d4c]">{project.client_name}</strong></span>
                         </div>
+                        <ClientId id={project.client_id} />
                       </td>
 
                       {/* Meta Integration Status Column */}
@@ -723,6 +745,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           <Building2 className="h-3.5 w-3.5 text-brand shrink-0" />
                           <span className="truncate">Client: <strong className="text-[#1a2d4c]">{project.client_name}</strong></span>
                         </div>
+                        <ClientId id={project.client_id} />
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {canEdit && (

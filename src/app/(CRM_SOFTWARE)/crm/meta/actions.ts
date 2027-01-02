@@ -34,6 +34,8 @@ export interface ProjectRecord {
   id: string
   name: string
   client_name: string
+  /** The client's Facebook account ID: the same on every Page the client connected */
+  client_id?: string
   location?: string
   email?: string
   phone_numbers: string[]
@@ -75,7 +77,7 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
     ] = await Promise.all([
       supabase.from('meta_clients').select('*').order('created_at', { ascending: false }),
       supabase.from('meta_forms').select('id, project_id, is_active, status'),
-      supabase.from('project_integrations').select('id, project_id, provider, page_id, page_name, is_connected, webhook_subscribed, last_synced_at'),
+      supabase.from('project_integrations').select('id, project_id, provider, page_id, page_name, is_connected, webhook_subscribed, last_synced_at, meta_accounts(fb_user_id)'),
       supabase.from('client_connect_tokens').select('project_id').is('used_at', null).gt('expires_at', new Date().toISOString())
     ])
 
@@ -103,9 +105,11 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
     }
 
     const integrationsMap = new Map<string, ProjectMetaIntegration>()
+    const clientIds = new Map<string, string>()
     if (integrations) {
-      integrations.forEach((item: any) => {
+      integrations.forEach(({ meta_accounts: account, ...item }: any) => {
         integrationsMap.set(item.project_id, item)
+        if (account?.fb_user_id) clientIds.set(item.project_id, account.fb_user_id)
       })
     }
 
@@ -116,6 +120,7 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
       const meta = integrationsMap.get(p.id)
       return {
         ...p,
+        client_id: clientIds.get(p.id),
         phone_numbers: Array.isArray(p.phone_numbers) ? p.phone_numbers : [],
         active_forms_count: counts.active,
         inactive_forms_count: counts.inactive,
