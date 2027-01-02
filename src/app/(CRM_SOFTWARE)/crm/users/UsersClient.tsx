@@ -5,6 +5,7 @@ import BulkPasswordDialog from './components/BulkPasswordDialog'
 import BulkDeleteDialog from './components/BulkDeleteDialog'
 import { listAdminUsers, addAdminUser, deleteAdminUser, changeAdminPassword, toggleAdminStatus, editAdminUser, getRoles, addRole, deleteRole, deleteAndReassignRole, sendPasswordResetEmail } from './actions'
 import { Users, Loader2, Plus, Search, X, Eye, EyeOff, Shield, Trash2, Key, UserX, UserCheck, ChevronLeft, ChevronRight, Pencil, MailCheck, AlertTriangle } from 'lucide-react'
+import BackCloses from '@/components/BackCloses'
 
 type AdminUser = {
   id: string
@@ -853,6 +854,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           onClick={(e) => { if (e.target === e.currentTarget) closeModal() }}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden bg-black/40 backdrop-blur-sm p-4"
         >
+          <BackCloses onBack={closeModal} />
           <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#e8ecf2] px-6 py-4">
               <h3 className="text-lg font-semibold text-[#0f1d33] flex items-center gap-2">
@@ -991,6 +993,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           onClick={(e) => { if (e.target === e.currentTarget) closePasswordModal() }}
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overflow-x-hidden bg-black/40 backdrop-blur-sm p-4"
         >
+          <BackCloses onBack={closePasswordModal} />
           <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#e8ecf2] px-6 py-4">
               <h3 className="text-lg font-semibold text-[#0f1d33] flex items-center gap-2">
@@ -1103,6 +1106,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           onClick={(e) => { if (e.target === e.currentTarget) setIsEditModalOpen(false) }}
           className="fixed inset-0 bg-[#0f1d33]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
+          <BackCloses onBack={() => setIsEditModalOpen(false)} />
           <div className="bg-white rounded-2xl w-full max-w-md overflow-visible shadow-xl border border-[#e8ecf2]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#e8ecf2] bg-[#f8fafc] rounded-t-2xl">
               <div className="flex min-w-0 items-center gap-3">
@@ -1202,6 +1206,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           onClick={(e) => { if (e.target === e.currentTarget) setIsRoleModalOpen(false) }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm"
         >
+          <BackCloses onBack={() => setIsRoleModalOpen(false)} />
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-visible flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between p-5 border-b border-[#e8ecf2] shrink-0">
               <h2 className="text-lg font-bold text-[#0f1d33]">Add New Role</h2>
@@ -1276,6 +1281,7 @@ export default function UsersClient({ canEdit = false }: { canEdit?: boolean }) 
           onClick={(e) => { if (e.target === e.currentTarget) setIsDeleteRoleModalOpen(false) }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm"
         >
+          <BackCloses onBack={() => setIsDeleteRoleModalOpen(false)} />
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-visible flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between p-5 border-b border-[#e8ecf2] shrink-0">
               <h2 className="text-lg font-bold text-red-600 flex items-center gap-2">

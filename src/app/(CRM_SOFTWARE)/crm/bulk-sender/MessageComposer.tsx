@@ -7,6 +7,7 @@ import { phoneMatchKey } from '@/lib/lead-phone'
 import { PERSONALIZE_HINT, SMS_DISABLED_MESSAGE, isValidEmail, personalize, whatsappChatUrl, type OutreachLead } from '@/lib/outreach'
 import { getResendQuota, type ResendQuota } from '../modules/resend-quota'
 import { getEmailSenders, getMessagingSetup, getSendableTemplates, type EmailSender, getWhatsAppBotWindow, logOutreach, sendEmailToLeads, sendWhatsAppTemplateToLeads, sendWhatsAppViaBot, type SendableTemplate, type SendSummary } from './actions'
+import BackCloses from '@/components/BackCloses'
 
 export type MessageChannel = 'email' | 'sms' | 'whatsapp'
 
@@ -118,6 +119,7 @@ export default function MessageComposer({ leads, initialChannel = 'email', onClo
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 sm:p-4" onClick={() => !busy && onClose()}>
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <div className="flex w-full sm:max-w-lg max-h-[92vh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Send message">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-4 py-3">
           <div className="min-w-0">

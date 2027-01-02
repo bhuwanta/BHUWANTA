@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { checkImportRow, importBatches, leadIdentity, readImportFile, IMPORT_MAX_FILE_MB, IMPORT_MAX_ROWS, type ImportLead } from '@/lib/leads-import'
 import { findExistingLeads, importLeads } from '../import-actions'
+import BackCloses from '@/components/BackCloses'
 
 const plural = (n: number) => `${n} lead${n === 1 ? '' : 's'}`
 const TEMPLATE = `data:text/csv;charset=utf-8,${encodeURIComponent('Name,Phone,Email,Project,Location,Source,Status,Notes,Date\r\n')}`
@@ -131,6 +132,7 @@ export default function ImportLeadsDialog({ statuses, sources, defaultSource, ca
 
   return (
     <div onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }} className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-3 sm:p-4">
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <div role="dialog" aria-modal="true" aria-labelledby="import-title" className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-4 py-3.5 sm:px-5">
           <h2 id="import-title" className="text-lg font-bold text-[#0f1d33]">Import leads</h2>

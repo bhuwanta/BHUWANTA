@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, Key, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { changeAdminPasswords } from '../actions'
+import BackCloses from '@/components/BackCloses'
 
 const people = (n: number) => `${n} user${n === 1 ? '' : 's'}`
 
@@ -48,6 +49,7 @@ export default function BulkPasswordDialog({ users, onClose, onDone }: {
 
   return (
     <div onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }} className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-3 backdrop-blur-sm sm:p-4">
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="bulk-password-title" className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-5 py-4">
           <h3 id="bulk-password-title" className="flex items-center gap-2 text-lg font-semibold text-[#0f1d33]"><Key className="h-5 w-5 text-[#c4a55a]" /> Set password for {people(users.length)}</h3>

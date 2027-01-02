@@ -23,6 +23,7 @@ import { BrandLogo } from '@/components/branding/BrandLogo';
 import { getMyTheme, saveMyTheme } from './theme-actions';
 import { getBranding, removeCompanyLogo } from './branding-actions';
 import LogoCropModal from './LogoCropModal';
+import BackCloses from '@/components/BackCloses';
 
 const WHEEL_SIZE = 200;
 const RADIUS = WHEEL_SIZE / 2;
@@ -674,6 +675,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
           onClick={() => { if (!isRemovingLogo) setShowRemoveConfirm(false); }}
         >
+          <BackCloses onBack={() => { if (!isRemovingLogo) setShowRemoveConfirm(false) }} />
           <div
             className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-md w-full p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
@@ -721,6 +723,7 @@ export default function BrandingSettings({ canManageLogo = false }: { canManageL
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150"
           onClick={() => setShowPreviewModal(false)}
         >
+          <BackCloses onBack={() => setShowPreviewModal(false)} />
           <div
             className="bg-white rounded-2xl border border-[#e8ecf2] shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}

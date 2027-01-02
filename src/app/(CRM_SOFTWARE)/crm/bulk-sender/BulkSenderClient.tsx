@@ -10,6 +10,7 @@ import CrmSelect from '@/components/ui/CrmSelect'
 import CrmMultiSelect from '@/components/ui/CrmMultiSelect'
 import { EmailQuotaCard, SmsWalletDisabled, WhatsAppWalletCard } from './WalletCards'
 import MessageComposer, { type MessageChannel } from './MessageComposer'
+import BackCloses from '@/components/BackCloses'
 
 const PAGE_SIZE = 10
 const SMS_ENABLED = false
@@ -315,6 +316,7 @@ export default function BulkSenderClient({ options, initialLeads, initialCount, 
       {deleteTargets && (
         <div role="dialog" aria-modal="true" aria-labelledby="bulk-delete-title" className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
           onClick={(e) => { if (e.target === e.currentTarget && !deleting) setDeleteTargets(null) }}>
+          <BackCloses onBack={() => { if (!deleting) setDeleteTargets(null) }} />
           <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600"><Trash2 className="h-5 w-5" /></span>

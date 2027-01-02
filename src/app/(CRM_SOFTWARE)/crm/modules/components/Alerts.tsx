@@ -36,6 +36,7 @@ import {
   getLiveSubsystemHealth,
   type SubsystemHealthItem
 } from '../actions'
+import BackCloses from '@/components/BackCloses'
 
 interface AlertsProps {
   initialAlertRecipients: AlertRecipient[]
@@ -1015,6 +1016,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
         >
+          <BackCloses onBack={() => setIsGuideModalOpen(false)} />
           <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-[#e8ecf2] overflow-hidden">
             {/* Modal Sticky Header */}
             <div className="px-5 sm:px-6 py-4 bg-gradient-to-r from-[#002935] to-[#013847] border-b border-[#0f3d4d] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -1289,6 +1291,7 @@ export default function Alerts({ initialAlertRecipients }: AlertsProps) {
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
         >
+          <BackCloses onBack={handleCloseAddModal} />
           <div className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-[#e8ecf2]">
             <div className="flex items-center justify-between border-b border-[#e8ecf2] pb-3.5 mb-4">
               <div className="flex items-center gap-2.5">

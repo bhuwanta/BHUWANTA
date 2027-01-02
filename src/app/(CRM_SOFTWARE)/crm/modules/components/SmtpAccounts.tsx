@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AtSign, CheckCircle2, Eye, EyeOff, Edit2, Info, Loader2, Plus, Send, Trash2, X, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { getSmtpAccounts, saveSmtpAccount, setSmtpActive, deleteSmtpAccount, testSmtpAccount, type SmtpAccount, type SmtpInput } from '../smtp-actions'
+import BackCloses from '@/components/BackCloses'
 
 /** Every account is Gmail / Google Workspace, so the server is fixed. */
 const GMAIL = { host: 'smtp.gmail.com', port: 465, secure: true }
@@ -139,6 +140,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
 
       {confirmDel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setConfirmDel(null)}>
+          <BackCloses onBack={() => setConfirmDel(null)} />
           <div role="alertdialog" aria-modal="true" aria-labelledby="smtp-del-title" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start gap-3">
               <span className="rounded-full bg-red-50 p-2"><Trash2 className="h-5 w-5 text-red-600" /></span>
@@ -157,6 +159,7 @@ export default function SmtpAccounts({ adminEmail }: { adminEmail: string }) {
 
       {form && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !saving && setForm(null)}>
+          <BackCloses onBack={() => { if (!saving) setForm(null) }} />
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl lg:max-w-4xl lg:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-[#0f1d33]">{form.id ? 'Edit SMTP account' : 'Add SMTP account'}</h3>

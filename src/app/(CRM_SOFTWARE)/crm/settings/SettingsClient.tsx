@@ -6,6 +6,7 @@ import { Loader2, Key, Eye, EyeOff, PanelLeft, X } from 'lucide-react'
 import SidebarOrderCard from './SidebarOrderCard'
 import BrandingSettings from './BrandingSettings'
 import CompanyNameSettings from './CompanyNameSettings'
+import BackCloses from '@/components/BackCloses'
 
 export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
   const [newPassword, setNewPassword] = useState('')
@@ -170,6 +171,7 @@ export default function SettingsClient({ isSuperAdmin = false }: { isSuperAdmin?
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0f1d33]/40 backdrop-blur-sm" onClick={() => setSidebarOpen(false)}>
+          <BackCloses onBack={() => setSidebarOpen(false)} />
           <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl animate-in fade-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Sidebar order">
             <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Close"
               className="crm-tap absolute top-2 right-2 z-10 text-[#5a6a82] hover:bg-[#f3f5f8] p-1.5 rounded-lg transition-colors"><X className="w-5 h-5" /></button>

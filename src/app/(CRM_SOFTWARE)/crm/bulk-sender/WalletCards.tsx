@@ -7,6 +7,7 @@ import { SMS_DISABLED_MESSAGE } from '@/lib/outreach'
 import { getResendQuota, type ResendQuota } from '../modules/resend-quota'
 import { getEmailSenders, type EmailSender } from './actions'
 import { addWhatsAppRecharge, getWhatsAppWallet, removeWhatsAppRecharge, setWhatsAppLowBalance, type WhatsAppWalletInfo } from './wallet-actions'
+import BackCloses from '@/components/BackCloses'
 
 const n = (v: number) => v.toLocaleString('en-IN')
 
@@ -160,6 +161,7 @@ export function WhatsAppWalletCard({ canManage }: { canManage: boolean }) {
 
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => !saving && setOpen(false)}>
+          <BackCloses onBack={() => { if (!saving) setOpen(false) }} />
           <div role="dialog" aria-modal="true" aria-labelledby="wa-wallet-title" onClick={(e) => e.stopPropagation()}
             className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-w-md sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-[#e8ecf2] px-4 py-3">

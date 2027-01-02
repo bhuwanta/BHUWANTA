@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { deleteAdminUsers } from '../actions'
+import BackCloses from '@/components/BackCloses'
 
 const people = (n: number) => `${n} user${n === 1 ? '' : 's'}`
 
@@ -45,6 +46,7 @@ export default function BulkDeleteDialog({ users, onClose, onDone }: {
 
   return (
     <div onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }} className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-3 backdrop-blur-sm sm:p-4">
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <div role="alertdialog" aria-modal="true" aria-labelledby="bulk-delete-title" aria-describedby="bulk-delete-text" className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-5 py-4">
           <h3 id="bulk-delete-title" className="flex items-center gap-2 text-lg font-semibold text-[#0f1d33]"><Trash2 className="h-5 w-5 text-red-600" /> Delete {people(users.length)}?</h3>

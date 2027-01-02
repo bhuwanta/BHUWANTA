@@ -50,6 +50,7 @@ import {
   getLeadProjectOptions,
   setMetaFormProjectAction
 } from './actions'
+import BackCloses from '@/components/BackCloses'
 
 /** The client's Facebook account ID, under the client's name. Empty until the client connects Facebook. */
 function ClientId({ id }: { id?: string }) {
@@ -847,6 +848,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4 backdrop-blur-xs overflow-y-auto overscroll-contain"
         >
+          <BackCloses onBack={() => setConnectModalProject(null)} />
           <div className="w-full max-w-lg rounded-2xl bg-white p-5 sm:p-7 shadow-2xl border border-[#e8ecf2] my-auto space-y-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between pb-4 border-b border-[#e8ecf2]">
               <div className="space-y-1">
@@ -961,6 +963,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4 backdrop-blur-xs overflow-y-auto overscroll-contain"
         >
+          <BackCloses onBack={() => setDiagnosticsProject(null)} />
           <div className="w-full max-w-2xl rounded-2xl bg-white p-5 sm:p-7 shadow-2xl border border-[#e8ecf2] my-auto space-y-6 max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-start justify-between pb-4 border-b border-[#e8ecf2]">
@@ -1442,6 +1445,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4 backdrop-blur-xs overflow-y-auto overscroll-contain"
         >
+          <BackCloses onBack={() => setIsModalOpen(false)} />
           <div className="w-full max-w-lg rounded-xl bg-white p-5 sm:p-6 shadow-xl border border-[#e8ecf2] my-auto max-h-[90vh] overflow-y-auto flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-[#e8ecf2] mb-5">
               <div className="flex items-center gap-2.5">
@@ -1602,6 +1606,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           onClick={() => setDeletingId(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4 backdrop-blur-xs overscroll-contain"
         >
+          <BackCloses onBack={() => setDeletingId(null)} />
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl border border-[#e8ecf2]"

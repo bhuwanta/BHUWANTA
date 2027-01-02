@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { X } from 'lucide-react'
+import BackCloses from '@/components/BackCloses'
 
 /**
  * Popup frame for the call screens. Mobile: bottom sheet. Desktop: centered. Esc / backdrop closes.
@@ -20,6 +21,7 @@ export default function CallModal({ icon, title, subtitle, onClose, wide, stay, 
   }, [onClose])
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={stay ? undefined : onClose}>
+      <BackCloses onBack={onClose} />
       <div className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl ${wide ? 'sm:max-w-xl' : 'sm:max-w-md'}`}
         onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-4 pb-2 pt-3">

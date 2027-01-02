@@ -22,6 +22,7 @@ import {
   exportLeadsToExcel, 
   exportLeadsToCSV 
 } from '@/lib/reports/leads-export'
+import BackCloses from '@/components/BackCloses'
 
 interface ExportLeadsModalProps {
   isOpen: boolean
@@ -163,6 +164,7 @@ export default function ExportLeadsModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
     >
+      <BackCloses onBack={onClose} />
       <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-[#e8ecf2] overflow-hidden">
         
         {/* Sticky Header with Bhuwanta Gradient */}

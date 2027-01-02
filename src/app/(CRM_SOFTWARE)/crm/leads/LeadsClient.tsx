@@ -34,6 +34,7 @@ import ExportLeadsModal from './components/ExportLeadsModal'
 import ImportLeadsDialog from './components/ImportLeadsDialog'
 import AssignLeadsDialog from './components/AssignLeadsDialog'
 import { getLeadAssignments, type Assignee } from './assign-actions'
+import BackCloses from '@/components/BackCloses'
 
 /** Who the lead came through: an agent (lead form) or the name typed on the website form. Not shown when that agent also has the lead. */
 const broughtBy = (lead: any, assigned: { name: string }[] = []) =>
@@ -1437,6 +1438,7 @@ export default function LeadsClient({
           onClick={(e) => { if (e.target === e.currentTarget) setLeadToDelete(null) }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
         >
+          <BackCloses onBack={() => setLeadToDelete(null)} />
           <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-[#e8ecf2] overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-[#e8ecf2] flex items-center justify-between bg-red-50/50">
               <div className="flex items-center gap-2.5 text-red-600">
@@ -1520,6 +1522,7 @@ export default function LeadsClient({
           onClick={(e) => { if (e.target === e.currentTarget) setIsBulkDeleteModalOpen(false) }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
         >
+          <BackCloses onBack={() => setIsBulkDeleteModalOpen(false)} />
           <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-[#e8ecf2] overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-[#e8ecf2] flex items-center justify-between bg-red-50/50">
               <div className="flex items-center gap-2.5 text-red-600">
@@ -1587,6 +1590,7 @@ export default function LeadsClient({
           onClick={(e) => { if (e.target === e.currentTarget) closeModal() }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-3 sm:p-4"
         >
+          <BackCloses onBack={closeModal} />
           <div className="w-full max-w-2xl rounded-xl sm:rounded-2xl bg-white p-4 sm:p-6 shadow-xl max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4 sm:mb-6">
               <h2 className="text-lg sm:text-xl font-bold text-[#0f1d33]">
@@ -1715,6 +1719,7 @@ export default function LeadsClient({
           onClick={(e) => { if (e.target === e.currentTarget) closeWhatsappHistory() }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-4"
         >
+          <BackCloses onBack={closeWhatsappHistory} />
           <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#e8ecf2]">
               <div className="flex items-center gap-3">

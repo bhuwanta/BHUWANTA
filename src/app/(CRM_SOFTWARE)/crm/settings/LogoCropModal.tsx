@@ -39,6 +39,7 @@ import {
   rotateClockwise,
   rotateCounterClockwise,
 } from '@/lib/branding-crop'
+import BackCloses from '@/components/BackCloses'
 
 const REF_VIEWPORT = 240
 const EXPORT_SIZE = 512
@@ -323,6 +324,7 @@ export default function LogoCropModal({
         if (!isUploading) onClose()
       }}
     >
+      <BackCloses onBack={() => { if (!isUploading) onClose() }} />
       <div
         className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#e8ecf2] shadow-2xl w-full max-w-3xl max-h-[96dvh] sm:max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
