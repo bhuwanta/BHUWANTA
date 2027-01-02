@@ -30,8 +30,6 @@ export interface IncomingContext {
   newChat: boolean
   /** The customer sent STOP and has not written Hi since. */
   stopped?: boolean
-  /** One of the numbers that receives our own WhatsApp reports. */
-  staff?: boolean
 }
 
 const GREETING = /^(?:hi+|hello+|hey+|hii+|helo|namaste|namasthe|namaskar(?:am)?|good (?:morning|afternoon|evening)|నమస్తే|నమస్కారం|नमस्ते|नमस्कार)(?: (?:sir|madam|bro|anna|ji|there|bhuwanta|team))?$/iu
@@ -40,7 +38,7 @@ const SOURCE_TAG = /\n?\[Bhuwanta website source: [^\]]*\]/g
 
 const plain = (text: string) => text.replace(/[\p{P}\p{S}\uFE0F\u200D]/gu, ' ').replace(/\s+/g, ' ').trim()
 
-export function planIncoming(message: IncomingMessage, { newChat, stopped = false, staff = false }: IncomingContext): IncomingPlan {
+export function planIncoming(message: IncomingMessage, { newChat, stopped = false }: IncomingContext): IncomingPlan {
   const type = message.type ?? ''
   const typed = (type === 'button' ? message.button?.text || message.button?.payload : message.text?.body) ?? ''
   const text = typed.replace(SOURCE_TAG, '').trim()
@@ -50,7 +48,6 @@ export function planIncoming(message: IncomingMessage, { newChat, stopped = fals
   if (type === 'text' || type === 'button') {
     if (greeting) return { do: 'menu' }
     if (stopped) return { do: 'quiet', why: 'customer sent STOP' }
-    if (staff) return { do: 'quiet', why: 'our own report number' }
     if (wantsToStop(text)) return { do: 'stop' }
     if (text.includes('?') && !plain(text)) return newChat ? { do: 'menu' } : { do: 'ask', text }
     // Only an emoji, "." or similar: nothing to answer, but a new customer still gets the welcome.
@@ -59,7 +56,6 @@ export function planIncoming(message: IncomingMessage, { newChat, stopped = fals
   }
 
   if (stopped) return { do: 'quiet', why: 'customer sent STOP' }
-  if (staff) return { do: 'quiet', why: 'our own report number' }
   const caption = (message.image ?? message.video ?? message.document)?.caption?.trim()
   if (caption && plain(caption)) return { do: 'ask', text: `${caption}\n[The customer attached a file. You cannot see it.]` }
   switch (type) {

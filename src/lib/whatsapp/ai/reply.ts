@@ -10,8 +10,12 @@ import { describeOrigin, type CustomerOrigin } from './incoming'
  */
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
-/** Tried in order. Each has its own daily limit, so the second also covers the first running out. */
-export const BOT_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']
+/**
+ * Tried in order, best first. Groq gives each model its own daily limit, so the next one takes over when one runs out.
+ * More API keys would not help: keys of one account share its limits, and Groq's usage policy forbids using several
+ * accounts to get around them.
+ */
+export const BOT_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b']
 const TIMEOUT_MS = 8_000
 const HISTORY_TURNS = 8
 const MAX_MESSAGE = 1_000
@@ -54,7 +58,7 @@ How to write:
 • 🛣️ Roads: ...
 • 🏡 Features: ...
 
-One short question?
+Which plot size are you looking for?
 - Yes/no questions: start with a clear yes or no in a sentence, then the proof.
 - Give approval numbers only when they ask about approvals, RERA or HMDA.
 - Answer the question first. Then, if useful, ask one short question (plot size, area, or visit day).
@@ -123,10 +127,12 @@ export interface AskBotInput {
   origin?: CustomerOrigin
   apiKey: string | undefined
   models?: string[]
+  /** Called for every answer from Groq, also a refused one, with its usage headers. */
+  onUsage?: (usage: { model: string; headers: Headers; tokens: number }) => void
   fetchFn?: typeof fetch
 }
 
-export async function askBot({ message, history, projects, origin = {}, apiKey, models = BOT_MODELS, fetchFn = fetch }: AskBotInput): Promise<BotReply> {
+export async function askBot({ message, history, projects, origin = {}, apiKey, models = BOT_MODELS, onUsage, fetchFn = fetch }: AskBotInput): Promise<BotReply> {
   const started = Date.now()
   const problems: string[] = []
   let tokens = 0
@@ -166,6 +172,7 @@ export async function askBot({ message, history, projects, origin = {}, apiKey, 
         }),
       })
       const data = await res.json().catch(() => null)
+      onUsage?.({ model, headers: res.headers, tokens: Number(data?.usage?.total_tokens) || 0 })
       if (!res.ok) {
         problems.push(`${model}: HTTP ${res.status} ${String(data?.error?.code ?? '')}`.trim())
         continue

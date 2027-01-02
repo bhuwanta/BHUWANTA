@@ -2,7 +2,7 @@ import { verifyWhatsAppSignature, incomingEvidence } from '@/lib/whatsapp/eviden
 import { NextResponse } from 'next/server'
 import { applyTemplateWebhookChange } from '@/lib/whatsapp-templates'
 import { getSession, setSession, clearSession, type WhatsAppSession } from '@/lib/whatsapp/state'
-import { upsertWhatsAppLead, logLeadActivity, recordIncomingWhatsApp, recordProjectChoice, recordShabadInterest, recordWhatsAppNotice } from '@/lib/whatsapp/crm'
+import { upsertWhatsAppLead, logLeadActivity, recordIncomingWhatsApp, recordProjectChoice, recordShabadInterest, recordWhatsAppNotice, getLeadContext } from '@/lib/whatsapp/crm'
 import { applyReportStatuses } from '@/lib/whatsapp/report-log'
 import { getActiveProjects, getProjectDetails, type BotProject } from '@/lib/whatsapp/sanity'
 import { displayProjectName, displayProjectPlace } from '@/lib/project-links'
@@ -10,6 +10,11 @@ import { COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY as county } from '@/data/c
 import { isProjectHidden } from '@/lib/project-visibility'
 import { sendContactNotification } from '@/lib/resend'
 import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
+import { getSmartBotEnabled } from '@/lib/whatsapp/ai/switch'
+import { CALL_ME_ID, runSmartBot } from '@/lib/whatsapp/ai/live'
+
+// The smart bot may try two AI models before the menu bot takes over.
+export const maxDuration = 60
 
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'bhuwanta_verify_2026'
 const ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN
@@ -78,13 +83,13 @@ const buyerName = (profile: unknown) => (typeof profile === 'string'
   : '') || 'WhatsApp User'
 
 /** Tells sales about a callback request for any project other than Collaborate County. */
-async function notifyCallback(phone: string, profile: unknown, projectName: string, area?: string) {
-  const project = displayProjectName(projectName)
+async function notifyCallback(phone: string, profile: unknown, projectName: string, area?: string, referredBy?: string, smartBot = false) {
+  const project = displayProjectName(projectName) || undefined
   try {
     const sent = await sendContactNotification({
       name: buyerName(profile), phone: `+${phone}`, location: displayProjectPlace(area) || undefined, project,
-      enquiryType: 'Callback requested', sourcePage: `WhatsApp | ${project}`,
-      message: `Buyer tapped Request Callback in the ${project} WhatsApp menu.`,
+      enquiryType: 'Callback requested', sourcePage: `WhatsApp | ${project ?? 'Smart bot'}`, referredBy,
+      message: smartBot ? 'Buyer tapped "Yes, call me" in the WhatsApp chat.' : `Buyer tapped Request Callback in the ${project} WhatsApp menu.`,
     })
     if (!sent) console.error('Callback email was not accepted. Check CRM for the request.')
   } catch {
@@ -92,15 +97,15 @@ async function notifyCallback(phone: string, profile: unknown, projectName: stri
   }
 }
 
-async function notifyShabadCallback(phone: string, profile: unknown, plot?: string, size?: number) {
+async function notifyShabadCallback(phone: string, profile: unknown, plot?: string, size?: number, referredBy?: string, smartBot = false) {
   const validPlot = parseShabadPlot(plot ?? null)
   const validSize = COLLABORATE_COMMON_SIZES.find(item => item.sqYds === size)
   const selected = validPlot ? ` Selected plot: ${validPlot}.` : validSize ? ` Preferred size: ${validSize.sqYds} sq yd.` : ''
   try {
     const sent = await sendContactNotification({
       name: buyerName(profile), phone: `+${phone}`, location: county.locality, project: county.name,
-      enquiryType: 'Callback requested', sourcePage: 'WhatsApp | Shabad',
-      message: `Buyer tapped Request Callback in the Collaborate County WhatsApp menu.${selected}`,
+      enquiryType: 'Callback requested', sourcePage: 'WhatsApp | Shabad', referredBy,
+      message: smartBot ? `Buyer tapped "Yes, call me" in the WhatsApp chat.${selected}` : `Buyer tapped Request Callback in the Collaborate County WhatsApp menu.${selected}`,
     })
     if (!sent) console.error('Shabad callback email was not accepted. Check CRM for the request.')
   } catch {
@@ -226,6 +231,33 @@ async function sendDocumentMessage(to: string, documentUrl: string, filename: st
   }
 }
 
+// Send a message with the smart bot's one button
+async function sendCallButton(to: string, body: string, buttonId: string) {
+  if (!ACCESS_TOKEN || !PHONE_NUMBER_ID) return;
+  const title = '📞 Yes, call me'
+  const res = await fetch(`https://graph.facebook.com/v18.0/${PHONE_NUMBER_ID}/messages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${ACCESS_TOKEN}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: body.slice(0, 1024) },
+        action: { buttons: [{ type: 'reply', reply: { id: buttonId.slice(0, 256), title } }] }
+      }
+    })
+  })
+  if (!res.ok) {
+    console.error('Failed to send call button:', await res.text())
+  } else {
+    await logLeadActivity(to, 'Outgoing WhatsApp Message', `${body}\n\n🔘 ${title}`)
+  }
+}
 
 // Handle Webhook Verification (GET request from Meta)
 export async function GET(request: Request) {
@@ -291,7 +323,12 @@ export async function POST(request: Request) {
         if (message.timestamp) {
           const messageAgeSec = Math.floor(Date.now() / 1000) - Number(message.timestamp)
           if (messageAgeSec > 300) {
-            console.warn(`⏳ Stale WhatsApp message ${message.id} received (${messageAgeSec}s old). Acknowledging without triggering bot.`)
+            console.warn(`⏳ Stale WhatsApp message ${message.id} received (${messageAgeSec}s old). Saving it without triggering the bot.`)
+            // Too late for a reply, but the enquiry must still reach the CRM.
+            const text = message.type === 'text' ? String(message.text?.body ?? '').trim() : ''
+            const lateLead = await upsertWhatsAppLead(senderPhone, value.contacts?.[0]?.profile?.name || 'WhatsApp User', text)
+            if (!lateLead) throw new Error('Could not save late WhatsApp contact')
+            await recordIncomingWhatsApp(lateLead.id, message.id, incomingEvidence(message))
             return new NextResponse('EVENT_RECEIVED', { status: 200 })
           }
         }
@@ -333,6 +370,45 @@ export async function POST(request: Request) {
         // 1. Get or Create Session
         // Keep an optional plot number only for the existing conversation TTL.
         const session: WhatsAppSession & { shabadPlot?: string; shabadSize?: number } = await getSession(senderPhone, profileName)
+
+        // "Yes, call me" from the smart bot. Works even after it is switched off: the button is still on their phone.
+        if (message.type === 'interactive' && message.interactive.type === 'button_reply' && userInput.startsWith(CALL_ME_ID)) {
+          const wantedName = userInput.slice(CALL_ME_ID.length).trim()
+          const project = wantedName ? (await getActiveProjects().catch(() => [])).find(p => p.name.trim() === wantedName) : undefined
+          if (!session.aiCallback) {
+            await logLeadActivity(senderPhone, 'Requested Callback', project?.name.trim() || wantedName || 'WhatsApp chat')
+            const { referredBy } = await getLeadContext(incomingLead.id)
+            if (isCounty(wantedName) && await activeCounty()) {
+              await Promise.all([
+                notifyShabadCallback(senderPhone, profileName, session.shabadPlot, session.shabadSize, referredBy, true),
+                recordShabadInterest(incomingLead.id, false),
+              ])
+            } else {
+              await notifyCallback(senderPhone, profileName, wantedName, project?.area ?? undefined, referredBy, true)
+              if (project) await recordProjectChoice(incomingLead.id, project.name, project.area)
+            }
+            session.aiCallback = true
+            await setSession(senderPhone, session)
+          }
+          await sendTextMessage(senderPhone, `Thank you! Our sales team will call you${project ? ` about ${displayProjectName(project.name)}` : ''} soon.`)
+          return new NextResponse('EVENT_RECEIVED', { status: 200 })
+        }
+
+        // Modules → Smart Bot. Taps and the website's Collaborate County messages always go to the menu below, and so
+        // does everything else when the smart bot is off or cannot answer.
+        if (message.type !== 'interactive' && !shabadPrefill(userInput) && await getSmartBotEnabled()) {
+          const outcome = await runSmartBot({
+            message, phone: senderPhone, leadId: incomingLead.id, session, policyLine: POLICY_LINE,
+            send: {
+              text: body => sendTextMessage(senderPhone, body),
+              callButton: (body, buttonId) => sendCallButton(senderPhone, body, buttonId),
+              document: (url, filename) => sendDocumentMessage(senderPhone, url, filename),
+              projectList: body => sendProjectList(senderPhone, body),
+            },
+          })
+          if (outcome === 'done') return new NextResponse('EVENT_RECEIVED', { status: 200 })
+          if (outcome === 'menu') isGreeting = true
+        }
 
         // A real tap on one of our lists. Typed text can look like an option id but never counts as one.
         const tapped = message.type === 'interactive' && message.interactive.type === 'list_reply'
@@ -453,11 +529,12 @@ export async function POST(request: Request) {
               return new NextResponse('EVENT_RECEIVED', { status: 200 })
             }
             await logLeadActivity(senderPhone, 'Requested Callback', projectName)
+            const { referredBy } = await getLeadContext(incomingLead.id)
             if (!shabadCallback) {
-              await notifyCallback(senderPhone, profileName, projectName, session.selectedArea)
+              await notifyCallback(senderPhone, profileName, projectName, session.selectedArea, referredBy)
             } else if (await activeCounty()) {
               await Promise.all([
-                notifyShabadCallback(senderPhone, profileName, session.shabadPlot, session.shabadSize),
+                notifyShabadCallback(senderPhone, profileName, session.shabadPlot, session.shabadSize, referredBy),
                 recordShabadInterest(incomingLead.id, false),
               ])
             }

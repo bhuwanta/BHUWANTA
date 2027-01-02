@@ -138,6 +138,28 @@ export async function recordProjectChoice(leadId: string, project: string, area?
   }
 }
 
+/** What we know about a lead besides who they are. Missing details never stop a reply. */
+export async function getLeadContext(leadId: string, withLastMessage = false): Promise<{ project?: string; referredBy?: string; lastMessageFromUs?: string }> {
+  try {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const [lead, last] = await Promise.all([
+      supabase.from('leads').select('project, referred_by').eq('id', leadId).maybeSingle(),
+      withLastMessage
+        ? supabase.from('lead_activities').select('details').eq('lead_id', leadId).eq('activity_type', 'Outgoing WhatsApp Message')
+          .gte('created_at', weekAgo).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        : null,
+    ])
+    return {
+      project: lead.data?.project?.trim() || undefined,
+      referredBy: lead.data?.referred_by?.trim() || undefined,
+      lastMessageFromUs: last?.data?.details || undefined,
+    }
+  } catch {
+    console.error('Could not read the lead for the WhatsApp bot')
+    return {}
+  }
+}
+
 export async function logLeadActivity(phone: string, action: string, details: string) {
   try {
     const canonicalPhone = canonicalPhoneNumber(phone)

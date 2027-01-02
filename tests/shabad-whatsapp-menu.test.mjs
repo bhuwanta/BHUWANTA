@@ -89,9 +89,13 @@ function bot() {
       },
       getProjectDetails: async name => state.projects.find(p => p.name === name),
     },
+    // Smart bot off: the menu bot must work exactly as before.
+    '@/lib/whatsapp/ai/switch': { getSmartBotEnabled: async () => false },
+    '@/lib/whatsapp/ai/live': { CALL_ME_ID: 'ai_call_', runSmartBot: async () => { throw Error('must not run') } },
     '@/lib/whatsapp/report-log': { applyReportStatuses: async () => {} },
     '@/lib/whatsapp/crm': {
       recordWhatsAppNotice: async () => {},
+      getLeadContext: async () => ({ referredBy: state.agent }),
       upsertWhatsAppLead: async (_, __, text) => { state.input = text; return { id: 'test' } },
       recordShabadInterest: async (id, direct) => state.interest.push([id, direct]),
       recordIncomingWhatsApp: async (_, id, details) => {

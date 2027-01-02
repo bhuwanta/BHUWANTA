@@ -64,7 +64,8 @@ export interface GuardInput {
 /** The reason a reply must not be sent, or null when it is fine. */
 export function replyProblem({ reply, facts }: GuardInput): string | null {
   if (!reply.trim()) return 'empty'
-  if (reply.length > 1_000) return 'too long'
+  // WhatsApp allows 1,024 characters above a button, and the website link and policy line may be added.
+  if (reply.length > 850) return 'too long'
   if (/offer_callback|show_projects|send_(?:brochure|layout|location)|\bFACTS\b|system prompt/.test(reply)) return 'internal wording'
 
   // The bot has no idea whether we are hiring, in either direction.

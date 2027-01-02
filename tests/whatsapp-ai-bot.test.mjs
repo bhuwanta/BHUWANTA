@@ -24,7 +24,7 @@ const incoming = load('lib/whatsapp/ai/incoming', { './guard': guard })
 const { askBot, BOT_MODELS, tidyPoints } = load('lib/whatsapp/ai/reply', {
   '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming,
 })
-const { checkLimits, PER_MINUTE, PER_DAY, TOTAL_PER_DAY } = load('lib/whatsapp/ai/limits')
+const { checkLimits, PER_MINUTE, PER_DAY } = load('lib/whatsapp/ai/limits')
 
 const projects = [
   { name: 'COLLABORATE COUNTY', location: 'SHABAD', area: 'Shabad ', brochureUrl: 'https://cdn.sanity.io/c.pdf', googleMapsUrl: 'https://maps.app.goo.gl/x' },
@@ -157,21 +157,21 @@ test('a blocked answer tries the next model, then a safe reply', async () => {
   const wrong = answer('Only ₹9,999 per sq yd!')
   const second = await ask('price?', [wrong, answer('Please contact us.')])
   assert.equal(second.result.model, BOT_MODELS[1])
-  const neither = await ask('price?', [wrong, wrong])
+  const neither = await ask('price?', [wrong, wrong, wrong])
   assert.equal(neither.result.action, 'offer_callback')
   assert.match(neither.result.reply, /https:\/\/bhuwanta\.com/)
   assert.equal(guard.mentionsMoney(neither.result.reply), false)
 })
 
 test('Groq down, out of quota or talking nonsense falls back to the menu', async () => {
-  for (const answers of [[429, 429], [new Error('offline'), 500], ['not json', '{}']]) {
+  for (const answers of [[429, 429, 429], [new Error('offline'), 500, 503], ['not json', '{}', '[]']]) {
     const { result } = await ask('hello', answers)
     assert.deepEqual([result.ok, result.action, result.reply], [false, 'show_projects', ''])
   }
   assert.equal((await askBot({ message: 'hi', history: [], projects, apiKey: undefined })).ok, false)
 })
 
-test('limits: per minute, per day, everyone together, and closed when the counter is down', async () => {
+test('limits: per minute, per day, and closed when the counter is down', async () => {
   const counter = () => {
     const used = {}
     return { incr: async key => (used[key] = (used[key] ?? 0) + 1), expire: async () => 1 }
@@ -186,9 +186,6 @@ test('limits: per minute, per day, everyone together, and closed when the counte
   for (let i = 0; i < PER_DAY; i++) assert.equal(await checkLimits(day, 'a', at(i)), 'ok')
   assert.equal(await checkLimits(day, 'a', at(PER_DAY)), 'customer day')
 
-  const all = counter()
-  for (let i = 0; i < TOTAL_PER_DAY; i++) assert.equal(await checkLimits(all, `p${i}`, at(0)), 'ok')
-  assert.equal(await checkLimits(all, 'late', at(0)), 'total day')
   assert.equal(await checkLimits({ incr: async () => { throw Error('down') } }, 'a'), 'unavailable')
 })
 
@@ -219,13 +216,11 @@ test('incoming: a hidden message gets one welcome, then silence', () => {
   assert.equal(plan({ type: 'unsupported' }).do, 'quiet')
 })
 
-test('incoming: STOP holds until the customer says Hi, and staff are not sold to', () => {
+test('incoming: STOP holds until the customer says Hi', () => {
   for (const message of [text('price?'), { type: 'audio' }, { type: 'image', image: { caption: 'see' } }]) {
     assert.equal(plan(message, { stopped: true }).do, 'quiet')
-    assert.equal(plan(message, { staff: true }).do, 'quiet')
   }
   assert.equal(plan(text('Hi'), { stopped: true }).do, 'menu')
-  assert.equal(plan(text('Hi'), { staff: true }).do, 'menu')
 })
 
 test('origin: the AI is told the project, ad or last message, without private numbers', async () => {

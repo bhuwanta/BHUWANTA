@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function PoliciesPage() {
-  const lastUpdated = 'December 2026'
+  const lastUpdated = 'January 2027'
   const siteUrl = getSiteUrl()
   const breadcrumb = buildBreadcrumbSchema([
     { name: 'Home', url: siteUrl },
@@ -66,6 +66,7 @@ export default function PoliciesPage() {
               <div>
                 <h3 className="text-lg font-semibold text-brand-deep mb-2">2. How We Use It</h3>
                 <p>Your information is used solely to respond to your enquiries and provide requested services related to our properties. We do not sell, rent, or share your personal data with third parties for marketing purposes.</p>
+                <p className="mt-3">When you message us on WhatsApp, an automated assistant may answer. To do this, the text of your message may be processed by an AI service provider outside India. We do not send them your WhatsApp name or number, and we hide phone numbers, ID numbers and email addresses we detect in the message.</p>
               </div>
 
               <div>
