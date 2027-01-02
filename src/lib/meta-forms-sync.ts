@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchPageLeadForms } from '@/lib/meta'
 import { LOGIN_ENDED, reportLostLogin } from '@/lib/meta-login-alert'
 
@@ -39,13 +40,14 @@ export async function syncPageForms(db: any, page: SyncedPage, projectName?: str
 }
 
 /** Checks every connected page's Facebook login. Runs with the leads report job, several times a day. Never throws. */
-export async function checkFacebookLogins(db: any): Promise<void> {
+export async function checkFacebookLogins(db: SupabaseClient): Promise<void> {
   try {
-    const { data: pages, error } = await db.from('project_integrations')
+    const { data, error } = await db.from('project_integrations')
       .select('project_id, page_id, page_name, access_token, connection_lost_at, meta_clients(name)').eq('is_connected', true)
     if (error) throw error
-    await Promise.allSettled((pages || []).map((page: any) => syncPageForms(db, page, page.meta_clients?.name)))
-  } catch (err: any) {
-    console.error('[Meta login] Check failed:', err?.message || err)
+    const pages = (data || []) as unknown as (SyncedPage & { meta_clients: { name?: string } | null })[]
+    await Promise.allSettled(pages.map(page => syncPageForms(db, page, page.meta_clients?.name)))
+  } catch (err) {
+    console.error('[Meta login] Check failed:', err instanceof Error ? err.message : err)
   }
 }
