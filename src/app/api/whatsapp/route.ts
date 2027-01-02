@@ -6,10 +6,7 @@ import { upsertWhatsAppLead, logLeadActivity, recordIncomingWhatsApp, recordProj
 import { applyReportStatuses } from '@/lib/whatsapp/report-log'
 import { getActiveProjects, getProjectDetails, type BotProject } from '@/lib/whatsapp/sanity'
 import { displayProjectName, displayProjectPlace } from '@/lib/project-links'
-import {
-  COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY as county,
-  COLLABORATE_PRICE_LABEL, COLLABORATE_PRICE_PER_SQ_YD,
-} from '@/data/collaborateCounty'
+import { COLLABORATE_COMMON_SIZES, COLLABORATE_COUNTY as county } from '@/data/collaborateCounty'
 import { isProjectHidden } from '@/lib/project-visibility'
 import { sendContactNotification } from '@/lib/resend'
 import { parseShabadPlot, shabadWhatsAppMessage } from '@/lib/shabad-plot'
@@ -38,30 +35,22 @@ function shabadPrefill(text: string) {
   if (plot && greeting === shabadWhatsAppMessage(plot)) return { plot }
 }
 
-// Match the landing page's rounded size examples. A plot number is an
-// enquiry reference only and does not establish area, availability or price.
-function shabadPriceReply(plot?: string, size?: number) {
+// Prices are not shown on WhatsApp (Bhuwanta's decision, 2027-01-02): buyers contact the team for them.
+// A plot number is an enquiry reference only and does not establish area or availability.
+function shabadReply(plot?: string, size?: number) {
   const visitUrl = new URL('https://bhuwanta.com/shabad-open-plots?via=whatsapp#site-visit')
   if (plot) visitUrl.searchParams.set('plot', plot)
   else if (size) visitUrl.searchParams.set('size', String(size))
-  const costs = COLLABORATE_COMMON_SIZES.filter(({ sqYds }) => !size || sqYds === size).map(({ sqYds }) =>
-    `${sqYds} sq yd  ₹${(sqYds * COLLABORATE_PRICE_PER_SQ_YD).toLocaleString('en-IN')}`
-  )
   return [
     `*${county.name}, ${county.locality}*`,
-    `Plots start at ${COLLABORATE_PRICE_LABEL} per sq yd.`,
+    `Plots from ${county.minSqYds} to ${county.maxSqYds} sq yd. Common sizes are ${COLLABORATE_COMMON_SIZES.map(({ sqYds }) => sqYds).join(', ').replace(/, (\d+)$/, ' and $1')} sq yd.`,
     '',
-    size ? '*Estimated land price*' : '*Estimated land prices*',
-    ...costs,
+    `For price details${plot ? ` of Plot ${plot}` : size ? ` of a ${size} sq yd plot` : ''}, please contact our team. Tap Select Option below, then Request Callback.`,
     '',
-    'Registration and other charges are extra. Plot availability and final prices are subject to confirmation.',
-    '',
-    '*Request a site visit*',
+    '*More details and site visit*',
     visitUrl.href,
     '',
-    ...(!plot && !size ? ['Which size would you like to check? Reply 150, 167 or 200.'] : []),
-    `Choose Request Callback for a written quote${plot ? ` for Plot ${plot}` : size ? ` for ${size} sq yd` : ''}.`,
-    '',
+    ...(!plot && !size ? ['Which size are you looking for? Reply 150, 167 or 200.', ''] : []),
     `TG RERA ${county.reraNumber}  ${county.reraPortalUrl}`,
     `HMDA ${county.hmdaLpNumber}`,
   ].join('\n')
@@ -440,7 +429,7 @@ export async function POST(request: Request) {
             senderPhone,
             `Project Details`,
             countySelection?.project.name === selectedProjectName
-              ? shabadPriceReply(session.shabadPlot, session.shabadSize) + (direct ? POLICY_LINE : '')
+              ? shabadReply(session.shabadPlot, session.shabadSize) + (direct ? POLICY_LINE : '')
               : `You selected *${displayProjectName(selectedProjectName)}*.\n\nPlease tap the *Select Option* button below to choose an option.`,
             "Select Option",
             options

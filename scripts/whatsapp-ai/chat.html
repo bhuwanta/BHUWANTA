@@ -18,6 +18,8 @@
   .note { font-size: 12px; color: #54656f; max-width: 85% } .note.bad { color: #a12a1e }
   a { color: #025c4c }
   form { display: flex; gap: 8px; padding: 10px; background: #f0f2f5; padding-bottom: calc(10px + env(safe-area-inset-bottom)) }
+  .tools { display: flex; gap: 8px; padding: 8px 10px 0; background: #f0f2f5 }
+  select { flex: 1; min-width: 0; min-height: 44px; font: inherit; border: 1px solid #c9d1d6; border-radius: 8px; background: #fff; padding: 0 8px }
   input { flex: 1; min-width: 0; font: inherit; padding: 10px 14px; border: 1px solid #c9d1d6; border-radius: 22px }
   form button { background: #025c4c; color: #fff; border: 0 } button:disabled { opacity: .5 }
 </style>
@@ -25,10 +27,24 @@
 <body>
 <header><div><b>Bhuwanta bot</b><small>Test only. Nothing is sent or saved.</small></div><button id="reset" type="button">New chat</button></header>
 <main id="chat" aria-live="polite"></main>
+<div class="tools">
+<select id="from" aria-label="Customer came from"></select>
+<select id="kind" aria-label="Send something else"><option value="">Send other…</option><option value="audio">Voice message</option><option value="image">Photo</option><option value="document">Document</option><option value="location">Location</option><option value="sticker">Sticker</option><option value="reaction">Reaction 👍</option><option value="unsupported">Hidden by WhatsApp</option></select>
+</div>
 <form id="form"><input id="text" aria-label="Message" placeholder="Type as a customer" autocomplete="off" maxlength="1000" autofocus><button id="send">Send</button></form>
 <script>
 const $ = id => document.getElementById(id)
-let history = [], run = 0
+const FROM = [
+  ['New customer', {}, ''],
+  ['Website: Vaibhav County button', {}, "Hi Bhuwanta, I'm interested in investor pricing for Vaibhav County in Sadashivpet. Please share details."],
+  ['Website: general button', {}, "Hi Bhuwanta, I'm interested in investor pricing for your projects. Please share details."],
+  ['Google Ads visitor', {}, "Hi Bhuwanta, I'm interested in investor pricing for your projects. Please share details.\n[Bhuwanta website source: Google Ads]"],
+  ['Facebook/Instagram ad, opens WhatsApp', { adHeadline: 'HMDA plots in Shabad: Collaborate County' }, 'Can I get more info on this?'],
+  ['Facebook form lead: Arudra', { enquiredProject: 'ARUDRA EXOTICA EARTHSTAY VILLAS' }, 'I filled the form, send details'],
+  ['Old lead: TJR (not on sale)', { enquiredProject: 'TJR TownShip' }, 'I enquired before, any update?'],
+  ['Replying to a bulk message', { lastMessageFromUs: 'Site visit this Sunday at Collaborate County, Shabad. Free pickup from KPHB. Interested?' }, 'yes'],
+]
+let history = [], run = 0, stopped = false
 function add(tag, cls, text) {
   const el = document.createElement(tag); el.className = cls; el.textContent = text
   $('chat').append(el); el.scrollIntoView({ block: 'end' }); return el
@@ -42,16 +58,19 @@ function buttons(items) {
   row.scrollIntoView({ block: 'end' })
 }
 function say(text) { add('div', 'msg', text); history.push({ from: 'bot', text }) }
-async function ask(message) {
+async function ask(message, other) {
   const mine = run
+  const sent = other ? { type: other } : { type: 'text', text: { body: message } }
+  if (/^\W*(hi|hello)\W*$/i.test(message)) stopped = false
   add('div', 'msg me', message); $('send').disabled = true
   const wait = add('div', 'note', 'typing…')
   try {
-    const res = await fetch('/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, history }) })
+    const res = await fetch('/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: sent, history, stopped, origin: FROM[$('from').value][1] }) })
     const r = await res.json(); if (mine !== run) return
     wait.remove(); if (!res.ok) throw new Error(r.error)
     history.push({ from: 'customer', text: message })
-    if (r.ok) say(r.reply); else say('👋 Welcome to Bhuwanta Developers. Please choose a project.')
+    if (r.action === 'stop') stopped = true
+    if (r.action === 'quiet') {} else if (r.ok) say(r.reply); else say('👋 Welcome to Bhuwanta Developers. Please choose a project.')
     if (r.file) { const p = add('div', 'msg', ''), a = document.createElement('a'); a.href = r.file; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `${{ send_brochure: '📄 Brochure', send_layout: '🏗 Layout', send_location: '📍 Location' }[r.action]}: ${r.projectLabel}`; p.append(a) }
     if (r.action === 'show_projects') buttons(r.projects.map(name => [name, () => ask(`Tell me about ${name}`)]))
     if (r.action === 'offer_callback') buttons([['📞 Yes, call me', () => { add('div', 'msg me', 'Yes, call me'); history.push({ from: 'customer', text: 'Yes, call me' }); say('Thank you! Our sales team will call you.'); add('div', 'note', 'Live, this would alert the sales team. In this test, nobody was told.') }]])
@@ -60,7 +79,10 @@ async function ask(message) {
   finally { if (mine === run) { $('send').disabled = false; $('text').focus() } }
 }
 $('form').onsubmit = e => { e.preventDefault(); const t = $('text').value.trim(); if (t && !$('send').disabled) { $('text').value = ''; ask(t) } }
-$('reset').onclick = () => { run++; history = []; $('chat').textContent = ''; $('send').disabled = false; $('text').focus() }
+$('kind').onchange = e => { const o = e.target.selectedOptions[0]; if (o.value && !$('send').disabled) ask(`[${o.text}]`, o.value); e.target.value = '' }
+FROM.forEach(([name], i) => $('from').add(new Option(name, i)))
+$('from').onchange = () => { $('reset').click(); $('text').value = FROM[$('from').value][2].replace('\n', ' ') }
+$('reset').onclick = () => { run++; history = []; stopped = false; $('chat').textContent = ''; $('send').disabled = false; $('text').focus() }
 </script>
 </body>
 </html>

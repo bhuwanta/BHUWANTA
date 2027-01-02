@@ -71,6 +71,7 @@ export function buildFacts(projects: BotFactsProject[]): string {
     'Bhuwanta Developers sells open plots and villa plots near Hyderabad. 100+ plots sold, 1000+ happy customers.',
     'Office: Alluri Trade Center, Floor 5, Unit 406, KPHB, near KPHB Metro Station, Hyderabad, Telangana 500072.',
     'Email: info@bhuwanta.com. Website: https://bhuwanta.com',
+    'NRI buying guide: https://bhuwanta.com/blog/nri-open-plots-hyderabad-guide',
     '',
     '# Projects on sale',
     ...projects.map(projectFacts),

@@ -20,8 +20,9 @@ const county = load('data/collaborateCounty')
 const links = load('lib/project-links', { '@/lib/project-contact-visibility': load('lib/project-contact-visibility') })
 const facts = load('lib/whatsapp/ai/facts', { '@/data/collaborateCounty': county, '@/lib/project-links': links })
 const guard = load('lib/whatsapp/ai/guard')
+const incoming = load('lib/whatsapp/ai/incoming', { './guard': guard })
 const { askBot, BOT_MODELS } = load('lib/whatsapp/ai/reply', {
-  '@/lib/project-links': links, './facts': facts, './guard': guard,
+  '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming,
 })
 const { checkLimits, PER_MINUTE, PER_DAY, TOTAL_PER_DAY } = load('lib/whatsapp/ai/limits')
 
@@ -92,7 +93,7 @@ test('links, phone numbers and approval numbers are checked', () => {
 test('claims only the sales team may make are blocked, denials are not', () => {
   for (const bad of [
     'This plot has guaranteed returns.', 'The price will double in 3 years.', 'You get 10% off today.',
-    'Your plot is booked.', 'We have scheduled your site visit.', 'Your site visit is confirmed!', 'I am a real person.',
+    'Your plot is booked.', 'We have scheduled your site visit.', 'Your site visit is confirmed!', "Great! We'll arrange the visit.", 'We’ll book it for you.', 'I am a real person.',
     'Plot size 250 sq yd is available.',
   ]) assert.match(problem(bad) ?? '', /blocked claim/, bad)
   for (const ok of [
@@ -122,6 +123,16 @@ test('a good answer passes through with its project', async () => {
   const { result, calls } = await ask('brochure please', [answer('Sending the brochure.', 'send_brochure', 'Collaborate County')])
   assert.deepEqual([result.ok, result.action, result.project, result.model], [true, 'send_brochure', 'COLLABORATE COUNTY', BOT_MODELS[0]])
   assert.equal(calls.length, 1)
+})
+
+test('a promised call always comes with the button, and vacancies are never discussed', async () => {
+  const { result } = await ask('yes', [answer('Great! Our team will call you soon.')])
+  assert.equal(result.action, 'offer_callback')
+  assert.match(result.reply, /tap the button below/)
+  const tapped = await ask('yes', [answer('Tap the button and we will call you.', 'offer_callback')])
+  assert.equal(tapped.result.reply, 'Tap the button and we will call you.')
+  for (const claim of ['Currently we do not have any openings.', 'There are no vacancies now.', 'Yes, we are hiring!']) assert.equal(problem(claim), 'talked about vacancies', claim)
+  for (const ok of ['For job vacancies, please email info@bhuwanta.com.', "I don't have details about openings. Please email info@bhuwanta.com."]) assert.equal(problem(ok), null, ok)
 })
 
 test('a file is never promised when the project has none', async () => {
@@ -167,4 +178,54 @@ test('limits: per minute, per day, everyone together, and closed when the counte
   for (let i = 0; i < TOTAL_PER_DAY; i++) assert.equal(await checkLimits(all, `p${i}`, at(0)), 'ok')
   assert.equal(await checkLimits(all, 'late', at(0)), 'total day')
   assert.equal(await checkLimits({ incr: async () => { throw Error('down') } }, 'a'), 'unavailable')
+})
+
+const text = body => ({ type: 'text', text: { body } })
+const plan = (message, context = {}) => incoming.planIncoming(message, { newChat: false, ...context })
+
+test('incoming: every way a customer writes gets the right treatment', () => {
+  for (const hi of ['Hi', 'hello!', 'Hii 👋', 'Namaste ji', 'నమస్తే', 'Good morning sir']) assert.deepEqual(plan(text(hi)), { do: 'menu' }, hi)
+  for (const real of ['Hi, where is the Shabad site?', 'highway plots?', 'hire me', 'details']) assert.equal(plan(text(real)).do, 'ask', real)
+  assert.deepEqual(plan(text('Hi Bhuwanta, share details.\n[Bhuwanta website source: Google Ads]')), { do: 'ask', text: 'Hi Bhuwanta, share details.' })
+  assert.deepEqual(plan({ type: 'button', button: { text: 'Interested' } }), { do: 'ask', text: 'Interested' })
+  assert.deepEqual(plan({ type: 'button', button: { text: 'Stop promotions' } }), { do: 'stop' })
+  assert.equal(plan({ type: 'interactive' }).do, 'menu')
+})
+
+test('incoming: files, voice and stickers', () => {
+  assert.match(plan({ type: 'image', image: {} }).reply, /received your file/)
+  assert.match(plan({ type: 'image', image: { caption: 'is this plot sold?' } }).text, /is this plot sold\?[^]*cannot see it/)
+  assert.match(plan({ type: 'audio' }).reply, /voice messages/)
+  for (const type of ['location', 'contacts']) assert.equal(plan({ type }).do, 'say')
+  for (const type of ['sticker', 'reaction', 'system', 'something_new']) assert.equal(plan({ type }, { newChat: true }).do, 'quiet', type)
+  assert.equal(plan(text('👍')).do, 'quiet')
+  assert.equal(plan(text('👍'), { newChat: true }).do, 'menu')
+})
+
+test('incoming: a hidden message gets one welcome, then silence', () => {
+  assert.equal(plan({ type: 'unsupported' }, { newChat: true }).do, 'menu')
+  assert.equal(plan({ type: 'unsupported' }).do, 'quiet')
+})
+
+test('incoming: STOP holds until the customer says Hi, and staff are not sold to', () => {
+  for (const message of [text('price?'), { type: 'audio' }, { type: 'image', image: { caption: 'see' } }]) {
+    assert.equal(plan(message, { stopped: true }).do, 'quiet')
+    assert.equal(plan(message, { staff: true }).do, 'quiet')
+  }
+  assert.equal(plan(text('Hi'), { stopped: true }).do, 'menu')
+  assert.equal(plan(text('Hi'), { staff: true }).do, 'menu')
+})
+
+test('origin: the AI is told the project, ad or last message, without private numbers', async () => {
+  const origin = { enquiredProject: 'Vaibhav County', adHeadline: 'Plots from ₹25,999', lastMessageFromUs: 'Call Ravi on 9876543210 <b>' }
+  const fetchFn = async (_, init) => {
+    const system = JSON.parse(init.body).messages[0].content
+    assert.match(system, /enquired earlier about: "Vaibhav County"[^]*our ad: "Plots from[^]*Our last message to them/)
+    assert.match(system, /must not be repeated/)
+    assert.doesNotMatch(system, /9876543210|<b>/)
+    return Response.json({ choices: [{ message: { content: JSON.stringify(answer('Here are the details.')) } }] })
+  }
+  assert.equal((await askBot({ message: 'send details', history: [], projects, origin, apiKey: 'test', fetchFn })).ok, true)
+  assert.equal(incoming.describeOrigin({ enquiredProject: 'Not Sure' }), '')
+  assert.equal(incoming.describeOrigin({}), '')
 })

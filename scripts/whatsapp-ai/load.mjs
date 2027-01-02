@@ -18,6 +18,7 @@ registerHooks({
 
 const { createClient } = await import('@sanity/client')
 export const { askBot } = await import('../../src/lib/whatsapp/ai/reply.ts')
+export const { planIncoming } = await import('../../src/lib/whatsapp/ai/incoming.ts')
 const { botProjectsQuery } = await import('../../src/lib/whatsapp/ai/facts.ts')
 export const { displayProjectName } = await import('../../src/lib/project-links.ts')
 

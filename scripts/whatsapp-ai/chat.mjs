@@ -2,7 +2,7 @@
 //   node --env-file=.env.local scripts/whatsapp-ai/chat.mjs   ->   http://localhost:3100
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { askBot, displayProjectName, loadProjects } from './load.mjs'
+import { askBot, displayProjectName, loadProjects, planIncoming } from './load.mjs'
 
 const PORT = Number(process.env.BOT_TEST_PORT) || 3100
 const page = readFileSync(new URL('./chat.html', import.meta.url))
@@ -16,15 +16,21 @@ createServer(async (req, res) => {
     if (req.method !== 'POST' || req.url !== '/ask' || req.headers['content-type'] !== 'application/json') return json(res, 404, { error: 'Not found' })
     let body = ''
     for await (const chunk of req) if ((body += chunk).length > 50_000) return json(res, 413, { error: 'Too long' })
-    const { message, history } = JSON.parse(body)
+    const { message, history = [], origin = {}, stopped = false } = JSON.parse(body)
     const projects = await loadProjects()
-    const result = await askBot({ message: String(message), history: Array.isArray(history) ? history : [], projects, apiKey: process.env.GROQ_API_KEY })
+    const names = projects.map(p => displayProjectName(p.name))
+    const plan = planIncoming(message, { newChat: !history.length, stopped })
+    const fixed = (reply, action, note) => json(res, 200, { ok: true, reply, action, model: note, problems: [], ms: 0, tokens: 0, projects: names })
+    if (plan.do === 'quiet') return fixed('', 'quiet', `no reply: ${plan.why}`)
+    if (plan.do === 'menu') return fixed('👋 Welcome to Bhuwanta Developers.\n\nPlease choose a project.', 'show_projects', 'menu, no AI used')
+    if (plan.do === 'say') return fixed(plan.reply, 'offer_callback', 'fixed reply, no AI used')
+    const result = await askBot({ message: plan.do === 'stop' ? 'stop' : plan.text, history, projects, origin, apiKey: process.env.GROQ_API_KEY })
     const about = projects.find(p => p.name === result.project)
     json(res, 200, {
       ...result,
       projectLabel: about ? displayProjectName(about.name) : null,
       file: { send_brochure: about?.brochureUrl, send_layout: about?.layoutUrl, send_location: about?.googleMapsUrl }[result.action] ?? null,
-      projects: projects.map(p => displayProjectName(p.name)),
+      projects: names,
     })
   } catch (error) {
     console.error(error)

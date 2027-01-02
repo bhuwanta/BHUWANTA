@@ -36,18 +36,17 @@ const vaibhav = { name: 'VAIBHAV COUNTY ', location: 'SADASHIVPET ', area: 'Mumb
 const select = id => ({ type: 'interactive', interactive: { type: 'list_reply', list_reply: { id } } })
 const callback = select('action_callback_' + project.name)
 
-function checkPriceReply(message, plot) {
+function checkCountyReply(message, plot) {
   const { body, action } = message.interactive
   assert.ok(body.text.length < 1024)
   assert.match(body.text, /Collaborate County, Shabad/)
-  assert.match(body.text, /Plots start at ₹25,999 per sq yd/)
-  assert.match(body.text, /150 sq yd\s+₹38,99,850\n167 sq yd\s+₹43,41,833\n200 sq yd\s+₹51,99,800/)
-  assert.match(body.text, /Registration and other charges are extra/)
-  assert.match(body.text, /availability and final prices are subject to confirmation/)
-  assert.match(body.text, /Request a site visit/)
+  assert.match(body.text, /Plots from 150 to 731 sq yd\. Common sizes are 150, 167 and 200 sq yd\./)
+  assert.match(body.text, /For price details[^\n]*, please contact our team\./)
+  assert.doesNotMatch(body.text, /₹|25,?999|lakh/i)
+  assert.match(body.text, /More details and site visit/)
   const visit = body.text.split('\n').find(line => line.startsWith('https://bhuwanta.com/'))
   assert.equal(visit, 'https://bhuwanta.com/shabad-open-plots?via=whatsapp' + (plot ? '&plot=' + plot : '') + '#site-visit')
-  if (plot) assert.ok(body.text.includes('for Plot ' + plot + '.'))
+  if (plot) assert.ok(body.text.includes('of Plot ' + plot + ','))
   assert.doesNotMatch(body.text, /Google Ads|website source|visit confirmed/i)
   assert.ok(action.sections[0].rows.some(row => row.id === 'action_callback_' + project.name))
 }
@@ -137,7 +136,7 @@ test('exact Shabad prefills skip two menus and preserve original CRM evidence wi
     assert.ok(b.evidence.includes(greeting))
     assert.equal(b.messages.length, 1)
     assert.equal(b.messages[0].interactive.header.text, 'Project Details')
-    checkPriceReply(b.messages[0], greeting.match(/Selected plot: (\d+)/)?.[1])
+    checkCountyReply(b.messages[0], greeting.match(/Selected plot: (\d+)/)?.[1])
     assert.equal(b.session.step, 'AWAITING_ACTION')
     assert.equal(b.session.selectedProject, project.name)
     assert.deepEqual(b.interest, [['test', true]])
@@ -150,11 +149,11 @@ test('a buyer can ask for a size in the current Shabad chat without consenting t
   const b = bot()
   await b.send(site)
   await b.send('price?')
-  checkPriceReply(b.messages[1])
+  checkCountyReply(b.messages[1])
   await b.send('167 sq yd')
   const reply = b.messages[2].interactive.body.text
-  assert.match(reply, /167 sq yd\s+₹43,41,833/)
-  assert.doesNotMatch(reply, /₹38,99,850|₹51,99,800/)
+  assert.match(reply, /For price details of a 167 sq yd plot, please contact our team/)
+  assert.doesNotMatch(reply, /₹|Which size/)
   assert.ok(reply.includes('?via=whatsapp&size=167#site-visit'))
   assert.deepEqual(b.interest, [['test', true]])
   assert.equal(b.alerts.length, 0)
@@ -167,7 +166,7 @@ test('a price follow-up cannot replace a plot reference or quote another project
   const b = bot()
   await b.send(shabad.shabadWhatsAppMessage('150'))
   await b.send('cost')
-  checkPriceReply(b.messages[1], '150')
+  checkCountyReply(b.messages[1], '150')
   b.session.selectedProject = 'Arudra'
   await b.send('167')
   assert.doesNotMatch(JSON.stringify(b.messages[2]), /₹|#site-visit/)
@@ -234,26 +233,26 @@ test('reselecting via the usual menus clears prior plot and keeps the same callb
   await b.send(shabad.shabadWhatsAppMessage('150'))
   await b.send(select('action_back_to_projects_SHABAD'))
   await b.send(select('proj_' + project.name))
-  checkPriceReply(b.messages[0], '150')
-  checkPriceReply(b.messages[2])
+  checkCountyReply(b.messages[0], '150')
+  checkCountyReply(b.messages[2])
   assert.deepEqual(b.messages[0].interactive.action, b.messages[2].interactive.action)
   await b.send(callback)
   assert.equal(b.alerts.length, 1)
   assert.doesNotMatch(b.alerts[0].message, /Selected plot/)
 })
 
-test('a fresh project selection shows prices just once and leaves sales alerts to the callback button', async () => {
+test('a fresh project selection replies just once and leaves sales alerts to the callback button', async () => {
   const b = bot()
   await b.send('Hi')
   const selection = select('proj_' + project.name)
   await b.send(selection, 'select')
   await b.send(selection, 'select')
   assert.equal(b.messages.length, 2)
-  checkPriceReply(b.messages[1])
+  checkCountyReply(b.messages[1])
   assert.deepEqual(b.alerts, [])
 })
 
-test('other projects, stale selections and typed command text never receive the Shabad price reply', async () => {
+test('other projects, stale selections and typed command text never receive the Shabad reply', async () => {
   for (const [config, expected] of [
     [{ selection: select('proj_' + arudra.name) }, /tap the \*Select Option\* button below/],
     [{ hidden: true }, /tap the \*Select Option\* button below/], [{ projects: [project, project] }, /tap the \*Select Option\* button below/],
@@ -330,7 +329,7 @@ test('a buyer can pick one project after another from the same list, and even af
   assert.equal(b.alerts.length, 1)
   b.session = { step: 'INIT', phone }
   await b.send(select('proj_' + project.name))
-  checkPriceReply(b.messages.at(-1))
+  checkCountyReply(b.messages.at(-1))
 })
 
 test('provider failure preserves CRM callback activity and duplicate protection', async () => {

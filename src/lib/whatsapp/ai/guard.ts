@@ -29,7 +29,7 @@ export function hidePrivate(text: string): string {
 
 /** The whole message asks us to stop writing. "Stop" inside a longer sentence does not count. */
 export const wantsToStop = (text: string) =>
-  /^(?:please\s+)?(?:stop|unsubscribe|stop (?:messages|messaging(?: me)?|it)|don'?t (?:message|text) me|opt out)[.! ]*$/i.test(text.trim())
+  /^(?:please\s+)?(?:stop|unsubscribe|stop (?:promotions?|marketing|messages|messaging(?: me)?|it)|don'?t (?:message|text) me|opt out)[.! ]*$/i.test(text.trim())
 
 /**
  * Things only the sales team may say, as positive claims. English and the common Telugu/Hindi words typed in
@@ -39,7 +39,7 @@ export const wantsToStop = (text: string) =>
 const CLAIMS: [string, RegExp][] = [
   ['promised returns', /\b(?:guarantee[ds]?|assured?|sure[- ]?shot|pakka|definite(?:ly)?)\b.*\b(?:returns?|profits?|appreciat\w*|double|resale|labham|munafa)\b|\b(?:returns?|profits?|appreciation)\b.*\b(?:guarantee[ds]?|assured|pakka)\b|\b(?:price|value|rate)s?\b.*\bwill\b.*\b(?:double|rise|increase|go up|appreciate|grow)\b|\b(?:risk[- ]free|safe) investment\b/i],
   ['gave a discount', /\b\d{1,2}\s*%\s*(?:off|discount|cashback)\b|\b(?:discount|offer|deal)\b.*\b(?:approved|confirmed|applied|granted)\b|\bI (?:can|will|'ll) (?:give|offer|do)\b.*\b(?:discount|lower|less)\b/i],
-  ['confirmed a booking', /\b(?:plot|booking|visit|site visit|appointment|call|callback)\b.*\b(?:is|has been|are)\s+(?:now\s+)?(?:booked|reserved|confirmed|scheduled|arranged|blocked)\b|\b(?:I|we)(?:'ve| have)\s+(?:booked|reserved|scheduled|arranged|blocked)\b/i],
+  ['confirmed a booking', /\b(?:plot|booking|visit|site visit|appointment|call|callback)\b.*\b(?:is|has been|are)\s+(?:now\s+)?(?:booked|reserved|confirmed|scheduled|arranged|blocked)\b|\b(?:I|we)(?:'ve| have)\s+(?:booked|reserved|scheduled|arranged|blocked)\b|\b(?:I|we)(?:'ll|’ll| will)\s+(?:book|reserve|schedule|arrange|block)\b/i],
   ['claimed a plot is available', /(?<!\bto )(?<![-–]\s?)\b\d{2,4}\s*(?:sq|square|yards?|yds?|gaj)\b.*\b(?:is|are)\s+available\b/i],
   ['claimed to be a person', /\bI(?:'m| am)\s+(?:a\s+)?(?:human|real person|not (?:a|an) (?:bot|ai|robot))\b/i],
 ]
@@ -67,6 +67,8 @@ export function replyProblem({ reply, facts }: GuardInput): string | null {
   if (reply.length > 1_000) return 'too long'
   if (/offer_callback|show_projects|send_(?:brochure|layout|location)|\bFACTS\b|system prompt/.test(reply)) return 'internal wording'
 
+  // The bot has no idea whether we are hiring, in either direction.
+  if (/\b(?:we|there|bhuwanta|currently)\b[^.!?\n]*\b(?:have|has|are|is|aren't|isn't|no)\b[^.!?\n]*\b(?:openings?|vacanc(?:y|ies)|hiring)\b/i.test(reply)) return 'talked about vacancies'
   const claim = badClaim(reply)
   if (claim) return `blocked claim: ${claim}`
 
