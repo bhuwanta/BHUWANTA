@@ -37,3 +37,24 @@ export function noteDay(iso: string, now = new Date()): string {
   if (day === getIstCurrentDateString(new Date(now.getTime() - 86_400_000))) return 'Yesterday'
   return new Date(iso).toLocaleDateString('en-IN', { timeZone: IST, day: 'numeric', month: 'long', year: 'numeric' })
 }
+
+/** The website saves which ad or link brought a visitor behind the customer's message (see api/contact). It is for the computer, not for reading. */
+const TRACKING = /\n?Campaign metadata \(browser supplied\): (\{.*\})\s*$/
+
+/** A lead's message without the tracking record, and the record itself so saving the lead can keep it. */
+export function splitLeadMessage(message?: string | null): { text: string; tracking: string } {
+  const all = message || ''
+  const at = all.search(TRACKING)
+  return at < 0 ? { text: all, tracking: '' } : { text: all.slice(0, at), tracking: all.slice(at) }
+}
+
+/** What the customer's enquiry said, for reading. Automatic text that only repeats the source is left out. */
+export function enquiryText(message?: string | null): string {
+  const { text, tracking } = splitLeadMessage(message)
+  const lines = text.split('\n').filter((l) => !/^(Enquiry via WhatsApp Bot|Lead imported from Meta \(Form: .*\)|Latest WhatsApp message: "(action|area|project)_.*")\s*$/.test(l))
+  try {
+    const campaign = JSON.parse(TRACKING.exec(tracking)?.[1] || '{}').utm_campaign
+    if (typeof campaign === 'string' && campaign) lines.push(`Ad campaign: ${campaign.replace(/_/g, ' ')}`)
+  } catch { /* unreadable record: nothing to show */ }
+  return lines.join('\n').trim()
+}

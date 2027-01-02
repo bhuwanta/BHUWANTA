@@ -49,3 +49,17 @@ export function originFilter(origin: string): string | null {
   const text = origin.slice(5)
   return `source_page.eq.${quoted(text)},source_page.ilike.${quoted(`${literal(text)} | %`)}`
 }
+
+/** A lead's source in two short lines for the list: "Website" + "Arudra · Book Your Visit". The full text goes in the tooltip. */
+export function sourceLines(source?: string | null): { title: string; detail: string; isMeta: boolean } {
+  const text = (source || '').trim()
+  if (!text) return { title: 'Unassigned', detail: '', isMeta: false }
+  const [first, ...rest] = text.split(' | ').map((p) => p.trim())
+  if (/^meta:/i.test(first)) {
+    const named = (label: string) => rest.find((p) => p.toLowerCase().startsWith(label))?.slice(label.length).trim()
+    return { title: first.slice(5).replace(/\s*\(\d{6,}\)$/, '').trim() || 'Meta form', detail: named('ad:') || named('campaign:') || '', isMeta: true }
+  }
+  if (/^meta_/i.test(text)) return { title: 'Meta', detail: 'Form not known', isMeta: true }
+  const words = [first, ...rest].flatMap((p) => p.split(' - ')).map((w) => w.trim()).filter(Boolean).map((w) => (w.startsWith('/') ? originLabel(` ${w}`) : w))
+  return { title: words[0], detail: words.slice(1).join(' · '), isMeta: false }
+}

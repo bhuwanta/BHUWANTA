@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 const lib = {}
 new Function('require', 'exports', ts.transpileModule(readFileSync(new URL('../src/lib/lead-sources.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(() => ({}), lib)
-const { leadMatchesSource, leadOrigin, originLabel, originFilter } = lib
+const { leadMatchesSource, leadOrigin, originLabel, originFilter, sourceLines } = lib
 const rule = (key, ...match_terms) => ({ key, name: key, match_terms })
 
 test('a lead shows on the page of its source, and on two when it has two', () => {
@@ -44,4 +44,16 @@ test('a filter value cannot break out of the database filter', () => {
   assert.equal(originFilter('text:a",id.not.is.null,(b'), 'source_page.eq."a\\",id.not.is.null,(b",source_page.ilike."a\\",id.not.is.null,(b | %"')
   assert.equal(originFilter('text:50%_x'), 'source_page.eq."50%_x",source_page.ilike."50\\\\%\\\\_x | %"')
   for (const bad of ['form:1),id.not.is.null', 'x', `text:${'a'.repeat(500)}`]) assert.equal(originFilter(bad), null)
+})
+
+test('the source in the list is two short lines', () => {
+  const two = (s) => { const l = sourceLines(s); return [l.title, l.detail, l.isMeta] }
+  assert.deepEqual(two('Website - /projects/arudra - Book Your Visit'), ['Website', 'Arudra · Book Your Visit', false])
+  assert.deepEqual(two('Google Ads | Website - /projects/arudra - Contact Section'), ['Google Ads', 'Website · Arudra · Contact Section', false])
+  assert.deepEqual(two('Website - / - Contact'), ['Website', 'Home page · Contact', false])
+  assert.deepEqual(two('WhatsApp Bot'), ['WhatsApp Bot', '', false])
+  assert.deepEqual(two('Meta: shabad lead form (1492624075833670)'), ['shabad lead form', '', true])
+  assert.deepEqual(two('Meta: OTP (1528700042332719) | Campaign: C | Ad: Reel'), ['OTP', 'Reel', true])
+  assert.deepEqual(two('meta_historical_1676998713847150'), ['Meta', 'Form not known', true])
+  for (const none of [null, undefined, ' ']) assert.deepEqual(two(none), ['Unassigned', '', false])
 })

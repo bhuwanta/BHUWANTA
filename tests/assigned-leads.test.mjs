@@ -251,3 +251,14 @@ test('notes: only on leads you may see, changed only by the writer, deleted only
   const day = owner.load('src/lib/lead-notes.ts').noteDay
   assert.deepEqual(['2027-01-02T20:00:00Z', '2027-01-02T10:00:00Z', '2026-12-27T10:00:00Z'].map((t) => day(t, new Date('2027-01-03T05:00:00Z'))), ['Today', 'Yesterday', '27 December 2026'], 'days in India time')
 })
+
+test('the website tracking record is hidden from people but kept with the lead', () => {
+  const { enquiryText, splitLeadMessage } = crm(SUPER).load('src/lib/lead-notes.ts')
+  const record = '\nCampaign metadata (browser supplied): {"utm_source":"google","utm_campaign":"shabad_plots"}'
+  assert.deepEqual(splitLeadMessage('Please call me' + record), { text: 'Please call me', tracking: record })
+  assert.deepEqual(splitLeadMessage(null), { text: '', tracking: '' })
+  assert.equal(enquiryText('Please call me' + record), 'Please call me\nAd campaign: shabad plots')
+  assert.equal(enquiryText('\nCampaign metadata (browser supplied): {"gclid":"abc"}'), '')
+  for (const auto of ['Enquiry via WhatsApp Bot', 'Lead imported from Meta (Form: Yadadri form)', 'Latest WhatsApp message: "area_Shabad "', '', null]) assert.equal(enquiryText(auto), '')
+  assert.equal(enquiryText('Latest WhatsApp message: "Cost ?"'), 'Latest WhatsApp message: "Cost ?"')
+})

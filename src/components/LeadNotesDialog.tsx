@@ -5,7 +5,7 @@ import { CalendarClock, Loader2, NotebookPen, Pencil, Phone, Trash2 } from 'luci
 import { toast } from 'sonner'
 import CallModal from '@/components/calls/CallModal'
 import { addLeadNote, deleteLeadNote, editLeadNote, getLeadNotes } from '@/app/(CRM_SOFTWARE)/crm/leads/note-actions'
-import { LEAD_NOTE_MAX, noteDateTime, noteDay, noteTime, type LeadNote } from '@/lib/lead-notes'
+import { LEAD_NOTE_MAX, enquiryText, noteDateTime, noteDay, noteTime, type LeadNote } from '@/lib/lead-notes'
 
 const box = 'w-full rounded-lg border border-[#e8ecf2] bg-[#f8fafc] px-3 py-2.5 text-sm text-[#0f1d33] focus:outline-none focus:ring-1 focus:ring-[#0f1d33]'
 const main = 'inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0f1d33] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] disabled:cursor-not-allowed disabled:opacity-50'
@@ -69,6 +69,7 @@ export default function LeadNotesDialog({ lead, canAdd, canDelete, onClose, onCh
     if (list.at(-1)?.day === day) list.at(-1)!.notes.push(n); else list.push({ day, notes: [n] })
     return list
   }, [])
+  const enquiry = enquiryText(lead.message)
   const small = 'crm-tap inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50'
 
   return (
@@ -135,10 +136,10 @@ export default function LeadNotesDialog({ lead, canAdd, canDelete, onClose, onCh
               </section>
             ))}
 
-      {lead.message?.trim() && (
+      {enquiry && (
         <section className="mt-5 border-t border-[#e8ecf2] pt-3">
-          <h3 className="mb-1 text-xs font-bold text-[#5a6a82]">Saved with the lead</h3>
-          <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-[#334155] [overflow-wrap:anywhere]">{lead.message}</p>
+          <h3 className="mb-1 text-xs font-bold text-[#5a6a82]">From the enquiry</h3>
+          <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-[#334155] [overflow-wrap:anywhere]">{enquiry}</p>
         </section>
       )}
     </CallModal>

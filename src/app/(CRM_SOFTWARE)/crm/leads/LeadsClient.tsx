@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, NotebookPen, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, NotebookPen, Phone, PhoneCall, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -15,11 +15,12 @@ import MyPhone from '@/components/calls/MyPhone'
 import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import { getNoteSummaries } from './note-actions'
-import { noteDateTime, type LeadNoteSummary } from '@/lib/lead-notes'
+import { noteDateTime, splitLeadMessage, type LeadNoteSummary } from '@/lib/lead-notes'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
+import { isPlaceholderEmail } from '@/lib/outreach'
 import { leadInteractions } from '@/lib/lead-activity'
-import { leadMatchesSource, leadOrigin } from '@/lib/lead-sources'
+import { leadMatchesSource, leadOrigin, sourceLines } from '@/lib/lead-sources'
 import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
@@ -60,72 +61,24 @@ const InstagramIcon = (props: any) => (
   </svg>
 )
 
-const SourceBadge = ({ source }: { source: string }) => {
-  if (!source) return <span className="inline-flex items-center rounded-full bg-[#f3f5f8] px-2.5 py-0.5 text-[10px] font-medium text-[#1e3a5f]">contact</span>;
-  
-  if (source.startsWith('Meta:')) {
-    const parts = source.split(' | ');
-    return (
-      <div className="flex flex-col gap-1 items-start">
-        {parts.map((part, index) => {
-          if (part.startsWith('Meta:')) {
-            const raw = part.replace('Meta:', '').trim();
-            const match = raw.match(/^(.*?)\s+\((.*?)\)$/);
-            
-            if (match) {
-              const name = match[1];
-              const id = match[2];
-              return (
-                <div key={index} className="flex flex-col gap-1 items-start">
-                  <span className="inline-flex items-center rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 border border-blue-200 max-w-[180px] sm:max-w-xs truncate" title={name}>
-                    <FacebookIcon className="w-3 h-3 mr-1 flex-shrink-0" />
-                    <span className="truncate">Form: {name}</span>
-                  </span>
-                  <span className="inline-flex items-center rounded bg-slate-50 px-1.5 py-0.5 text-[9px] font-medium text-slate-500 border border-slate-200 max-w-[180px] sm:max-w-xs truncate" title={id}>
-                    <span className="truncate">ID: {id}</span>
-                  </span>
-                </div>
-              );
-            }
+/** Shown only if Modules → Lead Statuses could not be loaded */
+const FALLBACK_STATUSES = ['New', 'Contacted', 'Uncontacted', 'Qualified', 'Rejected', 'Closed'].map((name) => ({ key: name.toLowerCase(), name }))
 
-            return (
-              <span key={index} className="inline-flex items-center rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 border border-blue-200 max-w-[180px] sm:max-w-xs truncate" title={part}>
-                <FacebookIcon className="w-3 h-3 mr-1 flex-shrink-0" />
-                <span className="truncate">Form: {raw}</span>
-              </span>
-            );
-          }
-          if (part.startsWith('Campaign:')) {
-            return (
-              <span key={index} className="inline-flex items-center rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 border border-indigo-200 max-w-[180px] sm:max-w-xs truncate" title={part}>
-                <Megaphone className="w-3 h-3 mr-1 flex-shrink-0" />
-                <span className="truncate">{part.replace('Campaign:', 'Cmp:').trim()}</span>
-              </span>
-            );
-          }
-          if (part.startsWith('Ad:')) {
-            return (
-              <span key={index} className="inline-flex items-center rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 border border-purple-200 max-w-[180px] sm:max-w-xs truncate" title={part}>
-                <span className="truncate">{part.trim()}</span>
-              </span>
-            );
-          }
-          return (
-            <span key={index} className="inline-flex items-center rounded bg-[#f3f5f8] px-1.5 py-0.5 text-[10px] font-medium text-[#1e3a5f] max-w-[180px] sm:max-w-xs truncate">
-              {part.trim()}
-            </span>
-          );
-        })}
-      </div>
-    );
-  }
-  
+/** Where the lead came from, as plain lines of text: source, form or page, project, what they asked for. */
+const LeadSourceText = ({ lead }: { lead: any }) => {
+  const { title, detail, isMeta } = sourceLines(lead.source_page)
   return (
-    <span className="inline-flex items-center rounded-lg bg-[#f3f5f8] px-2.5 py-0.5 text-[10px] font-medium text-[#1e3a5f] max-lg:text-[11px] lg:rounded-full">
-      {source}
-    </span>
-  );
-};
+    <div className="min-w-0 text-xs leading-snug text-[#5a6a82]" title={lead.source_page || undefined}>
+      <div className="flex items-center gap-1 font-medium text-[#0f1d33]">
+        {isMeta && <FacebookIcon className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-label="Meta" />}
+        <span className="truncate">{title}</span>
+      </div>
+      {detail && <div className="line-clamp-2">{detail}</div>}
+      {lead.project && <div className="mt-0.5 line-clamp-2 font-semibold text-[#7a6023]" title={`Project: ${lead.project}`}>{lead.project}</div>}
+      {lead.enquiry_type && <div className="truncate">{lead.enquiry_type}</div>}
+    </div>
+  )
+}
 
 export default function LeadsClient({ 
   initialLeads, 
@@ -386,7 +339,7 @@ export default function LeadsClient({
     setFormLocation(lead.location || ''); setFormProject(lead.project || ''); setFormStatus(lead.status || 'new'); setFormSource(lead.source_page || 'Unassigned')
     // A number from another country keeps its whole code; cutting it to 10 digits would break it
     const phone = String(lead.phone || '').trim()
-    setFormPhone(/^\+(?!91)/.test(phone) ? `+${phone.replace(/\D/g, '')}` : normalizeIndianPhoneInput(phone).slice(-10)); setFormNotes(lead.message || '')
+    setFormPhone(/^\+(?!91)/.test(phone) ? `+${phone.replace(/\D/g, '')}` : normalizeIndianPhoneInput(phone).slice(-10)); setFormNotes(splitLeadMessage(lead.message).text.trim())
     const mine = assignedTo[lead.id] || []
     const agent = mine.length > 1 ? 'keep' : mine[0]?.id || ''
     setFormAgent(agent); setFormAgentBefore(agent)
@@ -435,35 +388,21 @@ export default function LeadsClient({
   const callsLeadId = callsLead?.id
   const loadLeadCalls = useCallback(() => getLeadCalls(callsLeadId), [callsLeadId])
 
+  // One look for every button of a lead. Table: 32px high and a fixed width, so they line up down the list. Phone cards: 44px high.
+  const button = 'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+  const iconButton = (size: 'sm' | 'md') => `relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors ${size === 'md' ? 'h-11 w-11' : 'h-8 w-8'}`
+
   const callButton = (lead: any, size: 'sm' | 'md') => canEdit && (
     <button
       type="button"
       onClick={() => setCallLead(lead)}
       disabled={!canonicalPhoneNumber(lead.phone || '')}
       title={canonicalPhoneNumber(lead.phone || '') ? 'Call from your phone' : 'No valid phone number'}
-      className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40 ${size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'}`}
+      className={`${button} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ${size === 'md' ? 'min-h-11 w-full' : 'h-8 w-[68px] shrink-0'}`}
     >
       <Phone className="h-3.5 w-3.5 shrink-0" /> Call
     </button>
   )
-
-  /** "Play (3)" for people who may listen, "Calls (3)" for everyone else. Orange = a call of mine has no note yet. */
-  const callsButton = (lead: any, size: 'sm' | 'md') => {
-    const s = callSummaries[lead.id]
-    if (!s) return null
-    const play = canListen && s.recordings > 0
-    return (
-      <button
-        type="button"
-        onClick={() => setCallsLead(lead)}
-        title={s.needsNote ? 'Add a note to your call' : play ? 'Play recordings' : 'Call history'}
-        className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border text-xs font-semibold transition-colors ${size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'} ${s.needsNote ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-[#d6e0ee] bg-[#f3f6fb] text-[#1e3a5f] hover:bg-[#e8ecf2]'}`}
-      >
-        {play ? <Play className="h-3.5 w-3.5 shrink-0" /> : <Phone className="h-3.5 w-3.5 shrink-0" />}
-        {s.needsNote ? 'Add call note' : play ? `Play (${s.recordings})` : `Calls (${s.calls})`}
-      </button>
-    )
-  }
 
   /** Every lead has it. With notes it shows how many, and the newest one on hover. */
   const notesButton = (lead: any, size: 'sm' | 'md') => {
@@ -474,13 +413,58 @@ export default function LeadsClient({
         onClick={() => setNotesLead(lead)}
         title={s ? `${s.latest.text}\n${s.latest.by}, ${noteDateTime(s.latest.at)}` : canEdit ? 'Add a note' : 'Notes'}
         aria-label={`Notes of ${lead.name || 'this lead'}${s ? ` (${s.count})` : ''}`}
-        className={`inline-flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border text-xs font-semibold transition-colors ${size === 'md' ? 'min-h-10 px-3' : 'min-h-[30px] px-2.5'} ${s ? 'border-[#c4a55a]/40 bg-[#c4a55a]/10 text-[#7a6023] hover:bg-[#c4a55a]/20' : 'border-[#d6e0ee] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8]'}`}
+        className={`${button} ${size === 'md' ? 'min-h-11 w-full' : 'h-8 w-[88px] shrink-0'} ${s ? 'border-[#c4a55a]/50 bg-[#c4a55a]/10 text-[#7a6023] hover:bg-[#c4a55a]/20' : 'border-[#d6e0ee] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8]'}`}
       >
-        <NotebookPen className="h-3.5 w-3.5 shrink-0" /> {s ? `Notes (${s.count})` : 'Notes'}
+        <NotebookPen className="h-3.5 w-3.5 shrink-0" /> Notes{s && <span className="tabular-nums">({s.count})</span>}
       </button>
     )
   }
 
+  /** Edit, WhatsApp, calls and delete. In the table an empty space stands in for one a lead does not have, so Delete stays apart at the end. */
+  const moreButtons = (lead: any, size: 'sm' | 'md') => {
+    const s = callSummaries[lead.id]
+    const play = canListen && s?.recordings > 0
+    const callsTitle = !s ? '' : s.needsNote ? 'Add a note to your call' : play ? `Play recordings (${s.recordings})` : `Call history (${s.calls})`
+    const gap = size === 'sm' ? <span className="h-8 w-8 shrink-0" aria-hidden="true" /> : null
+    return (
+      <>
+        {canEditDetails && <button type="button" onClick={() => openEditModal(lead)} title="Edit lead" aria-label="Edit lead" className={`${iconButton(size)} text-[#1e3a5f] hover:bg-[#f3f5f8]`}><Edit2 className="h-4 w-4" /></button>}
+        {canViewWhatsapp && (lead.phone && hasWhatsappHistory(lead) ? (
+          <button type="button" onClick={() => openWhatsappHistory(lead)} title="WhatsApp chat" aria-label="WhatsApp chat" className={`${iconButton(size)} text-green-600 hover:bg-green-50`}><MessageCircle className="h-4 w-4" /></button>
+        ) : gap)}
+        {!s ? gap : size === 'md' && s.needsNote ? (
+          <button type="button" onClick={() => setCallsLead(lead)} className={`${button} order-first mr-auto min-h-11 border-orange-200 bg-orange-50 px-3 text-orange-700`}><PhoneCall className="h-4 w-4 shrink-0" /> Add call note</button>
+        ) : (
+          <button type="button" onClick={() => setCallsLead(lead)} title={callsTitle} aria-label={callsTitle} className={`${iconButton(size)} ${s.needsNote ? 'bg-orange-50 text-orange-700 hover:bg-orange-100' : 'text-[#1e3a5f] hover:bg-[#f3f5f8]'}`}>
+            {play ? <Play className="h-4 w-4" /> : <PhoneCall className="h-4 w-4" />}
+            <span className={`absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ${s.needsNote ? 'bg-orange-600' : 'bg-[#1e3a5f]'}`}>{s.needsNote ? '!' : play ? s.recordings : s.calls}</span>
+          </button>
+        )}
+        {canDelete && <button type="button" onClick={() => handleDelete(lead)} title="Delete lead" aria-label="Delete lead" className={`${iconButton(size)} text-red-500 hover:bg-red-50`}><Trash2 className="h-4 w-4" /></button>}
+      </>
+    )
+  }
+
+  const statusSelect = (lead: any, size: 'sm' | 'md') => (
+    <div className="relative w-full">
+      <select
+        value={lead.status || 'new'}
+        disabled={!canEdit}
+        onChange={(e) => handleStatusChange(lead.id, e.target.value)}
+        aria-label={`Status of ${lead.name || 'lead'}`}
+        className={`w-full cursor-pointer appearance-none truncate rounded-lg border pl-2.5 pr-7 text-xs font-semibold capitalize transition-opacity hover:opacity-80 focus:ring-0 disabled:cursor-default disabled:opacity-100 ${size === 'md' ? 'min-h-11' : 'h-8'} ${getStatusBadgeStyle(lead.status)}`}
+      >
+        {(statuses.length > 0 ? statuses : FALLBACK_STATUSES).map((s) => <option key={s.key} value={s.key} className="bg-white text-[#0f1d33]">{s.name}</option>)}
+      </select>
+      {canEdit && <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5a6a82]" aria-hidden="true" />}
+    </div>
+  )
+
+  const callbackTag = (lead: any) => lead.callback_requested_at && (
+    <span title={`Asked for a callback on ${formatFollowUpShort(lead.callback_requested_at)}`} className="flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-orange-700">
+      <PhoneIncoming className="h-3.5 w-3.5 shrink-0" /> Callback requested
+    </span>
+  )
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
@@ -595,7 +579,7 @@ export default function LeadsClient({
           `"${(lead.property_interest || '').replace(/"/g, '""')}"`,
           `"${(lead.location || '').replace(/"/g, '""')}"`,
           `"${(lead.status || 'new').replace(/"/g, '""')}"`,
-          `"${(lead.message || '').replace(/"/g, '""').replace(/\n/g, ' ')}"`
+          `"${splitLeadMessage(lead.message).text.trim().replace(/"/g, '""').replace(/\n/g, ' ')}"`
         ];
         csvRows.push(values.join(','));
       }
@@ -624,6 +608,9 @@ export default function LeadsClient({
     setError('')
 
     const formData = new FormData(e.currentTarget)
+    // The form leaves out the website's tracking record; saving keeps it
+    const tracking = editingLead && splitLeadMessage(editingLead.message).tracking
+    if (tracking) formData.set('message', `${formData.get('message') || ''}${tracking}`)
     // Sent only when changed, so saving a note does not touch who has the lead
     const agentChanged = canAssign && formAgent !== formAgentBefore
     if (agentChanged) formData.set('agent', formAgent)
@@ -1218,7 +1205,17 @@ export default function LeadsClient({
         </div>
         {/* Desktop Table View */}
         <div className="hidden lg:block overflow-auto">
-          <table className="w-full text-xs text-left relative">
+          {/* Fixed widths keep every column in line from row to row; the name takes what is left */}
+          <table className="relative w-full min-w-[1080px] table-fixed text-left text-xs">
+            <colgroup>
+              {!ownLeadsOnly && <col className="w-10" />}
+              <col className="w-[68px]" />
+              <col className="w-[164px]" />
+              <col />
+              <col className="w-[190px]" />
+              <col className="w-[170px]" />
+              <col className={canEditDetails ? 'w-[336px]' : 'w-[268px]'} />
+            </colgroup>
             <thead className="bg-[#f7f8fa] text-[#5a6a82] sticky top-0 z-10">
               {/* Each cell has its own solid colour: with only the row coloured, scrolled buttons showed through while a cell faded to its hover colour */}
               <tr>
@@ -1232,7 +1229,7 @@ export default function LeadsClient({
                   />
                 </th>
                 )}
-                <th className="bg-[#f7f8fa] px-3 py-2 font-medium w-16 text-[#1e3a5f]">Sr. No</th>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium whitespace-nowrap text-[#1e3a5f]">Sr. No</th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('last_active_at')}>
                   <div className="flex items-center">Date <SortIcon field="last_active_at" /></div>
                 </th>
@@ -1245,7 +1242,7 @@ export default function LeadsClient({
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
                   <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
-                <th className="bg-[#f7f8fa] px-3 py-2 font-medium text-right">Actions</th>
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e8ecf2]">
@@ -1269,8 +1266,8 @@ export default function LeadsClient({
                       <LeadInteractions lead={lead} />
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="font-medium text-[#0f1d33]">{lead.name}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <div className="min-w-0 font-medium text-[#0f1d33] [overflow-wrap:anywhere]">{lead.name}</div>
                         {lead.bot_interactions_count > 1 && (
                           <span className="inline-flex items-center rounded bg-[#c4a55a]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#c4a55a] border border-[#c4a55a]/20" title={`Interacted with bot ${lead.bot_interactions_count} times`}>
                             {lead.bot_interactions_count}x Returns
@@ -1278,92 +1275,27 @@ export default function LeadsClient({
                         )}
                       </div>
                       <div className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-[#0f1d33]">{lead.phone || '-'}</div>
-                      {lead.email && <div className="max-w-[220px] truncate text-xs text-[#5a6a82]" title={lead.email}>{lead.email}</div>}
+                      {lead.email && !isPlaceholderEmail(lead.email) && <div className="truncate text-xs text-[#5a6a82]" title={lead.email}>{lead.email}</div>}
                       {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
                       {assignedTo[lead.id] && <div className="mt-0.5 max-w-[180px] break-words text-xs font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
                     </td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-col items-start gap-1">
-                        <SourceBadge source={lead.source_page} />
-                        {lead.project && (
-                          <span className="text-[10px] font-semibold text-[#0f1d33] bg-[#c4a55a]/10 px-2 py-0.5 rounded border border-[#c4a55a]/20">
-                            Project: {lead.project}
-                          </span>
-                        )}
-                        {lead.enquiry_type && (
-                          <span className="text-xs text-[#5a6a82]">
-                            {lead.enquiry_type}
-                          </span>
-                        )}
+                    <td className="px-3 py-3">
+                      <LeadSourceText lead={lead} />
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-col gap-1.5">
+                        {statusSelect(lead, 'sm')}
+                        <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} className="h-8 w-full justify-center rounded-lg!" />
+                        {callbackTag(lead)}
                       </div>
                     </td>
-                    <td className="px-3 py-2">
-                      <select
-                        value={lead.status || 'new'}
-                        disabled={!canEdit}
-                        onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 hover:opacity-80 transition-opacity ${getStatusBadgeStyle(lead.status)}`}
-                      >
-                        {statuses.length > 0 ? (
-                          statuses.map(s => (
-                            <option key={s.id || s.key} value={s.key} className="bg-white text-[#0f1d33]">
-                              {s.name}
-                            </option>
-                          ))
-                        ) : (
-                          <>
-                            <option value="new" className="bg-white text-[#0f1d33]">New</option>
-                            <option value="contacted" className="bg-white text-[#0f1d33]">Contacted</option>
-                            <option value="uncontacted" className="bg-white text-[#0f1d33]">Uncontacted</option>
-                            <option value="qualified" className="bg-white text-[#0f1d33]">Qualified</option>
-                            <option value="rejected" className="bg-white text-[#0f1d33]">Rejected</option>
-                            <option value="closed" className="bg-white text-[#0f1d33]">Closed</option>
-                          </>
-                        )}
-                      </select>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {lead.callback_requested_at && (
-                          <span title={`Asked for a callback on ${formatFollowUpShort(lead.callback_requested_at)}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
-                            <PhoneIncoming className="h-3.5 w-3.5 shrink-0" /> Callback requested
-                          </span>
-                        )}
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-1.5">
                         {callButton(lead, 'sm')}
-                        <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} />
+                        {notesButton(lead, 'sm')}
+                        <div className="flex items-center gap-0.5">{moreButtons(lead, 'sm')}</div>
                       </div>
                     </td>
-                      <td className="px-3 py-2 text-right">
-                        <div className="flex items-center justify-end space-x-3">
-                          {callsButton(lead, 'sm')}
-                          {notesButton(lead, 'sm')}
-                          {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
-                            <button
-                              onClick={() => openWhatsappHistory(lead)}
-                              className="text-green-600 hover:text-green-700 bg-green-50 p-1.5 rounded-full"
-                              title="WhatsApp History"
-                            >
-                              <MessageCircle className="h-4 w-4" />
-                            </button>
-                          )}
-                          {canEditDetails && (
-                            <button
-                              onClick={() => openEditModal(lead)}
-                              className="text-[#1e3a5f] hover:text-[#0f1d33]"
-                              title="Edit"
-                            >
-                              <Edit2 className="h-4 w-4" />
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              onClick={() => handleDelete(lead)}
-                              className="text-red-500 hover:text-red-700"
-                              title="Delete"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
                   </tr>
                 ))
               ) : (
@@ -1415,90 +1347,23 @@ export default function LeadsClient({
                   <div className="flex min-w-0 flex-col">
                     <span className="text-xs text-[#5a6a82] mb-0.5">Contact</span>
                     <span className="text-[#0f1d33] font-medium">{lead.phone || '-'}</span>
-                    <span className="text-xs text-[#5a6a82] truncate block max-w-full overflow-hidden" title={lead.email}>{lead.email}</span>
+                    {lead.email && !isPlaceholderEmail(lead.email) && <span className="text-xs text-[#5a6a82] truncate block max-w-full overflow-hidden" title={lead.email}>{lead.email}</span>}
                   </div>
                   <div className="flex min-w-0 flex-col">
                     <span className="text-xs text-[#5a6a82] mb-0.5">Source</span>
-                    <div className="flex flex-wrap gap-1">
-                      <SourceBadge source={lead.source_page} />
-                      {lead.project && (
-                        <span className="inline-flex items-center rounded bg-[#c4a55a]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0f1d33] border border-[#c4a55a]/20">
-                          Project: {lead.project}
-                        </span>
-                      )}
-                      {lead.enquiry_type && <span className="text-[10px] text-[#5a6a82]">{lead.enquiry_type}</span>}
-                    </div>
+                    <LeadSourceText lead={lead} />
                   </div>
                 </div>
 
-                <div className={`flex flex-wrap items-center gap-2 pt-3 border-t border-[#e8ecf2] ${ownLeadsOnly ? '' : 'sm:ml-8'}`}>
-                  <select
-                    value={lead.status || 'new'}
-                    disabled={!canEdit}
-                    onChange={(e) => handleStatusChange(lead.id, e.target.value)}
-                    aria-label={`Status of ${lead.name || 'lead'}`}
-                    className={`min-h-10 min-w-[140px] max-w-full flex-1 rounded-full px-4 font-semibold capitalize appearance-none cursor-pointer disabled:cursor-default disabled:opacity-100 border focus:ring-0 sm:flex-none ${getStatusBadgeStyle(lead.status)}`}
-                  >
-                    {statuses.length > 0 ? (
-                      statuses.map(s => (
-                        <option key={s.id || s.key} value={s.key} className="bg-white text-[#0f1d33]">
-                          {s.name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="new" className="bg-white text-[#0f1d33]">New</option>
-                        <option value="contacted" className="bg-white text-[#0f1d33]">Contacted</option>
-                        <option value="uncontacted" className="bg-white text-[#0f1d33]">Uncontacted</option>
-                        <option value="qualified" className="bg-white text-[#0f1d33]">Qualified</option>
-                        <option value="rejected" className="bg-white text-[#0f1d33]">Rejected</option>
-                        <option value="closed" className="bg-white text-[#0f1d33]">Closed</option>
-                      </>
-                    )}
-                  </select>
-
-                  {lead.callback_requested_at && (
-                    <span title={`Asked for a callback on ${formatFollowUpShort(lead.callback_requested_at)}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
-                      <PhoneIncoming className="h-3.5 w-3.5 shrink-0" /> Callback requested
-                    </span>
-                  )}
-                  {callButton(lead, 'md')}
-                  <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
-
-                    <div className="flex min-w-0 flex-wrap items-center gap-1 max-sm:ml-auto max-sm:justify-end">
-                      {callsButton(lead, 'md')}
-                      {notesButton(lead, 'md')}
-                      {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
-                        <button
-                          onClick={() => openWhatsappHistory(lead)}
-                          className="text-green-600 hover:text-green-700 bg-green-50 p-2 rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
-                          title="WhatsApp History"
-                          aria-label="WhatsApp History"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                        </button>
-                      )}
-                      {canEditDetails && (
-                        <button 
-                          onClick={() => openEditModal(lead)} 
-                          className="text-[#1e3a5f] hover:text-[#0f1d33] p-2 hover:bg-[#f3f5f8] rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
-                          title="Edit Lead"
-                          aria-label="Edit Lead"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button 
-                          onClick={() => handleDelete(lead)} 
-                          className="text-red-500 hover:text-red-700 p-2 hover:bg-red-50 rounded-lg min-h-10 min-w-10 flex items-center justify-center transition-colors"
-                          title="Delete Lead"
-                          aria-label="Delete Lead"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
+                <div className="flex flex-col gap-2 border-t border-[#e8ecf2] pt-3">
+                  {callbackTag(lead)}
+                  <div className="grid grid-cols-2 gap-2">
+                    {statusSelect(lead, 'md')}
+                    <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} className="min-h-11! w-full justify-center rounded-lg!" />
+                    {callButton(lead, 'md')}
+                    {notesButton(lead, 'md')}
+                  </div>
+                  <div className="flex items-center justify-end gap-1 empty:hidden">{moreButtons(lead, 'md')}</div>
                 </div>
               </div>
             ))

@@ -1,3 +1,4 @@
+import { splitLeadMessage } from '@/lib/lead-notes';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -118,7 +119,7 @@ export const EXPORTABLE_COLUMNS: ExportColumnDef[] = [
     minWidth: 110,
     align: 'left',
     getValue: (lead) => {
-      const msg = lead.message || lead.details || '';
+      const msg = splitLeadMessage(lead.message).text.trim() || lead.details || '';
       return msg ? String(msg).trim() : '-';
     }
   },
