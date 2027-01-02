@@ -12,7 +12,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 function load(path, mocks = {}) {
   const loaded = { exports: {} }
   const code = ts.transpileModule(readFileSync(resolve(root, path), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+    fileName: path,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText
   const localRequire = name => {
     if (Object.hasOwn(mocks, name)) return mocks[name]
@@ -96,6 +97,18 @@ test('only an agent name from the CRM list is accepted', async () => {
   const broken = api({ agentError: new Error('database down') })
   assert.equal((await broken.send(good)).status, 500)
   assert.equal(broken.saved.length, 0)
+})
+
+test('the name Meta’s reviewers log in with is never offered or accepted, so no customer reaches them', async () => {
+  const { send, saved } = api({ agents: ['Meta Reviewer', 'Suresh'] })
+  const response = await send({ ...good, agent: ' Meta  Reviewer ' })
+  assert.deepEqual([response.status, Object.keys(response.body.errors), saved.length], [400, ['agent'], 0])
+
+  const { default: Page } = load('src/app/(auth)/lead-form/page.tsx', {
+    './LeadFormClient': 'form', '@/lib/lead-projects': { getLeadProjects: async () => [] }, '@/lib/project-links': {},
+    '@/lib/supabase/server': { createServiceClient: () => ({ from: () => ({ select: () => ({ is: () => ({ order: async () => ({ data: [{ name: 'Meta Reviewer' }, { name: 'Suresh' }], error: null }) }) }) }) }) },
+  })
+  assert.deepEqual((await Page()).props.agents, ['Suresh'])
 })
 
 test('the chosen project and its area are saved; a project not on the list is refused', async () => {

@@ -1,3 +1,4 @@
+import { META_REVIEWER } from '@/lib/agent-lead'
 import { getLeadProjects } from '@/lib/lead-projects'
 import { displayProjectName } from '@/lib/project-links'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -18,7 +19,7 @@ export default async function LeadFormPage() {
     try {
       const { data, error } = await createServiceClient().from('lead_agents').select('name').is('removed_at', null).order('name')
       if (error) throw error
-      return (data ?? []).map((a: { name: string }) => a.name)
+      return (data ?? []).map((a: { name: string }) => a.name).filter((name: string) => name !== META_REVIEWER)
     } catch (e) {
       console.error('Lead form: could not load agent names', e)
       return null
