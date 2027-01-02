@@ -16,6 +16,10 @@ export interface WhatsAppSession {
   name: string
   selectedArea?: string
   selectedProject?: string
+  /** The last few lines of a smart bot chat, private numbers hidden. */
+  aiHistory?: { from: 'customer' | 'bot'; text: string }[]
+  /** Set once sales was alerted from the smart bot, so a second tap does not email them again. */
+  aiCallback?: boolean
   lastUpdated: number
 }
 

@@ -178,6 +178,7 @@ test('webhook: a system notice is kept without a reply or a new lead, with or wi
   const notices = [], used = []
   const never = name => new Proxy({}, { get: (_, key) => async () => { used.push(`${name}.${String(key)}`) } })
   const { POST } = load('app/api/whatsapp/route', {
+    '@/lib/whatsapp/ai/switch': { getSmartBotEnabled: async () => false }, '@/lib/whatsapp/ai/live': { CALL_ME_ID: 'ai_call_' },
     'next/server': { NextResponse: Response }, '@/lib/whatsapp/evidence': load('lib/whatsapp/evidence', { 'node:crypto': crypto }),
     '@/lib/whatsapp-templates': { applyTemplateWebhookChange: async () => false }, '@/lib/whatsapp/state': never('state'), '@/lib/whatsapp/sanity': never('sanity'),
     '@/lib/project-links': {},

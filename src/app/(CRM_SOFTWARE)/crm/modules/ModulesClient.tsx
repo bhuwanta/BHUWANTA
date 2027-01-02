@@ -34,11 +34,17 @@ import type { LeadAgent } from './lead-agents-actions'
 import Alerts from './components/Alerts'
 import MessageTemplates from './components/MessageTemplates'
 import SmtpAccounts from './components/SmtpAccounts'
+import SmartBot from './components/SmartBot'
+import type { KeyInfos } from '@/lib/whatsapp/ai/key'
+import type { ModelQuota } from '@/lib/whatsapp/ai/quota'
 import CallRecording from './components/CallRecording'
 import type { MessageTemplate } from './templates-actions'
 
 interface ModulesClientProps {
   initialOtpEnabled: boolean
+  smartBotEnabled: boolean
+  botKeys: KeyInfos
+  smartBotQuota: ModelQuota[]
   initialRecipients: ReportRecipient[]
   initialWaRecipients: WaRecipient[]
   initialAlertRecipients?: AlertRecipient[]
@@ -53,7 +59,7 @@ interface ModulesClientProps {
   adminEmail?: string
 }
 
-export default function ModulesClient({ initialOtpEnabled, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialLeadAgents = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
+export default function ModulesClient({ initialOtpEnabled, smartBotEnabled, botKeys, smartBotQuota, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialLeadAgents = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
   const [otpEnabled, setOtpEnabled] = useState(initialOtpEnabled)
   const [isPending, startTransition] = useTransition()
   
@@ -480,8 +486,10 @@ export default function ModulesClient({ initialOtpEnabled, initialRecipients, in
 
       {/* Modules Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start pb-20">
-        {/* Left Column: Downloads OTP */}
+        {/* Left Column: Smart Bot, Downloads OTP */}
         <div className="space-y-6">
+          <SmartBot initialEnabled={smartBotEnabled} keys={botKeys} quota={smartBotQuota} canChangeKey={isSuperAdmin} />
+
           {isSuperAdmin && <AccessControl roles={roles} users={users} />}
           
           <WebsiteDownloadsOtp

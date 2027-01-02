@@ -138,6 +138,34 @@ export async function recordProjectChoice(leadId: string, project: string, area?
   }
 }
 
+/** Bulk messages greet people by name ("Hi Ramesh, ..."). The privacy policy says the AI services never get it. */
+function withoutName(text: string, name?: string | null) {
+  const words = (name ?? '').split(/[^\p{L}\p{M}]+/u).filter(word => word.length > 1)
+  return words.reduce((result, word) => result.replace(new RegExp(`(?<![\\p{L}\\p{M}])${word}(?![\\p{L}\\p{M}])`, 'giu'), '[name]'), text)
+}
+
+/** What we know about a lead besides who they are. Missing details never stop a reply. */
+export async function getLeadContext(leadId: string, withLastMessage = false): Promise<{ project?: string; referredBy?: string; lastMessageFromUs?: string }> {
+  try {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const [lead, last] = await Promise.all([
+      supabase.from('leads').select('name, project, referred_by').eq('id', leadId).maybeSingle(),
+      withLastMessage
+        ? supabase.from('lead_activities').select('details').eq('lead_id', leadId).eq('activity_type', 'Outgoing WhatsApp Message')
+          .gte('created_at', weekAgo).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        : null,
+    ])
+    return {
+      project: lead.data?.project?.trim() || undefined,
+      referredBy: lead.data?.referred_by?.trim() || undefined,
+      lastMessageFromUs: withoutName(last?.data?.details ?? '', lead.data?.name) || undefined,
+    }
+  } catch {
+    console.error('Could not read the lead for the WhatsApp bot')
+    return {}
+  }
+}
+
 export async function logLeadActivity(phone: string, action: string, details: string) {
   try {
     const canonicalPhone = canonicalPhoneNumber(phone)

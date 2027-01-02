@@ -52,6 +52,7 @@ function crmFixture(initialLeads, { candidateError = null } = {}) {
         eq(column, value) { filters.push(row => row[column] === value); return query },
         is(column, value) { filters.push(row => row[column] === value); return query },
         in(column, values) { filters.push(row => values.includes(row[column])); return query },
+        gte(column, value) { filters.push(row => row[column] >= value); return query },
         ilike(column, pattern) {
           assert.match(pattern, /^[%\d]+$/, 'Candidate queries must contain only digits and wildcards')
           const expression = new RegExp(pattern.replace(/%/g, '.*'), 'i')
@@ -134,6 +135,27 @@ test('Shabad context only fills blank WhatsApp leads and never changes qualifica
   assert.equal(tables.lead_activities[0].lead_id, 'a')
   assert.equal(tables.lead_activities[0].activity_type, 'Project Enquiry')
   assert.equal(tables.lead_activities[0].details, 'COLLABORATE COUNTY')
+})
+
+test('the smart bot sees our last message of this week without the customer\'s name', async () => {
+  const daysAgo = days => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+  const sent = (lead_id, days, details, activity_type = 'Outgoing WhatsApp Message') => ({ lead_id, created_at: daysAgo(days), activity_type, details })
+  const { whatsapp, tables } = crmFixture([
+    { ...lead('a', '+919876543210'), name: 'Ramesh K. Kumar', project: 'VAIBHAV COUNTY ', referred_by: ' Ravi ' },
+    { ...lead('b', '+919876543211'), name: 'రమేష్' },
+    { ...lead('c', '+919876543212'), name: null },
+    { ...lead('d', '+919876543213'), name: 'Ramesh' },
+  ])
+  tables.lead_activities.push(
+    sent('a', 2, 'An older offer'), sent('a', 1, '[offer] Hi Ramesh, RAMESH KUMAR garu! Rameshwaram Road plots, block K.'), sent('a', 0, 'My reply', 'Incoming WhatsApp message'),
+    sent('b', 1, 'నమస్తే రమేష్ గారు'), sent('c', 1, 'Hi there, see our plots'), sent('d', 8, 'Hi Ramesh'),
+  )
+  assert.deepEqual(await whatsapp.getLeadContext('a', true), {
+    project: 'VAIBHAV COUNTY', referredBy: 'Ravi', lastMessageFromUs: '[offer] Hi [name], [name] [name] garu! Rameshwaram Road plots, block K.',
+  })
+  const last = async id => (await whatsapp.getLeadContext(id, true)).lastMessageFromUs
+  assert.deepEqual([await last('b'), await last('c'), await last('d')], ['నమస్తే [name] గారు', 'Hi there, see our plots', undefined])
+  assert.equal((await whatsapp.getLeadContext('a')).lastMessageFromUs, undefined)
 })
 
 test('the first project picked in the bot fills only empty fields, and only on WhatsApp leads', async () => {
