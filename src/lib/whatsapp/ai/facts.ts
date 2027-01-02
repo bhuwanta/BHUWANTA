@@ -42,7 +42,9 @@ function countyFacts(): string[] {
     `Approvals: HMDA layout approval L.P. No. ${county.hmdaLpNumber}. TG RERA ${county.reraNumber} (check at ${county.reraPortalUrl}).`,
     `Plots: ${county.totalPlots} plots, ${county.minSqYds} to ${county.maxSqYds} sq yd.`,
     `Common sizes: ${COLLABORATE_COMMON_SIZES.map(s => `${s.sqYds} sq yd (${s.dimensions})`).join('; ')}.`,
-    `Features: ${COLLABORATE_AMENITIES.join('; ')}.`,
+    `Roads inside the layout: ${county.roadWidths} wide.`,
+    // The brochure's 100 ft road is 66 ft wide today, so the bot does not bring it up.
+    `Features: ${COLLABORATE_AMENITIES.filter(item => !item.includes("100'")).join('; ')}.`,
     `Approximate distances: ${COLLABORATE_DISTANCES.map(d => `${d.place} ${d.km} km`).join('; ')}.`,
   ]
 }

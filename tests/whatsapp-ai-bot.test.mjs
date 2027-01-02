@@ -21,7 +21,7 @@ const links = load('lib/project-links', { '@/lib/project-contact-visibility': lo
 const facts = load('lib/whatsapp/ai/facts', { '@/data/collaborateCounty': county, '@/lib/project-links': links })
 const guard = load('lib/whatsapp/ai/guard')
 const incoming = load('lib/whatsapp/ai/incoming', { './guard': guard })
-const { askBot, BOT_MODELS } = load('lib/whatsapp/ai/reply', {
+const { askBot, BOT_MODELS, tidyPoints } = load('lib/whatsapp/ai/reply', {
   '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming,
 })
 const { checkLimits, PER_MINUTE, PER_DAY, TOTAL_PER_DAY } = load('lib/whatsapp/ai/limits')
@@ -49,6 +49,11 @@ const answer = (reply, action = 'none', project = 'none') => ({ reply, action, p
 test('prices: the AI is never given one', () => {
   assert.equal(guard.mentionsMoney(facts.buildFacts(projects)), false)
   assert.doesNotMatch(facts.buildFacts(projects), /25,?999|price/i)
+})
+
+test('roads: the 100 ft road, 66 ft wide today, is not offered as a fact', () => {
+  assert.match(facts.buildFacts(projects), /Roads inside the layout: 60 ft, 40 ft and 33 ft wide\./)
+  assert.doesNotMatch(facts.buildFacts(projects), /100'|100 ft/)
 })
 
 test('prices: any amount of money in a reply is blocked, sizes and distances are not', () => {
@@ -125,10 +130,17 @@ test('a good answer passes through with its project', async () => {
   assert.equal(calls.length, 1)
 })
 
+test('points: missing facts are dropped and features stay at three', () => {
+  assert.equal(
+    tidyPoints('*Vaibhav County*\n\n• 📍 Location: Sadashivpet, Mumbai Highway\n• 📐 Plot sizes: Not specified\n• 🏡 Features: a, b, c, d, e\n\nWhich size, area, road, or day?'),
+    '*Vaibhav County*\n\n• 📍 Location: Sadashivpet, Mumbai Highway\n• 🏡 Features: a, b, c\n\nWhich size, area, road, or day?',
+  )
+})
+
 test('a promised call always comes with the button, and vacancies are never discussed', async () => {
   const { result } = await ask('yes', [answer('Great! Our team will call you soon.')])
   assert.equal(result.action, 'offer_callback')
-  assert.match(result.reply, /tap the button below/)
+  assert.match(result.reply, /👇 \*Yes, call me\*$/)
   const tapped = await ask('yes', [answer('Tap the button and we will call you.', 'offer_callback')])
   assert.equal(tapped.result.reply, 'Tap the button and we will call you.')
   for (const claim of ['Currently we do not have any openings.', 'There are no vacancies now.', 'Yes, we are hiring!']) assert.equal(problem(claim), 'talked about vacancies', claim)
