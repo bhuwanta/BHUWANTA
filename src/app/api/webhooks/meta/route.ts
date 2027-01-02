@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { fetchLeadData, fetchFormQuestions } from '@/lib/meta'
 import { ingestMetaLead } from '@/lib/meta-ingest'
+import { LOGIN_ENDED, reportLostLogin } from '@/lib/meta-login-alert'
 import { isValidMetaSignature } from '@/lib/meta-signature'
 
 export const dynamic = 'force-dynamic'
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
         const leadRes = await fetchLeadData(leadgenId, accessToken, questions)
         if (!leadRes.success || !leadRes.lead) {
           console.error(`[Meta Webhook] Failed to fetch lead ${leadgenId} from Meta: ${leadRes.error}`)
+          // The soonest we can know that this page's login ended: a real lead just could not be read
+          if (integration?.access_token && leadRes.errorCode === LOGIN_ENDED) await reportLostLogin(db, integration, leadRes.errorSubcode)
           continue
         }
 

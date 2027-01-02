@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { mailer as resend } from '@/lib/email/send';
 import { generateExcelBuffer, generateMasterExcelBuffer, generatePDFBuffer, formatLead } from '@/lib/reports/generator';
 import { buildReportDownloadUrl } from '@/lib/reports/token';
 import { sendSystemMonitoringAlert } from '@/lib/monitoring/alerts';
+import { checkFacebookLogins } from '@/lib/meta-forms-sync';
 import { finishReportLog, pruneReportLog, reportTag, startReportLog } from '@/lib/whatsapp/report-log';
 
 export const runtime = 'nodejs';
@@ -34,6 +35,9 @@ export async function GET(request: Request) {
     ) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // This job runs several times a day, so it also notices when a Facebook login has ended and emails an alert
+    after(checkFacebookLogins(supabase));
 
     const nowUtc = new Date();
 
