@@ -808,8 +808,8 @@ export default function LeadsClient({
             </button>
           )}
 
-          {canEdit && <MyPhone open={isPhoneOpen} onOpen={() => setIsPhoneOpen(true)} onClose={() => setIsPhoneOpen(false)} />}
           {canEdit && <DownloadApp />}
+          {canEdit && <MyPhone open={isPhoneOpen} onOpen={() => setIsPhoneOpen(true)} onClose={() => setIsPhoneOpen(false)} />}
 
           {canEditDetails && (
             <button
