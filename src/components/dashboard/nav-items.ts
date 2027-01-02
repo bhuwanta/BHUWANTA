@@ -13,7 +13,7 @@ export interface NavItem {
 export const navigation: NavItem[] = [
   { id: 'dashboard', name: 'Dashboard', href: '/crm', icon: LayoutDashboard },
   { id: 'leads', name: 'Leads', href: '/crm/leads', icon: Users },
-  { id: 'meta', name: 'Meta', href: '/crm/meta', icon: Megaphone },
+  { id: 'meta', name: 'Connect to Meta', href: '/crm/meta', icon: Megaphone },
   { id: 'bulk_sender', name: 'Bulk Sender', href: '/crm/bulk-sender', icon: Send },
   { id: 'projects', name: 'Projects', href: '/crm/projects', icon: Building2 },
   { id: 'reports', name: 'Reports', href: '/crm/reports', icon: LineChart },

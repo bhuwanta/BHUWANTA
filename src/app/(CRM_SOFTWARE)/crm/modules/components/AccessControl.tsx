@@ -12,7 +12,7 @@ const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
   { id: 'reports', label: 'Reports' },
   { id: 'receipts', label: 'Receipts' },
   { id: 'recordings', label: 'Call Recordings', hint: 'View: play recordings on the Leads page. Edit: also the Recordings menu, download and delete.' },
-  { id: 'meta', label: 'Meta' },
+  { id: 'meta', label: 'Connect to Meta' },
   { id: 'bulk_sender', label: 'Bulk Sender' },
   { id: 'modules', label: 'Modules' },
   { id: 'users', label: 'Users' },
