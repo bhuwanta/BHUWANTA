@@ -1465,7 +1465,7 @@ export default function LeadsClient({
                   {callButton(lead, 'md')}
                   <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 
-                    <div className="flex items-center gap-1 max-sm:ml-auto">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1 max-sm:ml-auto max-sm:justify-end">
                       {callsButton(lead, 'md')}
                       {notesButton(lead, 'md')}
                       {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
