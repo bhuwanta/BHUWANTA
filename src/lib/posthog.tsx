@@ -10,6 +10,11 @@ import type { PostHog } from 'posthog-js'
 let client: PostHog | null = null
 let loader: Promise<PostHog | null> | null = null
 
+// Staff screens show customers' names and numbers, and an invite address (/connect/meta?token=...) holds its secret key.
+// PostHog records page addresses and the text people click, so nothing from these pages goes to it.
+const PRIVATE_PAGES = /^\/(crm|connect)(\/|$)/i
+const onPrivatePage = () => PRIVATE_PAGES.test(window.location.pathname)
+
 function loadPostHog(): Promise<PostHog | null> {
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY
   if (!key) return Promise.resolve(null)
@@ -25,7 +30,7 @@ function loadPostHog(): Promise<PostHog | null> {
         disable_session_recording: true, // Sentry handles replays
         capture_dead_clicks: false, // Prevents loading external dead-clicks-autocapture.js script
         capture_heatmaps: false,
-
+        before_send: (event) => (onPrivatePage() ? null : event), // already running when someone moves here from a public page
       })
       client = posthog
       return posthog
@@ -47,6 +52,7 @@ function whenIdle(run: () => void): () => void {
 
 /** Captures an event, loading PostHog first if it has not loaded yet. */
 export function capturePostHogEvent(event: string, properties?: Record<string, unknown>) {
+  if (onPrivatePage()) return
   void loadPostHog().then((posthog) => posthog?.capture(event, properties))
 }
 

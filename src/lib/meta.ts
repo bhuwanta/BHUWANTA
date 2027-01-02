@@ -112,7 +112,8 @@ export async function exchangeCodeForPermanentPageTokens(
     const accountsUrl = `${META_BASE_URL}/me/accounts?fields=id,name,access_token,category,tasks,followers_count&access_token=${longLivedUserToken}`;
     const step3Res = await fetch(accountsUrl);
     const step3Data = await step3Res.json();
-    console.log('[Meta OAuth] Accounts response:', JSON.stringify(step3Data));
+    // Only the count: the answer holds each Page's access token, which must never reach the server log
+    console.log(`[Meta OAuth] Pages returned: ${step3Data.data?.length ?? 0}`, step3Data.error?.message || '');
 
     let pages: MetaPageAccount[] = step3Data.data || [];
 
@@ -123,7 +124,7 @@ export async function exchangeCodeForPermanentPageTokens(
         const bizUrl = `${META_BASE_URL}/me/businesses?fields=id,name,owned_pages{id,name,access_token,category,tasks,followers_count},client_pages{id,name,access_token,category,tasks,followers_count}&access_token=${longLivedUserToken}`;
         const bizRes = await fetch(bizUrl);
         const bizData = await bizRes.json();
-        console.log('[Meta OAuth] Businesses response:', JSON.stringify(bizData));
+        console.log(`[Meta OAuth] Businesses returned: ${bizData.data?.length ?? 0}`, bizData.error?.message || '');
 
         if (bizData.data && Array.isArray(bizData.data)) {
           for (const biz of bizData.data) {
