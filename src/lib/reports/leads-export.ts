@@ -208,11 +208,14 @@ export function generateLeadsPDF(
       activeColumns.map(col => col.getValue(lead, idx))
     );
 
-    // Map alignment per column
+    // Map alignment and a fixed share of the page width per column. Left to itself, the table gives one long
+    // link in the notes most of the page and squeezes the rest, which can use a whole page for each lead.
     const columnStyles: Record<number, any> = {};
+    const totalWidth = activeColumns.reduce((sum, col) => sum + (col.minWidth || 80), 0);
     activeColumns.forEach((col, idx) => {
       columnStyles[idx] = {
         halign: col.align || 'left',
+        cellWidth: ((col.minWidth || 80) / totalWidth) * 761,
       };
     });
 
