@@ -709,17 +709,21 @@ export default function LeadsClient({
     sortOrder
   })
 
-  /** Ids of every lead matching the filters, over all pages, in the order shown */
-  const loadListIds = async () => {
-    const ids: string[] = []
-    for (let page = 1; ids.length < totalLeadsCount; page++) {
-      const { data } = await getLeads(page, 1000, currentFilters())
+  /** Every lead matching the filters, over all pages, in the order shown. Fails rather than returning only a part. */
+  const loadList = async (): Promise<any[]> => {
+    const all = new Map<string, any>()
+    let total = totalLeadsCount
+    for (let page = 1; all.size < total; page++) {
+      const { data, count } = await getLeads(page, 500, currentFilters())
       if (!data?.length) break
-      ids.push(...data.map((l: any) => l.id))
+      // A lead that arrives meanwhile moves the others along, so one can come twice
+      data.forEach((l: any) => all.set(l.id, l))
+      total = count
     }
-    if (ids.length < totalLeadsCount) throw new Error('The list did not load completely')
-    return ids
+    if (all.size < total) throw new Error('The list did not load completely')
+    return [...all.values()]
   }
+  const loadListIds = async () => (await loadList()).map((l) => l.id)
 
   // Fetch leads on filter/page change
   useEffect(() => {
@@ -1878,6 +1882,8 @@ export default function LeadsClient({
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         leads={filteredLeads}
+        listCount={totalLeadsCount}
+        loadList={loadList}
         selectedLeadIds={selectedLeadIds}
         activeFiltersSummary={
           [

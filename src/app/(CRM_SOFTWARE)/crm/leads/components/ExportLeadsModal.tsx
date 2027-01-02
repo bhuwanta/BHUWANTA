@@ -26,7 +26,12 @@ import {
 interface ExportLeadsModalProps {
   isOpen: boolean
   onClose: () => void
+  /** The leads on the page being looked at. Ticked leads are always among these. */
   leads: any[]
+  /** How many leads match the filters, over all pages */
+  listCount: number
+  /** Loads every lead matching the filters, over all pages */
+  loadList: () => Promise<any[]>
   selectedLeadIds?: string[]
   activeFiltersSummary?: string
 }
@@ -35,6 +40,8 @@ export default function ExportLeadsModal({
   isOpen,
   onClose,
   leads,
+  listCount,
+  loadList,
   selectedLeadIds = [],
   activeFiltersSummary = ''
 }: ExportLeadsModalProps) {
@@ -77,10 +84,11 @@ export default function ExportLeadsModal({
 
   if (!isOpen) return null
 
-  // Determine target leads based on scope
-  const targetLeads = scope === 'selected' && selectedLeadIds.length > 0
+  // Ticked leads are on this page; everything else is loaded when Export is clicked
+  const selectedLeads = scope === 'selected' && selectedLeadIds.length > 0
     ? leads.filter(l => selectedLeadIds.includes(l.id))
-    : leads
+    : null
+  const targetCount = selectedLeads ? selectedLeads.length : listCount
 
   const toggleColumn = (key: string) => {
     setSelectedColumnKeys(prev => 
@@ -106,7 +114,7 @@ export default function ExportLeadsModal({
       toast.error('Please select at least one column to export')
       return
     }
-    if (targetLeads.length === 0) {
+    if (targetCount === 0) {
       toast.error('No leads to export in the selected scope')
       return
     }
@@ -115,6 +123,7 @@ export default function ExportLeadsModal({
     setIsExporting(true)
 
     try {
+      const targetLeads = selectedLeads ?? await loadList()
       const dateStr = new Date().toISOString().split('T')[0]
       const filePrefix = `bhuwanta_leads_${dateStr}`
 
@@ -167,7 +176,7 @@ export default function ExportLeadsModal({
                 Export CRM Leads
               </h3>
               <p className="text-[11px] text-[#94a3b8]">
-                {targetLeads.length} lead{targetLeads.length === 1 ? '' : 's'} ready for export
+                {targetCount} lead{targetCount === 1 ? '' : 's'} ready for export
                 {activeFiltersSummary ? ` • ${activeFiltersSummary}` : ''}
               </p>
             </div>
@@ -224,7 +233,7 @@ export default function ExportLeadsModal({
                     <span>All Filtered Leads</span>
                   </div>
                   <span className="text-xs font-mono bg-slate-100 text-[#0f1d33] px-2 py-0.5 rounded-full font-bold">
-                    {leads.length}
+                    {listCount}
                   </span>
                 </button>
               </div>
@@ -404,7 +413,7 @@ export default function ExportLeadsModal({
         {/* Sticky Modal Footer */}
         <div className="px-5 sm:px-6 py-3.5 bg-[#f8fafc] border-t border-[#e2e8f0] flex items-center justify-between shrink-0">
           <div className="text-[11px] text-[#64748b]">
-            Target: <strong className="text-[#0f1d33] font-semibold">{targetLeads.length} leads</strong> • Format:{' '}
+            Target: <strong className="text-[#0f1d33] font-semibold">{targetCount} leads</strong> • Format:{' '}
             <strong className="text-[#0f1d33] font-semibold uppercase">{format}</strong>
           </div>
 
@@ -419,7 +428,7 @@ export default function ExportLeadsModal({
             </button>
             <button
               type="button"
-              disabled={isExporting || selectedColumnKeys.length === 0 || targetLeads.length === 0}
+              disabled={isExporting || selectedColumnKeys.length === 0 || targetCount === 0}
               onClick={handleExport}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#002935] hover:bg-[#003847] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
             >
@@ -429,7 +438,7 @@ export default function ExportLeadsModal({
                 <Download className="w-3.5 h-3.5 text-[#c4a55a]" />
               )}
               <span>
-                Export {format.toUpperCase()} ({targetLeads.length})
+                {isExporting ? 'Exporting' : 'Export'} {format.toUpperCase()} ({targetCount})
               </span>
             </button>
           </div>
