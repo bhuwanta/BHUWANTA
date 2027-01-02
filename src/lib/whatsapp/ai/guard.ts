@@ -55,6 +55,44 @@ function badClaim(reply: string): string | null {
   return null
 }
 
+/**
+ * The reply says that we will call or contact them. Sales is only told when the customer taps the button, so this is
+ * true only next to it. English, and Telugu and Hindi in both scripts.
+ */
+const CALL_PROMISE = new RegExp([
+  "\\b(?:will|'ll|’ll)\\s+(?:call|phone|ring|contact|reach|get back|get in touch)",
+  '\\b(?:call|phone|contact|sampradi\\w*)\\s+(?:back\\s+)?(?:ch[ei]e?s?th?a+(?:ru|mu|m|nu|ra)?)\\b',
+  '\\b(?:call|phone|contact|sampark)\\s+(?:back\\s+)?kar(?:e?n?ge|e?gi|e?ga|enge|engi|unga|ungi)\\b',
+  '(?:కాల్|ఫోన్|కాంటాక్ట్)(?:\\s*బ్యాక్)?\\s*చేస్తా|సంప్రదిస్తా',
+  '(?:कॉल|फ़ोन|फोन|संपर्क|सम्पर्क)(?:\\s*बैक)?\\s*कर(?:ें|े)?ग',
+].join('|'), 'iu')
+export const promisesCall = (text: string) => CALL_PROMISE.test(text)
+
+/** Takes out the sentences that promise a call, for replies that cannot carry the button (a file or the list follows). */
+export const dropCallPromise = (reply: string) => reply.split('\n')
+  .map(line => line.split(/(?<=[.!?।])\s+/).filter(sentence => !promisesCall(sentence)).join(' '))
+  .join('\n').replace(/\n{3,}/g, '\n\n').trim()
+
+/** The reply is in another script than the customer's: English for a Telugu message, or Telugu letters for "ekkada undi". */
+export function wrongScript(message: string, earlier: string, reply: string): boolean {
+  if (/\b(?:telugu|hindi|english)\b|తెలుగు|हिंदी|हिन्दी/i.test(`${message} ${earlier}`)) return false // they may have asked for a language
+  return [/\p{Script=Telugu}/u, /\p{Script=Devanagari}/u].some(script =>
+    script.test(message) ? !script.test(reply) : script.test(reply) && !script.test(earlier))
+}
+
+/**
+ * Approvals and loans belong to a project. "Our projects are RERA approved" or "every project" without a name would
+ * cover ones that may not be, so it is not sent. Questions and "some of our projects" are fine.
+ */
+function approvesEverything(reply: string, facts: string): boolean {
+  const names = [...facts.matchAll(/^## (.+)$/gm)].map(([, name]) => name.toLowerCase())
+  return reply.split(/(?<=[.!?।])\s+|\n+/).some(sentence =>
+    /\b(?:rera|hmda|dtcp|loans?)\b|రెరా|లోన్|रेरा|लोन/iu.test(sentence)
+    && /\bprojects\b|\b(?:all|every|each|prati|anni|sabhi|saare|har)\b.*\bproject|(?:అన్ని|ప్రతి).*ప్రాజెక్ట|ప్రాజెక్ట\S*లు|(?:सभी|सारे|हर).*प्रोजेक्ट/iu.test(sentence)
+    && !/\?\s*$|\b(?:some|konni|kuch)\b|కొన్ని|कुछ/iu.test(sentence) && !DENIAL.test(sentence)
+    && !names.some(name => sentence.toLowerCase().includes(name)))
+}
+
 export interface GuardInput {
   reply: string
   /** The facts the AI was given. */
@@ -72,6 +110,7 @@ export function replyProblem({ reply, facts }: GuardInput): string | null {
   if (/\b(?:we|there|bhuwanta|currently)\b[^.!?\n]*\b(?:have|has|are|is|aren't|isn't|no)\b[^.!?\n]*\b(?:openings?|vacanc(?:y|ies)|hiring)\b/i.test(reply)) return 'talked about vacancies'
   const claim = badClaim(reply)
   if (claim) return `blocked claim: ${claim}`
+  if (approvesEverything(reply, facts)) return 'approval or loan claim without a project name'
 
   if (mentionsMoney(reply)) return 'mentions a price'
 

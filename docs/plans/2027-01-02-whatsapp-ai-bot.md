@@ -14,12 +14,12 @@ The menu stays. It is the backup whenever the AI cannot answer.
 1. A customer sends a message. Menu taps (brochure, layout, location, callback) keep working as they do now, without AI.
 2. A typed message goes to Gemini with the facts about projects on sale, the rules and the last 8 messages. If Gemini cannot answer, Groq is asked.
 3. The AI returns a reply and at most one action: send a file, show the projects or offer a call.
-4. Code checks the reply. If it breaks a rule, the next model tries. If all of them fail, the customer gets a safe fixed reply.
+4. Code checks the reply, including its script (Telugu, Hindi or English letters) and that it promises a call only beside the "Yes, call me" button. If it breaks a rule, the next model tries. If all of them fail, the customer gets a safe fixed reply.
 5. If both are down, slow (25 seconds in total), out of quota or without a key, the ordinary menu is shown.
 
 Project facts come live from Sanity, so switching a project on or off there does the same in the bot, usually within a minute. Prices are never given to the AI.
 
-**Models, tried in this order:** Gemini `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`, then Groq `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` and `openai/gpt-oss-20b`. Each has its own limit, so the next one takes over when one runs out. A service without a key is skipped.
+**Models, tried in this order:** Gemini `gemini-3.5-flash-lite`, then Groq `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` and `openai/gpt-oss-20b`, then Gemini `gemini-3.1-flash-lite`, which was the weakest in our Telugu and Hindi test. Each has its own limit, so the next one takes over when one runs out. A service without a key is skipped.
 
 **One API key per service.** Google counts limits per project and Groq per account, so more keys would not add requests, and [Groq's usage policy](https://console.groq.com/docs/legal/ai-policy) forbids using several accounts to get around them. To answer more customers, upgrade a plan.
 

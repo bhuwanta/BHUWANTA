@@ -246,15 +246,16 @@ test('Groq key: checked before saving, stored encrypted, used at once, and never
   assert.equal((await b.key.getBotKeys()).groq, 'test', 'an unreadable key falls back to the server settings')
 })
 
-test('Gemini answers first, then Groq, then the menu bot, and Gemini returns by itself', async () => {
+test('Gemini answers first, then Groq, then the weaker Gemini model, then the menu bot, and Gemini returns by itself', async () => {
   const b = bot({ gemini: 'g' })
   b.google = [say('From Gemini.')]
   assert.match((await b.send('where is the site?'))[0].text.body, /^From Gemini/)
   b.groq = [say('From Groq.')]
   assert.equal((await b.send('approved?'))[0].text.body, 'From Groq.')
-  assert.deepEqual(b.asked.map(a => a.model), ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'openai/gpt-oss-120b'])
+  assert.deepEqual(b.asked.map(a => a.model), ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'openai/gpt-oss-120b'])
   assert.ok(isList((await b.send('details'))[0]), 'nobody left: menu bot')
   b.google = [503, say('Second Gemini model.')]
+  b.groq = [429, 429, 429]
   assert.equal((await b.send('roads?'))[0].text.body, 'Second Gemini model.')
 })
 
@@ -272,11 +273,12 @@ test('a refused Gemini key goes straight to Groq; Gemini alone also works', asyn
 test('Gemini quota: the bot counts its answers, and Google saying the day is over shows none left', async () => {
   const b = bot({ gemini: 'g' })
   b.google = [say('Okay.'), 'day over', say('Okay.')]
+  b.groq = [500, 500, 500]
   await b.send('one')
   await b.send('two')
-  const [first, second, groq] = await b.quota.getQuota()
+  const [first, groq, , , second] = await b.quota.getQuota()
   assert.deepEqual([first.requests, second.requests], [{ used: 1, limit: 500, left: 0 }, { used: 1, limit: 500, left: 499 }])
-  assert.deepEqual([groq.provider, groq.requests], ['groq', null])
+  assert.deepEqual([groq.provider, groq.requests.left], ['groq', 0])
   b.store.set(b.quota.googleDay().key, { 'gemini-3.5-flash-lite': 620 })
   assert.deepEqual((await b.quota.getQuota())[0].requests, { used: 620, limit: null, left: null }, 'a paid plan allows more than we know')
   // Midnight US Pacific is 1:30 pm in India in winter and 12:30 pm in summer.

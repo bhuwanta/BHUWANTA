@@ -239,3 +239,37 @@ test('origin: the AI is told the project, ad or last message, without private nu
   assert.equal(incoming.describeOrigin({ enquiredProject: 'Not Sure' }), '')
   assert.equal(incoming.describeOrigin({}), '')
 })
+
+test('a promised call always comes with the button, in every language', async () => {
+  const promises = ['Our team will call you soon.', 'మా సేల్స్ టీమ్ మీకు కాల్ చేస్తారు.', 'మా బృందం మిమ్మల్ని సంప్రదిస్తారు.', 'Maa team meeku call chestaru.', 'हमारी टीम आपको कॉल करेगी।', 'हम आपसे संपर्क करेंगे।', 'Hamari team aapko call karegi.', 'Hum aapse sampark karenge.']
+  for (const text of promises) assert.equal(guard.promisesCall(text), true, text)
+  for (const text of ['Meeku call kavala?', 'Please tap to get a call.', 'Call karna hai?', 'కాల్ కోసం బటన్ ట్యాప్ చేయండి.', 'Layout pampistunnanu.']) assert.equal(guard.promisesCall(text), false, text)
+  const { result: plain } = await ask('visit eppudu?', [answer('Maa team meeku call chestaru.')])
+  assert.equal(plain.action, 'offer_callback')
+  assert.match(plain.reply, /Yes, call me/)
+  const { result: file } = await ask('layout pampandi', [answer('Sending it now. Our team will call you.', 'send_brochure', 'Collaborate County')])
+  assert.deepEqual([file.action, file.reply], ['send_brochure', 'Sending it now.'])
+  const { result: next } = await ask('layout pampandi', [answer('Our team will call you.', 'send_brochure', 'Collaborate County'), answer('Pampistunnanu.', 'send_brochure', 'Collaborate County')])
+  assert.equal(next.reply, 'Pampistunnanu.')
+})
+
+test('a reply in the wrong script goes to the next model, and is still sent when nobody does better', async () => {
+  const telugu = 'ఇది షాబాద్‌లో ఉంది.'
+  assert.equal((await ask('ఎక్కడ ఉంది?', [answer('It is in Shabad.'), answer(telugu)])).result.reply, telugu)
+  assert.equal((await ask('ekkada undi?', [answer(telugu), answer('Shabad lo undi.')])).result.reply, 'Shabad lo undi.')
+  const { result, calls } = await ask('ఎక్కడ ఉంది?', [answer('It is in Shabad.'), 429, 429])
+  assert.deepEqual([result.reply, result.model, calls.length], ['It is in Shabad.', GROQ_MODELS[0], 3])
+  assert.equal((await ask('reply in Telugu please', [answer(telugu)])).calls.length, 1)
+  assert.equal((await ask('sare', [answer(telugu)], [{ from: 'customer', text: 'ఎక్కడ ఉంది?' }])).calls.length, 1)
+})
+
+test('approvals and loans are never claimed for all projects at once', () => {
+  for (const text of [
+    'Yes, our projects have RERA approval and bank loans are available.', 'Yes, mana prati project RERA approved undi.', 'All our projects are HMDA approved.',
+    'మా అన్ని ప్రాజెక్టులకు రెరా అనుమతి ఉంది.', 'हमारे सभी प्रोजेक्ट रेरा अप्रूव्ड हैं।',
+  ]) assert.match(problem(text) ?? '', /without a project name/, text)
+  for (const text of [
+    'Collaborate County and Vaibhav County projects are RERA approved.', 'Not all projects are RERA approved.', 'Some of our projects are RERA approved.',
+    'Yes, it is RERA approved.', 'Which of our projects do you want the RERA number for?', 'Ee project RERA approved undi.',
+  ]) assert.equal(problem(text), null, text)
+})

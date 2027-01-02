@@ -210,7 +210,7 @@ export default function SmartBot({ initialEnabled, keys: initialKeys, quota: ini
       </div>
 
       <ul className="text-sm text-[#5a6a82] mb-4 space-y-1.5 list-disc pl-5">
-        <li><b className="text-[#0f1d33]">On:</b> AI answers questions in English, Telugu and Hindi. Gemini answers first, then Groq when Gemini runs out, then the menu bot. It switches by itself.</li>
+        <li><b className="text-[#0f1d33]">On:</b> AI answers questions in English, Telugu and Hindi. It tries the AI models below from top to bottom. When none can answer, the menu bot does. It switches by itself.</li>
         <li><b className="text-[#0f1d33]">Off:</b> only the menu bot answers.</li>
       </ul>
 

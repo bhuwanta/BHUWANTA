@@ -1,6 +1,6 @@
 import { displayProjectName } from '@/lib/project-links'
 import { buildFacts, type BotFactsProject } from './facts'
-import { asksPrice, hidePrivate, replyProblem, wantsToStop } from './guard'
+import { asksPrice, dropCallPromise, hidePrivate, promisesCall, replyProblem, wantsToStop, wrongScript } from './guard'
 import { describeOrigin, type CustomerOrigin } from './incoming'
 import { BOT_MODELS, chatRequest, isDayUsedUp, isKeyRefused, type BotKeys, type Provider } from './providers'
 
@@ -43,7 +43,9 @@ const hasWebsite = (text: string) => /(?<!@)\bbhuwanta\.com/i.test(text)
 const RULES = `You are the WhatsApp assistant of Bhuwanta Developers, a plot company in Hyderabad. You chat with people asking about plots.
 
 How to write:
-- Reply in the customer's language and script. Telugu or Hindi typed in English letters gets the same style back. Use simple everyday words.
+- Language comes first. Look only at the customer's last message and answer in that same language and script, also for short, yes/no, RERA, loan and price questions. Telugu typed in English letters ("vastunda", "kavali", "pampandi") gets Telugu in English letters. Hindi typed in English letters ("chahiye", "kab", "hai") gets Hindi in English letters. Telugu script gets Telugu script. Hindi script gets Hindi script. English words such as RERA, loan, plot or layout inside such a message don't make it English. Use simple everyday words and correct, natural sentences.
+- Don't repeat the customer's question back to them. Don't introduce yourself unless asked. Keep the whole reply under 600 characters.
+- When you send a file: one short sentence that you are sending it, and nothing else.
 - Simple questions: 1 to 3 short sentences, like a helpful person on WhatsApp. Use *single asterisks* for bold, no markdown headings, tables or links in brackets.
 - Project details, or any answer with three or more facts: use points, never one long paragraph. The project name in bold on the first line, then an empty line, then 4 to 6 points. Each point is on its own line, starts with "• ", and is under 12 words. Pick the most useful facts (location, approvals, plot sizes, roads) and at most three features. If a fact is not given, leave that point out; never write "not specified". Then an empty line and one short question. Like this, with the labels and the question also in the customer's language and script:
 *Project name*
@@ -55,6 +57,7 @@ How to write:
 • 🏡 Features: ...
 
 Which plot size are you looking for?
+- If they ask about "this plot", "it", approvals, a loan or a visit without naming a project, and the chat and the notes don't show which one, don't guess. Ask which project, naming the ones on sale. Approvals and loans differ by project: state them for a project by name, never for "all" or "every" project at once. A question about a plot size or an area is different: show the project that fits.
 - Yes/no questions: start with a clear yes or no in a sentence, then the proof.
 - Give approval numbers only when they ask about approvals, RERA or HMDA.
 - Answer the question first. Then, if useful, ask one short question (plot size, area, or visit day).
@@ -76,10 +79,11 @@ Facts:
 
 action (pick one):
 - send_brochure, send_layout, send_location: the customer asked for that file or map, and the project lists it. Say you are sending it. Never say you are sending something without choosing the action.
-- offer_callback: the customer wants a call, a site visit, a price, a discount or a booking, or you don't have the answer. This shows a "Yes, call me" button. Ask them to tap it. Never say a call or visit is arranged or that we will arrange it; say the team will call to confirm. We already have their WhatsApp number, so never ask for a phone number, contact details or ID.
+- offer_callback: the customer wants a call, a site visit, a price, a discount or a booking, or you don't have the answer. This shows a "Yes, call me" button. Ask them to tap it. Never say a call or visit is arranged or that we will arrange it; say the team will call to confirm after they tap. With any other action, never say that anyone will call, in any language. We already have their WhatsApp number, so never ask for a phone number, contact details or ID.
 - show_projects: the customer wants to see the project list, or asked for a file without saying which project and it is not clear from the chat.
 - none: anything else.
-project: the project the message or action is about, or "${NO_PROJECT}".`
+project: the project the message or action is about, or "${NO_PROJECT}".
+language: decide this first, from the customer's last message. The reply must be in it.`
 
 /** Tidies the points: drops one that only says the fact is missing, and keeps the features to three. */
 export function tidyPoints(reply: string): string {
@@ -100,8 +104,10 @@ function schema(projectNames: string[]) {
       schema: {
         type: 'object',
         additionalProperties: false,
-        required: ['reply', 'action', 'project'],
+        required: ['language', 'reply', 'action', 'project'],
         properties: {
+          // First, so that the AI settles the language before it writes.
+          language: { type: 'string', enum: ['English', 'Telugu in English letters', 'Telugu script', 'Hindi in English letters', 'Hindi script', 'Other'] },
           reply: { type: 'string' },
           action: { type: 'string', enum: [...BOT_ACTIONS] },
           project: { type: 'string', enum: [...projectNames, NO_PROJECT] },
@@ -134,6 +140,8 @@ export async function askBot({ message, history, projects, origin = {}, keys, mo
   const problems: string[] = []
   let tokens = 0
   let blocked = false
+  /** A good answer in the wrong script: sent only when no other model does better. */
+  let spare: BotReply | null = null
   const done = (result: Pick<BotReply, 'ok' | 'reply' | 'action' | 'project' | 'model'>): BotReply =>
     ({ ...result, problems, tokens, ms: Date.now() - started })
   const giveUp = () => done({ ok: false, reply: '', action: 'show_projects', project: null, model: null })
@@ -199,20 +207,31 @@ export async function askBot({ message, history, projects, origin = {}, keys, mo
 
       // A price question always ends with the website and a way to reach the company, whatever the AI chose.
       const price = asksPrice(text)
-      // Sales is told only when the customer taps the button, so a reply that says "we will call" must show it and say so.
-      const promisesCall = /\b(?:will|'ll|’ll)\s+(?:call|contact|reach|get back|get in touch)/i.test(raw.reply)
-      const action = raw.action === 'none' && (price || promisesCall) ? 'offer_callback' : raw.action
-      const needsTap = action === 'offer_callback' && !/\btap|button|బటన్|बटन|ట్యాప్|टैप/iu.test(raw.reply)
+      // Sales is told only when the customer taps the button, so a reply that says "we will call" must show it and say
+      // so. A file or the project list comes without that button: there the promise is taken out.
+      const action = raw.action === 'none' && (price || promisesCall(raw.reply)) ? 'offer_callback' : raw.action
+      const words = action === 'offer_callback' ? raw.reply : dropCallPromise(raw.reply)
+      if (!words) {
+        problems.push(`${model}: only promised a call`)
+        blocked = true
+        continue
+      }
+      const needsTap = action === 'offer_callback' && !/\btap|button|బటన్|बटन|ట్యాప్|टैप/iu.test(words)
       const reply = [
-        tidyPoints(raw.reply),
+        tidyPoints(words),
         needsTap && '👇 *Yes, call me*', // the button's own label, so it suits a reply in any language
-        price && !hasWebsite(raw.reply) && WEBSITE,
+        price && !hasWebsite(words) && WEBSITE,
       ].filter(Boolean).join('\n\n')
-      return done({ ok: true, reply, action, project: project?.name ?? null, model })
+      const result = done({ ok: true, reply, action, project: project?.name ?? null, model })
+      if (!wrongScript(text, recent.filter(t => t.from === 'customer').map(t => t.text).join(' '), words)) return result
+      problems.push(`${model}: wrong language`)
+      spare ??= result
     } catch (error) {
       problems.push(`${model}: ${error instanceof Error ? error.name === 'TimeoutError' ? 'timed out' : error.message : 'failed'}`)
     }
   }
+
+  if (spare) return { ...spare, ms: Date.now() - started, tokens }
 
   // The AI answered but every answer broke a rule: say something safe and true rather than nothing.
   if (blocked) {
