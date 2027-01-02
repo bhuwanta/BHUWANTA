@@ -13,7 +13,8 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https
 globalThis.window = dom.window
 globalThis.document = dom.window.document
 globalThis.HTMLElement = dom.window.HTMLElement
-globalThis.navigator = dom.window.navigator
+// Node 21 and later have their own read-only navigator, so a plain assignment throws.
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true })
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const React = require('react')
 const { act } = React
@@ -244,7 +245,8 @@ test('cached OTP-off cannot expose documents until current configuration is conf
   config.isOtpEnabled = true
   await act(async () => root.render(React.createElement(DownloadPopup, { ...props })))
   assert.ok(container.querySelector('form'))
-  assert.equal(container.querySelector('a'), null)
+  // The form links to the privacy policy; no document may be linked yet.
+  assert.equal(container.querySelectorAll('a:not([href="/policies"])').length, 0)
   assert.deepEqual(calls.sms, [])
 })
 
