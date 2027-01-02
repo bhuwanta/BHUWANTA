@@ -288,7 +288,7 @@ export default function LeadsClient({
   const isExportingCsvRef = useRef(false)
   
   // Sort State
-  type SortField = 'last_active_at' | 'name' | 'phone' | 'source_page' | 'status'
+  type SortField = 'last_active_at' | 'name' | 'source_page' | 'status'
   const [sortField, setSortField] = useState<SortField>('last_active_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
@@ -1209,10 +1209,7 @@ export default function LeadsClient({
                   <div className="flex items-center">Date <SortIcon field="last_active_at" /></div>
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
-                  <div className="flex items-center">Name <SortIcon field="name" /></div>
-                </th>
-                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('phone')}>
-                  <div className="flex items-center">Contact <SortIcon field="phone" /></div>
+                  <div className="flex items-center">Name / Contact <SortIcon field="name" /></div>
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('source_page')}>
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
@@ -1254,12 +1251,10 @@ export default function LeadsClient({
                           </span>
                         )}
                       </div>
+                      <div className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-[#0f1d33]">{lead.phone || '-'}</div>
+                      {lead.email && <div className="max-w-[220px] truncate text-xs text-[#5a6a82]" title={lead.email}>{lead.email}</div>}
                       {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
                       {assignedTo[lead.id] && <div className="mt-0.5 max-w-[180px] break-words text-xs font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="text-[#0f1d33] whitespace-nowrap">{lead.phone || '-'}</div>
-                      <div className="text-xs text-[#5a6a82] break-all max-w-[150px]">{lead.email}</div>
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">
@@ -1348,7 +1343,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={(showActions ? 8 : 7) - (ownLeadsOnly ? 1 : 0)} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={(showActions ? 7 : 6) - (ownLeadsOnly ? 1 : 0)} className="px-6 py-8 text-center text-[#5a6a82]">
                     {ownLeadsOnly ? 'No leads here yet. Leads assigned to you show on this page.' : 'No leads found.'}
                   </td>
                 </tr>
