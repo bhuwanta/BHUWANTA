@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, NotebookPen, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -10,9 +10,12 @@ import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
 import CallDialog from '@/components/calls/CallDialog'
 import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
+import LeadNotesDialog from '@/components/LeadNotesDialog'
 import MyPhone from '@/components/calls/MyPhone'
 import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
+import { getNoteSummaries } from './note-actions'
+import { noteDateTime, type LeadNoteSummary } from '@/lib/lead-notes'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
 import { leadInteractions } from '@/lib/lead-activity'
@@ -407,6 +410,16 @@ export default function LeadsClient({
   }, [leadIdsOnScreen])
   useEffect(() => { loadCallSummaries() }, [loadCallSummaries])
 
+  // Notes of the leads on screen: how many, and the newest one
+  const [noteSummaries, setNoteSummaries] = useState<Record<string, LeadNoteSummary>>({})
+  const [notesLead, setNotesLead] = useState<any>(null)
+  const loadNoteSummaries = useCallback(async () => {
+    if (!leadIdsOnScreen) { setNoteSummaries({}); return }
+    try { setNoteSummaries(await getNoteSummaries(leadIdsOnScreen.split(','))) } catch { /* the list still works without counts */ }
+  }, [leadIdsOnScreen])
+  useEffect(() => { loadNoteSummaries() }, [loadNoteSummaries])
+  const closeNotes = useCallback(() => setNotesLead(null), [])
+
   // Who has the leads on screen
   useEffect(() => {
     if (ownLeadsOnly || !leadIdsOnScreen) return
@@ -417,7 +430,7 @@ export default function LeadsClient({
 
   const applyFollowUp = (leadId: string, state: { follow_up_at: string | null; follow_up_note: string | null }) =>
     setLeads((current) => current.map((l: any) => (l.id === leadId ? { ...l, ...state } : l)))
-  const closeCall = useCallback(() => { setCallLead(null); loadCallSummaries() }, [loadCallSummaries])
+  const closeCall = useCallback(() => { setCallLead(null); loadCallSummaries(); loadNoteSummaries() }, [loadCallSummaries, loadNoteSummaries])
   const closeCalls = useCallback(() => setCallsLead(null), [])
   const callsLeadId = callsLead?.id
   const loadLeadCalls = useCallback(() => getLeadCalls(callsLeadId), [callsLeadId])
@@ -447,12 +460,27 @@ export default function LeadsClient({
         className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border text-xs font-semibold transition-colors ${size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'} ${s.needsNote ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-[#d6e0ee] bg-[#f3f6fb] text-[#1e3a5f] hover:bg-[#e8ecf2]'}`}
       >
         {play ? <Play className="h-3.5 w-3.5 shrink-0" /> : <Phone className="h-3.5 w-3.5 shrink-0" />}
-        {s.needsNote ? 'Add note' : play ? `Play (${s.recordings})` : `Calls (${s.calls})`}
+        {s.needsNote ? 'Add call note' : play ? `Play (${s.recordings})` : `Calls (${s.calls})`}
       </button>
     )
   }
 
-  const showActions = canEdit || canListen || canViewWhatsapp
+  /** Every lead has it. With notes it shows how many, and the newest one on hover. */
+  const notesButton = (lead: any, size: 'sm' | 'md') => {
+    const s = noteSummaries[lead.id]
+    return (
+      <button
+        type="button"
+        onClick={() => setNotesLead(lead)}
+        title={s ? `${s.latest.text}\n${s.latest.by}, ${noteDateTime(s.latest.at)}` : canEdit ? 'Add a note' : 'Notes'}
+        aria-label={`Notes of ${lead.name || 'this lead'}${s ? ` (${s.count})` : ''}`}
+        className={`inline-flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border text-xs font-semibold transition-colors ${size === 'md' ? 'min-h-10 px-3' : 'min-h-[30px] px-2.5'} ${s ? 'border-[#c4a55a]/40 bg-[#c4a55a]/10 text-[#7a6023] hover:bg-[#c4a55a]/20' : 'border-[#d6e0ee] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8]'}`}
+      >
+        <NotebookPen className="h-3.5 w-3.5 shrink-0" /> {s ? `Notes (${s.count})` : 'Notes'}
+      </button>
+    )
+  }
+
 
   const openWhatsappHistory = async (lead: any) => {
     setWhatsappLead(lead)
@@ -1217,9 +1245,7 @@ export default function LeadsClient({
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('status')}>
                   <div className="flex items-center">Status / Follow up <SortIcon field="status" /></div>
                 </th>
-                {showActions && (
-                  <th className="bg-[#f7f8fa] px-3 py-2 font-medium text-right">Actions</th>
-                )}
+                <th className="bg-[#f7f8fa] px-3 py-2 font-medium text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e8ecf2]">
@@ -1305,10 +1331,10 @@ export default function LeadsClient({
                         <FollowUpButton lead={lead} canEdit={canEdit} onClick={() => setFollowUpLead(lead)} />
                       </div>
                     </td>
-                    {showActions && (
                       <td className="px-3 py-2 text-right">
                         <div className="flex items-center justify-end space-x-3">
                           {callsButton(lead, 'sm')}
+                          {notesButton(lead, 'sm')}
                           {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                             <button
                               onClick={() => openWhatsappHistory(lead)}
@@ -1338,12 +1364,11 @@ export default function LeadsClient({
                           )}
                         </div>
                       </td>
-                    )}
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={(showActions ? 7 : 6) - (ownLeadsOnly ? 1 : 0)} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={ownLeadsOnly ? 6 : 7} className="px-6 py-8 text-center text-[#5a6a82]">
                     {ownLeadsOnly ? 'No leads here yet. Leads assigned to you show on this page.' : 'No leads found.'}
                   </td>
                 </tr>
@@ -1440,9 +1465,9 @@ export default function LeadsClient({
                   {callButton(lead, 'md')}
                   <FollowUpButton lead={lead} canEdit={canEdit} size="md" onClick={() => setFollowUpLead(lead)} />
 
-                  {showActions && (
                     <div className="flex items-center gap-1 max-sm:ml-auto">
                       {callsButton(lead, 'md')}
+                      {notesButton(lead, 'md')}
                       {canViewWhatsapp && lead.phone && hasWhatsappHistory(lead) && (
                         <button
                           onClick={() => openWhatsappHistory(lead)}
@@ -1474,7 +1499,6 @@ export default function LeadsClient({
                         </button>
                       )}
                     </div>
-                  )}
                 </div>
               </div>
             ))
@@ -1874,8 +1898,11 @@ export default function LeadsClient({
           lead={followUpLead}
           canEdit={canEdit}
           onClose={() => setFollowUpLead(null)}
-          onChange={(state) => setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l)))}
+          onChange={(state) => { setLeads(prev => prev.map(l => (l.id === followUpLead.id ? { ...l, ...state } : l))); loadNoteSummaries() }}
         />
+      )}
+      {notesLead && (
+        <LeadNotesDialog lead={notesLead} canAdd={canEdit} canDelete={canDelete} onClose={closeNotes} onChanged={loadNoteSummaries} />
       )}
       {callLead && (
         <CallDialog
@@ -1900,7 +1927,7 @@ export default function LeadsClient({
           canManage={canManageRecordings}
           userId={canEdit ? userId : null}
           onClose={closeCalls}
-          onChanged={loadCallSummaries}
+          onChanged={() => { loadCallSummaries(); loadNoteSummaries() }}
           onFollowUp={(state) => applyFollowUp(callsLead.id, state)}
         />
       )}

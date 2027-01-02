@@ -34,7 +34,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
       { id: AUDIO_MINE, lead_id: MINE, phone_key: '+919876543210', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f1' },
       { id: AUDIO_THEIRS, lead_id: THEIRS, phone_key: '+919876500000', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f2' },
     ],
-    call_devices: [], lead_activities: [], call_recording_access_log: [], lead_agents: [{ id: ASHA, name: 'Asha', user_id: DIRECTOR }, { id: RAVI, name: 'Ravi', user_id: null }, { id: GONE, name: 'Gone', user_id: null, removed_at: '2026-12-01' }], lead_sources: [],
+    call_devices: [], lead_notes: [], lead_activities: [], call_recording_access_log: [], lead_agents: [{ id: ASHA, name: 'Asha', user_id: DIRECTOR }, { id: RAVI, name: 'Ravi', user_id: null }, { id: GONE, name: 'Gone', user_id: null, removed_at: '2026-12-01' }], lead_sources: [],
   }
   const writes = []; const rpc = []
   const client = (via) => ({
@@ -85,7 +85,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
     new Function('require', 'exports', 'console', outputText)(local, exports, { log() {}, error() {}, warn() {} })
     return exports
   }
-  return { tables, writes, rpc, load, permissions: load('src/lib/auth/permissions.ts'), leads: load(CRM + 'leads/actions.ts'), calls: load(CRM + 'leads/call-actions.ts'), follow: load(CRM + 'leads/follow-up-actions.ts'), assign: load(CRM + 'leads/assign-actions.ts') }
+  return { tables, writes, rpc, load, permissions: load('src/lib/auth/permissions.ts'), leads: load(CRM + 'leads/actions.ts'), calls: load(CRM + 'leads/call-actions.ts'), follow: load(CRM + 'leads/follow-up-actions.ts'), assign: load(CRM + 'leads/assign-actions.ts'), notes: load(CRM + 'leads/note-actions.ts') }
 }
 const form = () => { const f = new FormData(); f.set('name', 'X'); f.set('phone', '+919800000000'); return f }
 
@@ -200,4 +200,54 @@ test('the database itself limits the browser, not only the screen', () => {
   assert.match(sql, /revoke all on public\.lead_assignments from anon, authenticated/)
   const agents = readFileSync(resolve(root, 'supabase/migrations/20270111_assign_to_agents.sql'), 'utf8')
   for (const one of [sql, agents]) assert.match(one, /revoke all on function public\.crm_assign_leads\([^)]*\) from public, anon, authenticated/)
+})
+
+test('notes: many per lead with name and date, next to call and follow-up notes, newest first', async () => {
+  const c = crm(SELLER)
+  assert.deepEqual(await c.notes.addLeadNote(MINE, '  First visit done\r\nLiked plot 12  '), { ok: true })
+  assert.deepEqual(await c.notes.addLeadNote(MINE, 'Will decide on Sunday'), { ok: true })
+  assert.deepEqual(c.tables.lead_notes.map((n) => [n.lead_id, n.user_id, n.user_name, n.note]), [[MINE, SELLER, 'Tele', 'First visit done\nLiked plot 12'], [MINE, SELLER, 'Tele', 'Will decide on Sunday']])
+  Object.assign(c.tables.lead_notes[0], { id: uuid(41), created_at: '2027-01-01T05:00:00Z' })
+  Object.assign(c.tables.lead_notes[1], { id: uuid(42), created_at: '2027-01-03T05:00:00Z' })
+  Object.assign(c.tables.lead_calls[0], { note: 'Asked for the price', user_name: 'Tele', noted_at: '2027-01-02T05:00:00Z' })
+  c.tables.lead_activities.push(
+    { id: uuid(51), lead_id: MINE, activity_type: 'follow_up_scheduled', created_at: '2027-01-04T05:00:00Z', metadata: { note: 'Call back', by_id: SUPER, by_name: 'Owner', follow_up_at: '2027-01-05T05:00:00Z' } },
+    { id: uuid(52), lead_id: MINE, activity_type: 'Incoming WhatsApp message', created_at: '2027-01-04T06:00:00Z', metadata: { note: 'not a note' } })
+  const { data } = await c.notes.getLeadNotes(MINE)
+  assert.deepEqual(data.map((n) => [n.kind, n.text, n.by, n.mine]), [['follow_up', 'Call back', 'Owner', false], ['note', 'Will decide on Sunday', 'Tele', true], ['call', 'Asked for the price', 'Tele', true], ['note', 'First visit done\nLiked plot 12', 'Tele', true]])
+  const counts = await c.notes.getNoteSummaries([MINE, THEIRS, SAME_PERSON])
+  assert.deepEqual([counts[MINE].count, counts[MINE].latest.text, counts[THEIRS]], [4, 'Call back', undefined])
+  assert.equal(counts[SAME_PERSON].count, 1, 'a second enquiry of the same person shows the call note')
+  for (const bad of ['', '   ', null, {}, 'x'.repeat(2001)]) assert.equal((await c.notes.addLeadNote(MINE, bad)).ok, false)
+  assert.equal(c.tables.lead_notes.length, 2)
+})
+
+test('notes: only on leads you may see, changed only by the writer, deleted only by the Super Admin', async () => {
+  const note = (over) => ({ id: uuid(41), lead_id: MINE, user_id: SELLER, user_name: 'Tele', note: 'Old', created_at: '2027-01-01T05:00:00Z', ...over })
+  const d = crm(DIRECTOR); d.tables.lead_notes.push(note(), note({ id: uuid(42), lead_id: THEIRS, user_id: DIRECTOR }))
+  assert.equal((await d.notes.getLeadNotes(THEIRS)).error, 'Lead not found.')
+  assert.equal((await d.notes.addLeadNote(THEIRS, 'Hi')).error, 'Lead not found.')
+  assert.equal((await d.notes.editLeadNote(uuid(42), 'Hi')).error, 'Note not found.', 'their own note on a lead they no longer have')
+  assert.match((await d.notes.editLeadNote(uuid(41), 'Hi')).error, /your own notes/)
+  assert.match((await d.notes.deleteLeadNote(uuid(41))).error, /Super Admin/)
+  assert.deepEqual(Object.keys(await d.notes.getNoteSummaries([MINE, THEIRS])), [MINE])
+  assert.deepEqual(d.writes, [])
+  assert.equal((await d.notes.addLeadNote(MINE, 'Met today')).ok, true)
+
+  const s = crm(SELLER); s.tables.lead_notes.push(note())
+  assert.equal((await s.notes.editLeadNote(uuid(41), 'Old')).ok, true)
+  assert.equal(s.tables.lead_notes[0].edited_at, undefined, 'nothing changed, so not marked as changed')
+  assert.equal((await s.notes.editLeadNote(uuid(41), 'New')).ok, true)
+  assert.equal(s.tables.lead_notes[0].note, 'New'); assert.ok(s.tables.lead_notes[0].edited_at)
+  assert.match((await s.notes.deleteLeadNote(uuid(41))).error, /Super Admin/)
+
+  const view = crm(DIRECTOR, { directorPerms: { leads: 'view' } }); view.tables.lead_notes.push(note())
+  assert.equal((await view.notes.getLeadNotes(MINE)).data.length, 1)
+  assert.ok((await view.notes.addLeadNote(MINE, 'Hi')).error)
+  const owner = crm(SUPER); owner.tables.lead_notes.push(note())
+  assert.match((await owner.notes.editLeadNote(uuid(41), 'Hi')).error, /your own notes/)
+  assert.equal((await owner.notes.deleteLeadNote(uuid(41))).ok, true)
+  assert.deepEqual(owner.writes, ['server delete lead_notes'])
+  const day = owner.load('src/lib/lead-notes.ts').noteDay
+  assert.deepEqual(['2027-01-02T20:00:00Z', '2027-01-02T10:00:00Z', '2026-12-27T10:00:00Z'].map((t) => day(t, new Date('2027-01-03T05:00:00Z'))), ['Today', 'Yesterday', '27 December 2026'], 'days in India time')
 })
