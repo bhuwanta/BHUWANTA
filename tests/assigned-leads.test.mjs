@@ -92,7 +92,8 @@ const form = () => { const f = new FormData(); f.set('name', 'X'); f.set('phone'
 test('a limited role never opens pages about everyone, whatever is ticked for the role or the person', async () => {
   const all = Object.fromEntries(['leads', 'bulk_sender', 'reports', 'meta', 'modules', 'users', 'recordings', 'dashboard'].map((m) => [m, 'edit']))
   const map = await crm(DIRECTOR, { directorPerms: all, own: [{ user_id: DIRECTOR, module_name: 'users', access_level: 'edit' }] }).permissions.getEffectivePermissions()
-  assert.deepEqual(['bulk_sender', 'meta', 'modules', 'users'].map((m) => map[m]), Array(4).fill('none'))
+  assert.deepEqual(['bulk_sender', 'modules', 'users'].map((m) => map[m]), Array(3).fill('none'))
+  assert.equal(map.meta, 'edit', 'Meta opens: it shows only the Facebook accounts they connected (meta-own-accounts.test.mjs)')
   assert.equal(map.reports, 'edit', 'Reports opens: it counts only their own leads')
   assert.equal(map.recordings, 'view')
   assert.equal(map.leads, 'edit')

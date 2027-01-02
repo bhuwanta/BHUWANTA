@@ -4,6 +4,7 @@ import { verifyClientConnectToken } from '@/app/(CRM_SOFTWARE)/crm/meta/actions'
 import { saveMetaConnection, storePendingMetaPages } from '@/lib/meta-connect';
 import { resolveSiteUrl } from '@/lib/meta-config';
 import { getCrmStaff } from '@/lib/auth/permissions';
+import { whyNotConnectMeta } from '@/lib/auth/meta-access';
 import { isDirectState, verifyDirectState } from '@/lib/meta-direct-state';
 import { connectDirectAccount } from '@/lib/meta-direct';
 
@@ -16,14 +17,16 @@ export async function GET(request: Request) {
   const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || url.host;
   const origin = resolveSiteUrl(host, request.headers.get('x-forwarded-proto'));
 
-  // "Connect to Meta" started from the CRM by a signed-in Super Admin (not a client invite link)
+  // "Connect to Meta" started from the CRM by someone signed in (not a client invite link)
   if (isDirectState(stateToken)) {
     const back = (q: string) => NextResponse.redirect(`${origin}/crm/meta?${q}`);
     const started = verifyDirectState(stateToken);
     const staff = await getCrmStaff();
-    if (!started || !staff || staff.id !== started.userId || !staff.isSuperAdmin) {
+    if (!started || !staff || staff.id !== started.userId) {
       return back(`meta_error=${encodeURIComponent('The login expired or was not started from this CRM. Please press Connect to Meta again.')}`);
     }
+    const no = await whyNotConnectMeta(staff);
+    if (no) return back(`meta_error=${encodeURIComponent(no)}`);
     if (error || !code) return back(`meta_error=${encodeURIComponent(error || 'Facebook login was cancelled.')}`);
 
     const ex = await exchangeCodeForPermanentPageTokens(code, `${origin}/api/auth/meta/callback`);
@@ -31,10 +34,11 @@ export async function GET(request: Request) {
     if (!ex.pages || ex.pages.length === 0) {
       return back(`meta_error=${encodeURIComponent('No Facebook Pages found for this login. You must be an Admin of the page, and you must tick the pages when Facebook asks.')}`);
     }
-    const res = await connectDirectAccount({ userToken: ex.userToken, pages: ex.pages, connectedBy: staff.id });
+    const res = await connectDirectAccount({ userToken: ex.userToken, pages: ex.pages, connectedBy: staff.id, ownOnly: staff.ownLeadsOnly });
     if (res.error && res.connected.length === 0) return back(`meta_error=${encodeURIComponent(res.error)}`);
     const q = new URLSearchParams({ meta_connected: String(res.connected.length), meta_account: res.accountName || '' });
     if (res.skippedNoForms.length) q.set('meta_no_forms', String(res.skippedNoForms.length));
+    if (res.taken.length) q.set('meta_taken', String(res.taken.length));
     if (res.failed.length) q.set('meta_failed', String(res.failed.length));
     return back(q.toString());
   }

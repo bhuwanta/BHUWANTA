@@ -16,8 +16,9 @@ export interface CrmStaff {
   ownLeadsOnly: boolean
 }
 
-/** Pages that show or send to every lead. A role limited to its own leads never opens them, whatever is ticked. Reports is not here: it counts only their leads. */
-const NOT_FOR_OWN_LEADS_ONLY = ['bulk_sender', 'meta', 'modules', 'users']
+/** Pages that show or send to every lead. A role limited to its own leads never opens them, whatever is ticked.
+ *  Not here: Reports counts only their leads, and Meta shows only the Facebook accounts they connected (src/lib/meta-owner.ts). */
+const NOT_FOR_OWN_LEADS_ONLY = ['bulk_sender', 'modules', 'users']
 
 /**
  * The signed-in CRM staff member, or null.

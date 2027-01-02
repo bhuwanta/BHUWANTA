@@ -76,6 +76,8 @@ interface ProjectsClientProps {
   initialProjects: ProjectRecord[]
   /** 'edit' access on Meta. View-only users get a read-only screen (diagnostics still allowed). */
   canEdit?: boolean
+  /** Someone limited to their own leads: the list holds only the Pages they connected. They manage those, not the office's clients and invite links. */
+  ownOnly?: boolean
 }
 
 /** Two separate counts: the CRM import switch (ours) and the form's status on Facebook (Meta's). */
@@ -133,7 +135,9 @@ function ConnectionLost({ project, canEdit, onInvite }: { project: ProjectRecord
   )
 }
 
-export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsClientProps) {
+export function ProjectsClient({ initialProjects, canEdit = false, ownOnly = false }: ProjectsClientProps) {
+  /** Client details, invite links and forms added by hand */
+  const canManage = canEdit && !ownOnly
   const [projects, setProjects] = useState<ProjectRecord[]>(initialProjects)
   const [searchQuery, setSearchQuery] = useState('')
   // The list shows at once with what was saved; Facebook's answer replaces it a moment later
@@ -265,9 +269,10 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
       const n = Number(connected) || 0
       const account = q.get('meta_account') || 'your Facebook account'
       const noForms = Number(q.get('meta_no_forms')) || 0
+      const taken = Number(q.get('meta_taken')) || 0
       const failed = Number(q.get('meta_failed')) || 0
       toast.success(`Connected ${account}: ${n} page${n === 1 ? '' : 's'} added`, {
-        description: [noForms ? `${noForms} page${noForms === 1 ? ' has' : 's have'} no lead forms and ${noForms === 1 ? 'was' : 'were'} skipped.` : '', failed ? `${failed} could not be connected.` : '', 'Turn on the forms you want, and use Sync past leads to bring in older leads.'].filter(Boolean).join(' '),
+        description: [noForms ? `${noForms} page${noForms === 1 ? ' has' : 's have'} no lead forms and ${noForms === 1 ? 'was' : 'were'} skipped.` : '', taken ? `${taken} ${taken === 1 ? 'is' : 'are'} already connected by someone else.` : '', failed ? `${failed} could not be connected.` : '', 'Turn on the forms you want, and use Sync past leads to bring in older leads.'].filter(Boolean).join(' '),
         duration: 12000,
         closeButton: true,
       })
@@ -542,7 +547,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
       toast.success('Meta integration disconnected.')
       setDiagnosticsProject(null)
       // Update local state
-      setProjects(projects.map(p => p.id === diagnosticsProject.id ? { ...p, meta_integration: undefined, invite_pending: false } : p))
+      setProjects(ownOnly ? projects.filter(p => p.id !== diagnosticsProject.id) : projects.map(p => p.id === diagnosticsProject.id ? { ...p, meta_integration: undefined, invite_pending: false } : p))
     } else {
       toast.error(res.error || 'Failed to disconnect')
     }
@@ -627,7 +632,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                   <th className="py-3 px-4">Project & Client</th>
                   <th className="py-3 px-4">Meta Sync Status</th>
                   <th className="py-3 px-4">Forms Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  {canManage && <th className="py-3 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f3f7] text-xs">
@@ -704,9 +709,9 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         <FormStatusPills project={project} />
                       </td>
 
+                      {canManage && (
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1">
-                          {canEdit && (
                           <button
                             onClick={() => handleOpenEdit(project)}
                             className="crm-tap p-1.5 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-md transition-colors cursor-pointer"
@@ -714,8 +719,6 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           >
                             <Edit2 className="h-4 w-4" />
                           </button>
-                          )}
-                          {canEdit && (
                           <button
                             onClick={() => setDeletingId(project.id)}
                             className="crm-tap p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
@@ -723,9 +726,9 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
-                          )}
                         </div>
                       </td>
+                      )}
                     </tr>
                   )
                 })}
@@ -760,7 +763,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                         <ClientId id={project.client_id} />
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        {canEdit && (
+                        {canManage && (
                         <button
                           onClick={() => handleOpenEdit(project)}
                           className="crm-tap p-2 text-[#5a6a82] hover:text-[#0f1d33] hover:bg-[#f3f5f8] rounded-lg transition-colors cursor-pointer"
@@ -770,7 +773,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           <Edit2 className="h-4 w-4" />
                         </button>
                         )}
-                        {canEdit && (
+                        {canManage && (
                         <button
                           onClick={() => setDeletingId(project.id)}
                           className="crm-tap p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
@@ -1003,7 +1006,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
               >
                 Lead Forms & Historical Pull
               </button>
-              <button
+              {!ownOnly && <button
                 type="button"
                 onClick={() => setActiveTab('guide')}
                 className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -1011,7 +1014,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                 }`}
               >
                 Agency Troubleshooting Guide
-              </button>
+              </button>}
             </div>
 
             {isLoadingDiagnostics ? (
@@ -1035,6 +1038,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           Leads are temporarily paused. This most commonly occurs if <strong>{diagnosticsProject.client_name}</strong> changed their Facebook account password or removed app permissions.
                         </p>
                         <div className="pt-2">
+                          {canManage ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -1045,6 +1049,9 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           >
                             Generate Re-Connect Link Now &rarr;
                           </button>
+                          ) : canEdit && (
+                          <a href="/api/auth/meta/connect" className="inline-flex items-center px-3 py-1.5 text-xs font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors">Connect again</a>
+                          )}
                         </div>
                       </div>
                     ) : diagnosticsData.status === 'healthy' ? (
@@ -1264,7 +1271,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                             </span>
                           )}
                         </h5>
-                        {canEdit && (
+                        {canManage && (
                         <button
                           type="button"
                           onClick={() => setShowManualFormInput(!showManualFormInput)}
@@ -1331,7 +1338,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           </div>
                           <p className="text-xs font-semibold text-[#0f1d33]">No lead forms discovered yet</p>
                           <p className="text-[11px] text-[#64748b] max-w-sm mx-auto">
-                            Click <strong>"Refresh Forms from Meta"</strong> above to auto-detect forms from the connected page, or add your Form ID manually.
+                            Click <strong>"Refresh Forms from Meta"</strong> above to auto-detect forms from the connected page{canManage ? ', or add your Form ID manually' : ''}.
                           </p>
                         </div>
                       ) : (

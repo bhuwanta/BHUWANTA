@@ -2,9 +2,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto'
 
 /**
  * "Connect to Meta" from the CRM: the Facebook login round trip carries a signed `state` so the callback knows
- * it was started by a signed-in Super Admin of this CRM (and not forged). Server only.
+ * it was started by a signed-in person of this CRM who may connect (and not forged). Server only.
  */
 
+/** Facebook profiles per CRM login */
 export const META_MAX_ACCOUNTS = 5
 const PREFIX = 'd1.'
 const TTL_MS = 15 * 60 * 1000

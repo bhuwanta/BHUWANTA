@@ -10,8 +10,12 @@ import { leadOrigin, originFilter, originLabel } from '@/lib/lead-sources'
 
 /** The reason this person may not do it, or null when they may. */
 async function refused(module: string, level: 'view' | 'edit' = 'view'): Promise<string | null> {
-  try { await requireCrmAction(module, level); return null }
-  catch { return 'You do not have permission to do this.' }
+  const no = 'You do not have permission to do this.'
+  try {
+    const staff = await requireCrmAction(module, level)
+    // Meta here means the forms of every Page. Someone limited to their own leads works with their own, on the Meta page.
+    return module === 'meta' && staff.ownLeadsOnly ? no : null
+  } catch { return no }
 }
 
 /** Lead details belong to people who see every lead. Someone limited to their own leads calls and changes the status only. */

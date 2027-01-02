@@ -20,7 +20,7 @@ const CRM_MODULES: { id: string; label: string; hint?: string }[] = [
 ]
 
 /** Closed for a role that only sees its own leads: these pages show or send to every lead (src/lib/auth/permissions.ts). */
-const CLOSED_FOR_OWN_LEADS = ['meta', 'bulk_sender', 'modules', 'users']
+const CLOSED_FOR_OWN_LEADS = ['bulk_sender', 'modules', 'users']
 
 export default function AccessControl({ roles, users }: { roles: any[], users: any[] }) {
   const [activeTab, setActiveTab] = useState<'roles' | 'users'>('roles')
@@ -343,6 +343,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
                           {mod.label}
                           {closed && <span className="mt-0.5 block text-[11px] font-normal text-[#5a6a82]">Closed for this role</span>}
                           {ownLeads && !isSuperAdmin && mod.id === 'reports' && <span className="mt-0.5 block max-w-[260px] text-[11px] font-normal text-[#5a6a82]">Counts only the leads assigned to each person.</span>}
+                          {ownLeads && !isSuperAdmin && mod.id === 'meta' && <span className="mt-0.5 block max-w-[260px] text-[11px] font-normal text-[#5a6a82]">Edit: each person connects their own Facebook and sees only those pages and leads. Their login needs an agent name (Agent Names).</span>}
                           {mod.hint && <span className="mt-0.5 block max-w-[260px] text-[11px] font-normal text-[#5a6a82]">{mod.hint}</span>}
                         </span>
                       </div>
