@@ -14,13 +14,14 @@ const STATE_STYLE = {
  * later today), or "Follow up" when none. Opens the FollowUpDialog.
  */
 export default function FollowUpButton({
-  lead, canEdit, onClick, size = 'sm',
+  lead, canEdit, onClick, size = 'sm', className = '',
 }: {
   lead: { follow_up_at?: string | null; follow_up_note?: string | null }
   canEdit: boolean
   onClick: () => void
   /** 'md' = 40px touch target (mobile cards) */
   size?: 'sm' | 'md'
+  className?: string
 }) {
   const state = followUpDueState(lead.follow_up_at)
   const height = size === 'md' ? 'min-h-[40px] px-3' : 'min-h-[30px] px-2.5'
@@ -32,7 +33,7 @@ export default function FollowUpButton({
         type="button"
         onClick={handle}
         title={lead.follow_up_note || 'Follow up'}
-        className={`inline-flex max-w-full items-center gap-1.5 rounded-full border ${height} text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-85 cursor-pointer ${STATE_STYLE[state]}`}
+        className={`inline-flex max-w-full items-center gap-1.5 rounded-full border ${height} text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-85 cursor-pointer ${STATE_STYLE[state]} ${className}`}
       >
         <CalendarClock className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate">{formatFollowUpShort(lead.follow_up_at)}</span>
@@ -45,7 +46,7 @@ export default function FollowUpButton({
     <button
       type="button"
       onClick={handle}
-      className={`inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#cbd5e1] ${height} text-xs font-semibold whitespace-nowrap text-[#5a6a82] transition-colors hover:bg-[#f3f5f8] hover:text-[#0f1d33] cursor-pointer`}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#cbd5e1] ${height} text-xs font-semibold whitespace-nowrap text-[#5a6a82] transition-colors hover:bg-[#f3f5f8] hover:text-[#0f1d33] cursor-pointer ${className}`}
     >
       <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
       {canEdit ? 'Follow up' : 'History'}

@@ -107,7 +107,7 @@ test('files we cannot use say why', async () => {
 })
 
 test('a file made with Export can be imported back', async () => {
-  const exporter = load('src/lib/reports/leads-export.ts', { jspdf: {}, 'jspdf-autotable': {}, xlsx: XLSX })
+  const exporter = load('src/lib/reports/leads-export.ts', { jspdf: {}, 'jspdf-autotable': {}, xlsx: XLSX, '@/lib/lead-notes': load('src/lib/lead-notes.ts', { './timezone': {} }) })
   const lead = { created_at: '2026-12-22T10:09:00Z', name: 'Ravi', phone: '+919876543210', email: 'r@x.in', source_page: 'WhatsApp Bot', project: 'Arudra', status: 'site_visit_done', message: 'Hi', enquiry_type: 'Visit', downloaded_item: 'Brochure', referred_by: 'Kiran' }
   const keys = exporter.EXPORTABLE_COLUMNS.map((c) => c.key)
   const file = new File([XLSX.write(exporter.generateLeadsExcelWorkbook([lead], keys), { type: 'array', bookType: 'xlsx' })], 'export.xlsx')
