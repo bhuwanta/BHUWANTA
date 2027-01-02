@@ -95,8 +95,8 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
                         <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => setChosen((c) => (c.includes(p.id) ? c.filter((x) => x !== p.id) : [...c, p.id]))} className="h-4 w-4 shrink-0 accent-[#1e3a5f]" />
                         <span className="min-w-0 flex-1">
                           <span className="block break-words text-sm font-medium text-[#0f1d33]">{p.name}</span>
-                          {p.login ? <span className="block text-xs text-[#5a6a82]">Login: {p.login.name} ({p.login.role}){p.login.seesAll && ' · sees all leads anyway'}</span>
-                            : <span className="block text-xs font-medium text-orange-700">No login connected. Connect one in Modules so they can see these leads.</span>}
+                          {p.login ? <span className="block text-xs text-[#5a6a82]">CRM account: {p.login.name} ({p.login.role}){p.login.seesAll && ' · sees all leads anyway'}</span>
+                            : <span className="block text-xs font-medium text-orange-700">No CRM account connected. Connect one in Modules if they should see these leads in the CRM.</span>}
                           {p.login?.problem && <span className="block text-xs font-medium text-orange-700">{p.login.problem}</span>}
                         </span>
                       </label>
