@@ -34,7 +34,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
       { id: AUDIO_MINE, lead_id: MINE, phone_key: '+919876543210', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f1' },
       { id: AUDIO_THEIRS, lead_id: THEIRS, phone_key: '+919876500000', user_id: SELLER, status: 'ended', recording_status: 'saved', drive_file_id: 'f2' },
     ],
-    call_devices: [], lead_notes: [], lead_activities: [], call_recording_access_log: [], lead_agents: [{ id: ASHA, name: 'Asha', user_id: DIRECTOR }, { id: RAVI, name: 'Ravi', user_id: null }, { id: GONE, name: 'Gone', user_id: null, removed_at: '2026-12-01' }], lead_sources: [],
+    call_devices: [], lead_notes: [], lead_note_pins: [], lead_activities: [], call_recording_access_log: [], lead_agents: [{ id: ASHA, name: 'Asha', user_id: DIRECTOR }, { id: RAVI, name: 'Ravi', user_id: null }, { id: GONE, name: 'Gone', user_id: null, removed_at: '2026-12-01' }], lead_sources: [],
   }
   const writes = []; const rpc = []
   const client = (via) => ({
@@ -51,7 +51,7 @@ function crm(userId, { directorPerms = { leads: 'edit' }, own = [] } = {}) {
         eq: (c, v) => add((r) => r[c] === v), neq: (c, v) => add((r) => r[c] !== v), in: (c, v) => add((r) => v.includes(r[c])), is: (c, v) => add((r) => (r[c] ?? null) === v), not: (c) => add((r) => r[c] != null),
         ilike: (c, p) => add((r) => new RegExp(p.replace(/%/g, '.*').replace(/\+/g, '\\+'), 'i').test(r[c] || '')),
         lt: () => add(() => false), gte: () => add(() => false), or: () => q, select: () => q, order: () => q, limit: () => q, range: () => q,
-        insert: (b) => { kind = 'insert'; change = b; return q }, update: (b) => { kind = 'update'; change = b; return q }, delete: () => { kind = 'delete'; return q },
+        insert: (b) => { kind = 'insert'; change = b; return q }, update: (b) => { kind = 'update'; change = b; return q }, delete: () => { kind = 'delete'; return q }, upsert: (b, { onConflict: key }) => { tables[name] = tables[name].filter((r) => r[key] !== b[key]); kind = 'insert'; change = b; return q },
       })
       const run = () => {
         const hit = tables[name].filter((r) => tests.every((f) => f(r)))
@@ -250,6 +250,34 @@ test('notes: only on leads you may see, changed only by the writer, deleted only
   assert.deepEqual(owner.writes, ['server delete lead_notes'])
   const day = owner.load('src/lib/lead-notes.ts').noteDay
   assert.deepEqual(['2027-01-02T20:00:00Z', '2027-01-02T10:00:00Z', '2026-12-27T10:00:00Z'].map((t) => day(t, new Date('2027-01-03T05:00:00Z'))), ['Today', 'Yesterday', '27 December 2026'], 'days in India time')
+})
+
+test('notes: one is pinned per lead, of any kind, and shown with the newest in the list', async () => {
+  const note = (id, text, at, lead = MINE) => ({ id: uuid(id), lead_id: lead, user_id: SUPER, user_name: 'Owner', note: text, created_at: at })
+  const fill = (c) => {
+    c.tables.lead_notes.push(note(41, 'Budget 50 lakhs', '2027-01-01T05:00:00Z'), note(42, 'No answer', '2027-01-03T05:00:00Z'), note(43, 'Other lead', '2027-01-03T05:00:00Z', THEIRS))
+    Object.assign(c.tables.lead_calls[0], { note: 'Asked for the price', user_name: 'Tele', noted_at: '2027-01-02T05:00:00Z' })
+    return c
+  }
+  const d = fill(crm(DIRECTOR))
+  const shown = async () => { const s = (await d.notes.getNoteSummaries([MINE]))[MINE]; return [s.count, s.latest.text, s.pinned?.text] }
+  assert.deepEqual(await shown(), [3, 'No answer', undefined])
+  assert.deepEqual(await d.notes.pinLeadNote(MINE, uuid(41)), { ok: true }, 'somebody else’s note can be pinned')
+  assert.deepEqual(await shown(), [3, 'No answer', 'Budget 50 lakhs'])
+  assert.deepEqual((await d.notes.getLeadNotes(MINE)).data.map((n) => n.pinned), [false, false, true])
+  assert.deepEqual(await d.notes.pinLeadNote(MINE, d.tables.lead_calls[0].id), { ok: true })
+  assert.deepEqual([await shown(), d.tables.lead_note_pins.length], [[3, 'No answer', 'Asked for the price'], 1], 'a new pin takes the place of the old one')
+  assert.deepEqual((await d.notes.getNoteSummaries([SAME_PERSON]))[SAME_PERSON]?.pinned ?? null, null, 'pinned on this lead only')
+  assert.equal((await d.notes.pinLeadNote(MINE, uuid(43))).error, 'Note not found.', 'a note of another lead')
+  assert.equal((await d.notes.pinLeadNote(THEIRS, uuid(43))).error, 'Lead not found.')
+  d.tables.lead_note_pins[0].note_id = uuid(99)
+  assert.deepEqual(await shown(), [3, 'No answer', undefined], 'the pinned note was deleted')
+  const view = fill(crm(DIRECTOR, { directorPerms: { leads: 'view' } }))
+  assert.ok((await view.notes.pinLeadNote(MINE, uuid(41))).error)
+  assert.deepEqual(view.writes, [])
+  const off = fill(crm(SELLER))
+  assert.deepEqual(await off.notes.pinLeadNote(MINE, null), { ok: true })
+  assert.deepEqual(off.writes, ['server delete lead_note_pins'])
 })
 
 test('the website tracking record is hidden from people but kept with the lead', () => {

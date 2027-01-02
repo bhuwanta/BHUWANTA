@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { canonicalPhoneNumber } from '@/lib/phone-input'
 import FollowUpButton from '@/components/FollowUpButton'
 import FollowUpDialog from '@/components/FollowUpDialog'
+import LeadLatestNote from '@/components/LeadLatestNote'
 import CallDialog from '@/components/calls/CallDialog'
 import CallHistoryDialog from '@/components/calls/CallHistoryDialog'
 import LeadNotesDialog from '@/components/LeadNotesDialog'
@@ -15,7 +16,7 @@ import MyPhone from '@/components/calls/MyPhone'
 import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import { getNoteSummaries } from './note-actions'
-import { noteDateTime, splitLeadMessage, type LeadNoteSummary } from '@/lib/lead-notes'
+import { splitLeadMessage, type LeadNoteSummary } from '@/lib/lead-notes'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
 import { isPlaceholderEmail } from '@/lib/outreach'
@@ -363,7 +364,7 @@ export default function LeadsClient({
   }, [leadIdsOnScreen])
   useEffect(() => { loadCallSummaries() }, [loadCallSummaries])
 
-  // Notes of the leads on screen: how many, and the newest one
+  // Notes of the leads on screen: how many, the newest one and the pinned one
   const [noteSummaries, setNoteSummaries] = useState<Record<string, LeadNoteSummary>>({})
   const [notesLead, setNotesLead] = useState<any>(null)
   const loadNoteSummaries = useCallback(async () => {
@@ -404,14 +405,14 @@ export default function LeadsClient({
     </button>
   )
 
-  /** Every lead has it. With notes it shows how many, and the newest one on hover. */
+  /** Every lead has it. With notes it shows how many; the newest one is readable below the buttons (LeadLatestNote). */
   const notesButton = (lead: any, size: 'sm' | 'md') => {
     const s = noteSummaries[lead.id]
     return (
       <button
         type="button"
         onClick={() => setNotesLead(lead)}
-        title={s ? `${s.latest.text}\n${s.latest.by}, ${noteDateTime(s.latest.at)}` : canEdit ? 'Add a note' : 'Notes'}
+        title={s ? 'All notes' : canEdit ? 'Add a note' : 'Notes'}
         aria-label={`Notes of ${lead.name || 'this lead'}${s ? ` (${s.count})` : ''}`}
         className={`${button} ${size === 'md' ? 'min-h-11 w-full' : 'h-8 w-[88px] shrink-0'} ${s ? 'border-[#c4a55a]/50 bg-[#c4a55a]/10 text-[#7a6023] hover:bg-[#c4a55a]/20' : 'border-[#d6e0ee] bg-white text-[#1e3a5f] hover:bg-[#f3f5f8]'}`}
       >
@@ -1295,6 +1296,7 @@ export default function LeadsClient({
                         {notesButton(lead, 'sm')}
                         <div className="flex items-center gap-0.5">{moreButtons(lead, 'sm')}</div>
                       </div>
+                      <LeadLatestNote summary={noteSummaries[lead.id]} leadName={lead.name} onOpen={() => setNotesLead(lead)} className="mt-1.5" />
                     </td>
                   </tr>
                 ))
@@ -1363,6 +1365,7 @@ export default function LeadsClient({
                     {callButton(lead, 'md')}
                     {notesButton(lead, 'md')}
                   </div>
+                  <LeadLatestNote summary={noteSummaries[lead.id]} leadName={lead.name} onOpen={() => setNotesLead(lead)} className="min-h-11 bg-[#f8fafc] px-3 py-2 text-sm! leading-5!" />
                   <div className="flex items-center justify-end gap-1 empty:hidden">{moreButtons(lead, 'md')}</div>
                 </div>
               </div>
