@@ -10,9 +10,9 @@ import { getNumberCalls, listCallGroups, type CallFilters, type CallGroup } from
 
 interface Status { key: string; name: string; color_bg?: string; color_text?: string; color_border?: string }
 type Page = Awaited<ReturnType<typeof listCallGroups>>
-const EMPTY = { search: '', from: '', to: '', userId: '', status: '', direction: '' }
+const EMPTY = { search: '', from: '', to: '', userId: '', status: '', source: '', direction: '' }
 
-export default function RecordingsClient({ first, callers, statuses }: { first: Page; callers: { id: string; name: string }[]; statuses: Status[] }) {
+export default function RecordingsClient({ first, callers, statuses, sources }: { first: Page; callers: { id: string; name: string }[]; statuses: Status[]; sources: { key: string; name: string }[] }) {
   const [tab, setTab] = useState<'leads' | 'other'>('leads')
   const [filters, setFilters] = useState(EMPTY)
   const [page, setPage] = useState(1)
@@ -40,7 +40,7 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
   }, [load])
 
   const set = (k: keyof typeof EMPTY, v: string) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1) }
-  const switchTab = (t: 'leads' | 'other') => { setTab(t); setPage(1); setFilters((f) => ({ ...f, status: '' })) }
+  const switchTab = (t: 'leads' | 'other') => { setTab(t); setPage(1); setFilters((f) => ({ ...f, status: '', source: '' })) }
   const filtered = Object.values(filters).some(Boolean)
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize))
   const openKey = open?.phoneKey ?? ''
@@ -98,6 +98,7 @@ export default function RecordingsClient({ first, callers, statuses }: { first: 
         <CrmSelect ariaLabel="Telecaller" value={filters.userId} onChange={(v) => set('userId', v)} options={[any('All telecallers'), ...callers.map((c) => ({ value: c.id, label: c.name }))]} />
         <CrmSelect ariaLabel="Direction" value={filters.direction} onChange={(v) => set('direction', v)} options={[any('All calls'), { value: 'outgoing', label: 'Outgoing' }, { value: 'incoming', label: 'Incoming' }]} />
         {tab === 'leads' && <CrmSelect ariaLabel="Lead status" value={filters.status} onChange={(v) => set('status', v)} options={[any('All lead statuses'), ...statuses.map((s) => ({ value: s.key, label: s.name }))]} />}
+        {tab === 'leads' && <CrmSelect ariaLabel="Lead source" value={filters.source} onChange={(v) => set('source', v)} options={[any('All sources'), ...sources.map((s) => ({ value: s.key, label: s.name }))]} />}
         {filtered && (
           <button type="button" onClick={() => { setFilters(EMPTY); setPage(1) }} className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-600 hover:bg-red-100"><FilterX className="h-3.5 w-3.5" /> Clear filters</button>
         )}
