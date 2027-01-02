@@ -5,9 +5,7 @@ import {
   Search,
   Plus,
   Building2,
-  Phone,
   Mail,
-  MapPin,
   FolderKanban,
   FileCheck2,
   FileX2,
@@ -43,6 +41,7 @@ import {
   generateClientConnectLink,
   checkMetaDiagnostics,
   syncProjectMetaForms,
+  refreshMetaStatuses,
   syncHistoricalMetaLeads,
   disconnectMetaIntegration,
   getProjectMetaForms,
@@ -81,28 +80,54 @@ interface ProjectsClientProps {
 /** Two separate counts: the CRM import switch (ours) and the form's status on Facebook (Meta's). */
 function FormStatusPills({ project, compact = false }: { project: ProjectRecord; compact?: boolean }) {
   const pill = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-  const row = 'flex items-center gap-1.5'
+  const row = 'flex flex-wrap items-center gap-1.5'
   const label = 'w-[58px] shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#5a6a82]'
+  const checked = project.meta_integration?.last_synced_at
+  const lost = !!project.meta_integration?.connection_lost_at
   return (
     <div className="space-y-1.5">
-      <div className={row} title="Your CRM switch: whether leads from the form are imported into the CRM">
+      <div className={row} title="Your CRM switch: whether leads from the form are saved in the CRM">
         <span className={label}>In CRM</span>
         <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 ${pill}`}>
-          <FileCheck2 className="h-3 w-3" />{project.active_forms_count || 0} Active
+          <FileCheck2 className="h-3 w-3" />{project.active_forms_count || 0} On
         </span>
         <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200 ${pill}`}>
-          <FileX2 className="h-3 w-3 text-slate-400" />{project.inactive_forms_count || 0} Inactive
+          <FileX2 className="h-3 w-3 text-slate-400" />{project.inactive_forms_count || 0} Off
         </span>
       </div>
-      <div className={row} title="The form's status on Facebook, as of the last sync (Refresh Forms from Meta updates it)">
+      <div className={row} title="The form's status on Facebook">
         <span className={label}>Facebook</span>
         <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-blue-50 text-blue-700 border border-blue-200 ${pill}`}>
           <FileCheck2 className="h-3 w-3" />{project.fb_active_forms_count || 0} Active
         </span>
-        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-amber-50 text-amber-700 border border-amber-200 ${pill}`}>
-          <FileX2 className="h-3 w-3" />{project.fb_inactive_forms_count || 0} Paused
+        <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-slate-100 text-slate-600 border border-slate-200 ${pill}`}>
+          <FileX2 className="h-3 w-3 text-slate-400" />{project.fb_archived_forms_count || 0} Archived
         </span>
+        {!!project.fb_other_forms_count && (
+          <span className={`inline-flex items-center gap-1 rounded-full font-semibold bg-amber-50 text-amber-700 border border-amber-200 ${pill}`}>
+            {project.fb_other_forms_count} Other
+          </span>
+        )}
       </div>
+      {checked && (
+        <p className={`text-[11px] ${lost ? 'font-semibold text-red-600' : 'text-[#5a6a82]'}`}>
+          {lost ? 'Old numbers, from' : 'Checked'} {new Date(checked).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Facebook ended the saved login: no leads come in until someone logs in again. */
+function ConnectionLost({ project, canEdit, onInvite }: { project: ProjectRecord; canEdit: boolean; onInvite: () => void }) {
+  const link = 'font-bold text-red-600 underline cursor-pointer text-xs max-lg:inline-flex max-lg:min-h-10 max-lg:items-center'
+  return (
+    <div className="space-y-1">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-500" /> Connection lost
+      </span>
+      {/* Pages connected with our own Facebook login are connected again the same way; a client gets a new link */}
+      {canEdit && <div>{project.client_id ? <a href="/api/auth/meta/connect" className={link}>Connect again</a> : <button type="button" onClick={onInvite} className={link}>Send a new connect link</button>}</div>}
     </div>
   )
 }
@@ -110,6 +135,17 @@ function FormStatusPills({ project, compact = false }: { project: ProjectRecord;
 export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsClientProps) {
   const [projects, setProjects] = useState<ProjectRecord[]>(initialProjects)
   const [searchQuery, setSearchQuery] = useState('')
+  // The list shows at once with what was saved; Facebook's answer replaces it a moment later
+  useEffect(() => {
+    let closed = false
+    refreshMetaStatuses().then(({ data }) => {
+      if (closed) return
+      const fresh = new Map(data.map((p) => [p.id, p]))
+      setProjects((current) => current.map((p) => fresh.get(p.id) || p))
+    }).catch(() => { /* the saved numbers stay, with the time they were checked */ })
+    return () => { closed = true }
+  }, [])
+  const lostPages = projects.filter((p) => p.meta_integration?.is_connected && p.meta_integration.connection_lost_at)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingProject, setEditingProject] = useState<ProjectRecord | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -443,7 +479,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
     setIsSyncingForms(false)
 
     if (res.success) {
-      toast.success(`Discovered ${res.count} active lead forms from Facebook!`)
+      toast.success(`${res.count} lead forms checked with Facebook`)
       await loadProjectForms(diagnosticsProject.id)
       // Refresh diagnostics
       const updated = await checkMetaDiagnostics(diagnosticsProject.id)
@@ -521,7 +557,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by project name, client, client ID, or location..."
+            placeholder="Search by page, client or client ID..."
             className="w-full pl-9 pr-8 py-2 max-lg:min-h-11 text-xs bg-[#f7f8fa] border border-[#e8ecf2] rounded-lg text-[#0f1d33] placeholder-[#5a6a82] focus:outline-none focus:border-[#0f1d33] transition-colors"
           />
           {searchQuery && (
@@ -548,6 +584,16 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
           )}
         </div>
       </div>
+
+      {lostPages.length > 0 && (
+        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 gap-2.5 text-sm text-red-800">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            <p className="break-words"><b>New leads are not coming in from {lostPages.map((p) => p.name).join(', ')}.</b> Facebook ended the login, usually because the password was changed. Log in again with {Array.from(new Set(lostPages.map((p) => p.client_name))).join(' and ')}’s Facebook account and select the same pages.</p>
+          </div>
+          {canEdit && lostPages.some((p) => p.client_id) && <a href="/api/auth/meta/connect" className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700">Connect again</a>}
+        </div>
+      )}
 
       {/* Projects Table */}
       <div className="bg-white rounded-xl border border-[#e8ecf2] shadow-xs overflow-hidden">
@@ -579,7 +625,6 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                   <th className="py-3 px-4">Sr. No</th>
                   <th className="py-3 px-4">Project & Client</th>
                   <th className="py-3 px-4">Meta Sync Status</th>
-                  <th className="py-3 px-4">Location & Contacts</th>
                   <th className="py-3 px-4">Forms Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
@@ -587,8 +632,8 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
               <tbody className="divide-y divide-[#f0f3f7] text-xs">
                 {pagedProjects.map((project, idx) => {
                   const meta = project.meta_integration
-                  const isConnected = meta?.is_connected
-                  const isRevoked = meta?.token_status === 'revoked'
+                  const isConnected = meta?.is_connected && !meta.connection_lost_at
+                  const isRevoked = !!meta?.is_connected && !!meta.connection_lost_at
 
                   return (
                     <tr key={project.id} className="hover:bg-[#fbfcfd] transition-colors">
@@ -624,22 +669,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                             </div>
                           </div>
                         ) : isRevoked ? (
-                          <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
-                              <AlertCircle className="w-3.5 h-3.5 text-red-500" />
-                              Token Revoked
-                            </span>
-                            <div>
-                              {canEdit && (
-                              <button
-                                onClick={() => handleOpenConnectModal(project)}
-                                className="text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
-                              >
-                                Reconnect Link &rarr;
-                              </button>
-                              )}
-                            </div>
-                          </div>
+                          <ConnectionLost project={project} canEdit={canEdit} onInvite={() => handleOpenConnectModal(project)} />
                         ) : project.invite_pending ? (
                           <div className="space-y-1">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
@@ -667,25 +697,6 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                           </button>
                           ) : null
                         )}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-1">
-                          {project.location ? (
-                            <div className="flex items-center gap-1 text-[#0f1d33]">
-                              <MapPin className="h-3.5 w-3.5 text-[#5a6a82] shrink-0" />
-                              <span>{project.location}</span>
-                            </div>
-                          ) : (
-                            <span className="text-[#94a3b8] italic">No location</span>
-                          )}
-                          {project.phone_numbers && project.phone_numbers[0] && (
-                            <div className="flex items-center gap-1 text-[#5a6a82]">
-                              <Phone className="h-3 w-3 text-[#5a6a82] shrink-0" />
-                              <span>{project.phone_numbers[0]}</span>
-                            </div>
-                          )}
-                        </div>
                       </td>
 
                       <td className="py-3.5 px-4">
@@ -725,8 +736,8 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
             <div className="lg:hidden divide-y divide-[#e8ecf2]">
               {pagedProjects.map((project, idx) => {
                 const meta = project.meta_integration
-                const isConnected = meta?.is_connected
-                const isRevoked = meta?.token_status === 'revoked'
+                const isConnected = meta?.is_connected && !meta.connection_lost_at
+                const isRevoked = !!meta?.is_connected && !!meta.connection_lost_at
 
                 return (
                   <div key={`mobile-project-${project.id}`} className="p-4 sm:p-5 space-y-3 hover:bg-[#fbfcfd] transition-colors">
@@ -771,33 +782,6 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                       </div>
                     </div>
 
-                    {/* Location & Contacts with Quick Call Dialers */}
-                    <div className="flex flex-wrap items-center gap-y-2 gap-x-3 text-xs bg-[#f8fafc] p-2.5 rounded-xl border border-[#eef2f6]">
-                      {project.location ? (
-                        <div className="flex items-center gap-1 text-[#0f1d33] font-medium">
-                          <MapPin className="h-3.5 w-3.5 text-[#5a6a82] shrink-0" />
-                          <span>{project.location}</span>
-                        </div>
-                      ) : (
-                        <span className="text-[#94a3b8] italic">No location</span>
-                      )}
-
-                      {project.phone_numbers && project.phone_numbers.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {project.phone_numbers.map((ph, pIdx) => (
-                            <a
-                              key={pIdx}
-                              href={`tel:${ph}`}
-                              className="inline-flex items-center gap-1.5 min-h-10 text-xs font-semibold text-[#0f1d33] bg-white px-3 py-1 rounded-lg border border-[#e2e8f0] hover:border-[#0f1d33] active:bg-[#f1f5f9] transition-colors"
-                            >
-                              <Phone className="h-3 w-3 text-emerald-600" />
-                              <span>{ph}</span>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
                     {/* Meta Integration & Forms Row */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
                       <div>
@@ -816,20 +800,7 @@ export function ProjectsClient({ initialProjects, canEdit = false }: ProjectsCli
                             </button>
                           </div>
                         ) : isRevoked ? (
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
-                              <AlertCircle className="w-3.5 h-3.5 text-red-500" />
-                              Token Revoked
-                            </span>
-                            {canEdit && (
-                            <button
-                              onClick={() => handleOpenConnectModal(project)}
-                              className="text-xs font-bold text-red-600 underline cursor-pointer"
-                            >
-                              Reconnect
-                            </button>
-                            )}
-                          </div>
+                          <ConnectionLost project={project} canEdit={canEdit} onInvite={() => handleOpenConnectModal(project)} />
                         ) : project.invite_pending ? (
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">

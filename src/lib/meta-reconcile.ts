@@ -1,5 +1,6 @@
 import { fetchHistoricalLeads, fetchFormQuestions } from '@/lib/meta'
 import { ingestMetaLead } from '@/lib/meta-ingest'
+import { syncPageForms } from '@/lib/meta-forms-sync'
 
 /**
  * Pulls recent leads from every connected Meta form and saves the ones that are missing (duplicates are ignored).
@@ -12,7 +13,7 @@ export async function runLeadReconcile(db: any, daysBack: number): Promise<{
 }> {
   const { data: integrations, error } = await db
     .from('project_integrations')
-    .select('project_id, page_name, access_token, meta_clients(name)')
+    .select('project_id, page_id, page_name, access_token, connection_lost_at, meta_clients(name)')
     .eq('is_connected', true)
   if (error || !integrations || integrations.length === 0) return { projectsReconciled: 0, totalLeadsChecked: 0, newLeadsRecovered: 0, details: [] }
 
@@ -24,6 +25,8 @@ export async function runLeadReconcile(db: any, daysBack: number): Promise<{
     if (!integration.access_token) continue
     const projectId = integration.project_id
     const projectName = (integration.meta_clients as any)?.name || integration.page_name || 'Project'
+    // Form statuses first: this also finds new forms, and pages whose Facebook login has ended
+    if ((await syncPageForms(db, integration, projectName)).lost) continue
     const { data: forms } = await db.from('meta_forms').select('form_id').eq('project_id', projectId)
     const formIds = (forms || []).map((f: any) => f.form_id)
     if (formIds.length === 0) continue
