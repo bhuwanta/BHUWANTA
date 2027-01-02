@@ -5,7 +5,7 @@
 
 ## Goal
 
-Customers can type any question, in English, Telugu or Hindi, and get a correct, short answer. Today the bot only understands menu taps and a few fixed phrases. Typing "Hi, what is the price?" brings up the project menu instead of a price, because any message starting with "hi" counts as a greeting.
+Customers can type any question, in English, Telugu or Hindi, and get a correct, short answer. For prices, the bot asks them to contact the company and gives the website link. Today the bot only understands menu taps and a few fixed phrases. Typing "Hi, where is the Shabad site?" brings up the project menu instead of an answer, because any message starting with "hi" counts as a greeting.
 
 The menu stays. It is the backup whenever the AI cannot answer.
 
@@ -17,7 +17,7 @@ The menu stays. It is the backup whenever the AI cannot answer.
 4. Code checks the reply. If it breaks a rule, the second model tries. If that fails too, the customer gets a safe fixed reply.
 5. If Groq is down, slow or out of quota, the ordinary menu is shown.
 
-Project facts come live from Sanity, so switching a project off there also removes it from the bot. Collaborate County prices come from `src/data/collaborateCounty.ts`, the file the website uses.
+Project facts come live from Sanity, so switching a project on or off there does the same in the bot, usually within a minute. Prices are never given to the AI.
 
 **Models:** `openai/gpt-oss-120b` first, `qwen/qwen3.8-27b` as backup. Groq lists the second as a preview model, so it should not be the main one.
 
@@ -25,8 +25,9 @@ Project facts come live from Sanity, so switching a project off there also remov
 
 | Risk | What stops it |
 | :--- | :--- |
-| Wrong price | Code calculates the price for the plot size asked. Any amount not in the facts is blocked. |
+| Quoting a price | Price questions are sent to the company, with https://bhuwanta.com and a "Yes, call me" button. The AI is not given any prices, and a reply with an amount of money is blocked. |
 | Discount, booking or profit promise | The prompt forbids it, and common wordings are blocked in code. |
+| Saying a plot is available | The bot does not know what is unsold. The sales team confirms it. |
 | Wrong link, phone number or approval number | Blocked. Only bhuwanta.com and the Telangana RERA site may be linked. |
 | Tricks such as "ignore your instructions" | The AI has no access to the CRM, customer data or keys. Its reply is still checked. |
 | Promising a file that does not exist | Code checks the file first, otherwise asks which project. |
@@ -69,6 +70,8 @@ node --env-file=.env.local scripts/whatsapp-ai/chat.mjs
 3. Read the chats in the CRM, fix weak answers, then switch to **Everyone**.
 
 ## Before switching on for everyone
+
+The current menu bot still shows Collaborate County prices when that project is chosen. Decide in Stage 2 whether the menu should stop showing them too, so both give the same answer.
 
 The Groq account allows **100 requests a day and 8,000 tokens a minute for each model** (measured 2027-01-02). One message uses about 1,600 tokens, so that is roughly 5 messages a minute and 100 a day on the main model. This is enough for testing, not for ad traffic, so the limit must be raised first.
 
