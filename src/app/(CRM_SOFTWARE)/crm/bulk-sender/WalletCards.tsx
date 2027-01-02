@@ -23,6 +23,13 @@ export function SmsWalletDisabled() {
   )
 }
 
+const AllowanceLine = ({ name, left, limit }: { name: string; left: number; limit: number }) => (
+  <span className="flex items-baseline justify-between gap-2">
+    <span className="min-w-0 truncate">{name}</span>
+    <span className="shrink-0"><b className={left === 0 ? 'text-red-600' : 'text-[#0f1d33]'}>{n(left)}</b> of {n(limit)} left</span>
+  </span>
+)
+
 /** Emails left today over every sender: Resend plus the SMTP accounts that are switched on. Refreshes when `refreshKey` changes. */
 export function EmailQuotaCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [resend, setResend] = useState<ResendQuota | null>(null)
@@ -49,7 +56,6 @@ export function EmailQuotaCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const total = resendLeft + smtp.reduce((sum, x) => sum + (x.remaining ?? 0), 0)
   const known = !!resend || smtp.length > 0
   const tone = !known ? 'text-[#5a6a82]' : total === 0 ? 'text-red-600' : total <= 10 ? 'text-amber-600' : 'text-emerald-700'
-  const line = 'flex items-center justify-between gap-2'
   return (
     <button type="button" onClick={load} disabled={loading} aria-label="Refresh emails left" title="Tap to refresh"
       className="w-full cursor-pointer rounded-xl border border-[#e8ecf2] bg-white px-3 py-2.5 text-left transition-colors hover:border-[#1e3a5f]/40 sm:w-72">
@@ -58,9 +64,11 @@ export function EmailQuotaCard({ refreshKey = 0 }: { refreshKey?: number }) {
         <span className={`font-semibold ${tone}`}>{!loaded ? 'Loading...' : known ? `${n(total)} left today` : 'Unavailable'}</span>
       </span>
       {loaded && (
-        <span className="mt-1.5 block space-y-0.5 text-[11px] text-[#5a6a82]">
-          {(resend || resendError) && <span className={line}><span>Resend</span><span className="text-right">{resend ? `${n(resendLeft)} today · ${n(month)} this month` : 'Not available'}</span></span>}
-          {smtp.map((x) => <span key={x.id} className={line}><span className="min-w-0 truncate">{x.from}</span><span className="shrink-0">{n(x.remaining ?? 0)} today</span></span>)}
+        <span className="mt-2 block space-y-1 border-t border-[#e8ecf2] pt-2 text-[11px] text-[#5a6a82]">
+          {resend && <AllowanceLine name="Resend, today" left={Math.max(resend.dailyLimit - resend.dailyUsed, 0)} limit={resend.dailyLimit} />}
+          {resend && <AllowanceLine name="Resend, this month" left={month} limit={resend.monthlyLimit} />}
+          {!resend && resendError && <span className="block">Resend: not available right now</span>}
+          {smtp.map((x) => <AllowanceLine key={x.id} name={`${x.from}, today`} left={x.remaining ?? 0} limit={x.limit ?? 0} />)}
           {!senders && <span className="block">Could not load the other email accounts. Tap to try again.</span>}
         </span>
       )}
