@@ -23,6 +23,7 @@ export interface SystemMonitoringPayload {
   cooldownSeconds?: number // Cooldown duration in seconds (default: 3600 = 1 hr)
   forceSend?: boolean // Set true to bypass throttle cooldown (e.g., manual test button)
   targetEmails?: string[] // Optional direct override of recipients
+  email?: { subject: string; html: string } // Sent instead of the monitoring table
 }
 
 export interface AlertRecipient {
@@ -43,7 +44,7 @@ function getServiceSupabase() {
   return createClient(supabaseUrl, supabaseServiceKey)
 }
 
-function escapeHtml(unsafe: string = ''): string {
+export function escapeHtml(unsafe: string = ''): string {
   return String(unsafe)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -268,6 +269,8 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
   recipientsCount?: number
   error?: string
 }> {
+  // An alert that could not be sent must not silence the next try
+  const release = async () => { if (payload.cooldownKey && !payload.forceSend) await redis?.del(`crm:alert_cooldown:${payload.cooldownKey}`).catch(() => {}) }
   try {
     // 1. Throttling Check
     const cooldownKey = payload.cooldownKey
@@ -299,6 +302,7 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
 
     if (!recipients || recipients.length === 0) {
       console.warn('[Monitoring] No alert recipients found to dispatch alert')
+      await release()
       return { sent: false, error: 'No recipients configured' }
     }
 
@@ -306,9 +310,9 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
     const hasCritical = payload.items.some(i => i.status === 'CRITICAL')
     const hasWarning = payload.items.some(i => i.status === 'WARNING')
     const prefix = hasCritical ? '🚨 [CRITICAL]' : hasWarning ? '⚠️ [WARNING]' : '📊 [HEALTH]'
-    const subject = `${prefix} ${payload.title} — Bhuwanta Monitoring`
+    const subject = payload.email?.subject || `${prefix} ${payload.title} — Bhuwanta Monitoring`
 
-    const html = renderMonitoringTableHtml(payload)
+    const html = payload.email?.html || renderMonitoringTableHtml(payload)
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com'
 
     const { error: resendError } = await resend.emails.send({
@@ -320,6 +324,7 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
 
     if (resendError) {
       console.error('[Monitoring] Failed to send system alert email:', resendError)
+      await release()
       return { sent: false, error: resendError.message }
     }
 
@@ -342,6 +347,7 @@ export async function sendSystemMonitoringAlert(payload: SystemMonitoringPayload
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : 'Unknown monitoring alert error'
     console.error('[Monitoring] Unexpected error dispatching alert:', errorMsg)
+    await release()
     return { sent: false, error: errorMsg }
   }
 }
