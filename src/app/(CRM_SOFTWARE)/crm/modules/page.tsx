@@ -5,7 +5,7 @@ import { getReportRecipients, getWaRecipients, getLeadStatuses, getAlertRecipien
 import { getLeadSources } from './lead-sources-actions'
 import { getLeadAgents } from './lead-agents-actions'
 import { getMessageTemplates } from './templates-actions'
-import { getGroqKeyInfo } from '@/lib/whatsapp/ai/key'
+import { getBotKeyInfo } from '@/lib/whatsapp/ai/key'
 import { getSmartBotEnabled } from '@/lib/whatsapp/ai/switch'
 import { getQuota } from '@/lib/whatsapp/ai/quota'
 import { getRoles, listAdminUsers } from '../users/actions'
@@ -27,7 +27,7 @@ export default async function ModulesPage() {
   const { data: initialAlertRecipients } = await getAlertRecipients()
   const { data: initialLeadSources } = await getLeadSources()
   const { data: initialLeadAgents } = await getLeadAgents()
-  const [smartBotEnabled, smartBotQuota, groqKey] = await Promise.all([getSmartBotEnabled(), getQuota(), getGroqKeyInfo()])
+  const [smartBotEnabled, smartBotQuota, botKeys] = await Promise.all([getSmartBotEnabled(), getQuota(), getBotKeyInfo()])
   const templates = await getMessageTemplates()
   const staff = await getCrmStaff()
   // Only the Super Admin sets permissions. These two need Users access and stop the page
@@ -44,7 +44,7 @@ export default async function ModulesPage() {
       templatesConfigured={templates.configured}
       initialOtpEnabled={initialOtpEnabled} 
       smartBotEnabled={smartBotEnabled}
-      groqKey={groqKey}
+      botKeys={botKeys}
       smartBotQuota={smartBotQuota}
       initialRecipients={initialRecipients || []} 
       initialWaRecipients={initialWaRecipients || []}

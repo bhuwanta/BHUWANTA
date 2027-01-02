@@ -1,6 +1,6 @@
 /**
  * How much one customer may use the AI bot. Past a limit the ordinary menu answers, so nobody is left without a
- * reply and one person cannot use up the day's Groq requests. Groq itself says when the whole account runs out.
+ * reply and one person cannot use up the day's AI requests. The AI services themselves say when an account runs out.
  */
 export const PER_MINUTE = 6
 export const PER_DAY = 30

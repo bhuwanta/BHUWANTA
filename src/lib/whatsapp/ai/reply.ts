@@ -2,21 +2,17 @@ import { displayProjectName } from '@/lib/project-links'
 import { buildFacts, type BotFactsProject } from './facts'
 import { asksPrice, hidePrivate, replyProblem, wantsToStop } from './guard'
 import { describeOrigin, type CustomerOrigin } from './incoming'
+import { BOT_MODELS, chatRequest, isDayUsedUp, isKeyRefused, type BotKeys, type Provider } from './providers'
 
 /**
  * The WhatsApp AI bot's brain: one customer message in, one checked reply and at most one action out.
  * It only decides. Sending messages, files and callback alerts is the caller's job.
- * Customer names and phone numbers are never sent to Groq.
+ * Customer names and phone numbers are never sent to the AI services.
  */
 
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
-/**
- * Tried in order, best first. Groq gives each model its own daily limit, so the next one takes over when one runs out.
- * More API keys would not help: keys of one account share its limits, and Groq's usage policy forbids using several
- * accounts to get around them.
- */
-export const BOT_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b']
 const TIMEOUT_MS = 8_000
+/** For all models together, so a customer is not left waiting when several are slow. The menu bot answers after that. */
+const TOTAL_MS = 25_000
 const HISTORY_TURNS = 8
 const MAX_MESSAGE = 1_000
 
@@ -125,14 +121,15 @@ export interface AskBotInput {
   projects: BotFactsProject[]
   /** Where the customer came from, when known. */
   origin?: CustomerOrigin
-  apiKey: string | undefined
-  models?: string[]
-  /** Called for every answer from Groq, also a refused one, with its usage headers. */
-  onUsage?: (usage: { model: string; headers: Headers; tokens: number }) => void
+  /** Services without a key are skipped. */
+  keys: BotKeys
+  models?: typeof BOT_MODELS
+  /** Called for every answer from an AI service, also a refused one. */
+  onUsage?: (usage: { provider: Provider; model: string; headers: Headers; tokens: number; ok: boolean; dayUsedUp: boolean }) => void
   fetchFn?: typeof fetch
 }
 
-export async function askBot({ message, history, projects, origin = {}, apiKey, models = BOT_MODELS, onUsage, fetchFn = fetch }: AskBotInput): Promise<BotReply> {
+export async function askBot({ message, history, projects, origin = {}, keys, models = BOT_MODELS, onUsage, fetchFn = fetch }: AskBotInput): Promise<BotReply> {
   const started = Date.now()
   const problems: string[] = []
   let tokens = 0
@@ -146,8 +143,9 @@ export async function askBot({ message, history, projects, origin = {}, apiKey, 
   }
   const clean = (value: string) => hidePrivate(value.trim().slice(0, MAX_MESSAGE))
   const text = clean(message)
-  if (!apiKey || !text || !projects.length) {
-    problems.push(!apiKey ? 'no API key' : !text ? 'no text' : 'no projects')
+  const usable = models.filter(m => keys[m.provider])
+  if (!usable.length || !text || !projects.length) {
+    problems.push(!usable.length ? 'no API key' : !text ? 'no text' : 'no projects')
     return giveUp()
   }
 
@@ -160,20 +158,23 @@ export async function askBot({ message, history, projects, origin = {}, apiKey, 
     { role: 'user', content: text },
   ]
 
-  for (const model of models) {
+  const refused = new Set<Provider>()
+  for (const choice of usable) {
+    const { provider, id: model } = choice
+    if (refused.has(provider)) continue
+    const timeLeft = TOTAL_MS - (Date.now() - started)
+    if (timeLeft < 1_000) {
+      problems.push('out of time')
+      break
+    }
     try {
-      const res = await fetchFn(GROQ_URL, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        body: JSON.stringify({
-          model, messages, temperature: 0.3, max_completion_tokens: 900, response_format: schema(names),
-          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}),
-        }),
-      })
-      const data = await res.json().catch(() => null)
-      onUsage?.({ model, headers: res.headers, tokens: Number(data?.usage?.total_tokens) || 0 })
+      const res = await fetchFn(...chatRequest(choice, keys[provider]!, messages, schema(names), Math.min(TIMEOUT_MS, timeLeft)))
+      const body = await res.json().catch(() => null)
+      const data = Array.isArray(body) ? body[0] : body // Google wraps some errors in a list
+      onUsage?.({ provider, model, headers: res.headers, tokens: Number(data?.usage?.total_tokens) || 0, ok: res.ok, dayUsedUp: isDayUsedUp(res.status, data) })
       if (!res.ok) {
+        // A refused key fails for every model of that service.
+        if (isKeyRefused(res.status, data)) refused.add(provider)
         problems.push(`${model}: HTTP ${res.status} ${String(data?.error?.code ?? '')}`.trim())
         continue
       }

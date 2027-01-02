@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import ts from 'typescript'
 
-// The real webhook and the real smart bot together. Groq, WhatsApp, Redis, Sanity, email and the CRM are pretend.
+// The real webhook and the real smart bot together. Gemini, Groq, WhatsApp, Redis, Sanity, email and the CRM are pretend.
 const sources = {}
 function load(file, imports, env, fetch, log) {
   sources[file] ??= ts.transpileModule(readFileSync(new URL(`../src/${file}.ts`, import.meta.url), 'utf8'), {
@@ -23,13 +23,22 @@ const county = { name: 'COLLABORATE COUNTY', location: 'SHABAD', area: 'Shabad '
 const vaibhav = { name: 'VAIBHAV COUNTY ', location: 'SADASHIVPET ', area: 'Mumbai Highway', approvalBadge: 'DTCP & RERA' }
 const say = (reply, action = 'none', project = 'none') => ({ reply, action, project })
 
-function bot({ on = true, key = 'test' } = {}) {
+function bot({ on = true, key = 'test', gemini } = {}) {
   const store = new Map(), seen = new Set(), log = []
-  const state = { on, groq: [], asked: [], sent: [], alerts: [], choices: [], activities: [], saved: [], lead: {}, log, store, session: { step: 'INIT', phone } }
-  const env = { GROQ_API_KEY: key, WHATSAPP_APP_SECRET: 's', WHATSAPP_ACCESS_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '1' }
+  const state = { on, google: [], groq: [], asked: [], sent: [], alerts: [], choices: [], activities: [], saved: [], lead: {}, log, store, session: { step: 'INIT', phone } }
+  const env = { GROQ_API_KEY: key, GEMINI_API_KEY: gemini, WHATSAPP_APP_SECRET: 's', WHATSAPP_ACCESS_TOKEN: 't', WHATSAPP_PHONE_NUMBER_ID: '1' }
   const headers = { 'x-ratelimit-limit-requests': '100', 'x-ratelimit-remaining-requests': '40', 'x-ratelimit-limit-tokens': '8000' }
   const fetch = async (url, init) => {
     const body = JSON.parse(init.body)
+    if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+      state.asked.push(body)
+      state.googleKey = init.headers.Authorization
+      const answer = state.google.shift() ?? 429
+      if (answer === 'bad key') return Response.json([{ error: { code: 400, message: 'Invalid Auth key.', status: 'INVALID_ARGUMENT' } }], { status: 400 })
+      if (answer === 'day over') return Response.json([{ error: { code: 429, details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } }], { status: 429 })
+      if (typeof answer === 'number') return Response.json({ error: {} }, { status: answer })
+      return Response.json({ usage: { total_tokens: 1000 }, choices: [{ message: { content: JSON.stringify(answer) } }] })
+    }
     if (!url.startsWith('https://api.groq.com/')) { state.sent.push(body); return new Response('ok') }
     state.asked.push(body)
     state.usedKey = init.headers.Authorization
@@ -50,12 +59,16 @@ function bot({ on = true, key = 'test' } = {}) {
   const facts = get(ai + 'facts', { '@/data/collaborateCounty': data, '@/lib/project-links': links })
   const guard = get(ai + 'guard'), limits = get(ai + 'limits')
   const incoming = get(ai + 'incoming', { './guard': guard })
-  const reply = get(ai + 'reply', { '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming })
+  const providers = get(ai + 'providers')
+  const reply = get(ai + 'reply', { './providers': providers, '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming })
   const settings = state.settings = {}
-  const table = { select: () => table, eq: () => table, maybeSingle: async () => ({ data: settings.value ? { value: settings.value } : null }), upsert: async row => { settings.value = row.value; return {} } }
+  const table = {
+    select: () => ({ in: async (_, keys) => ({ data: keys.filter(k => settings[k]).map(k => ({ key: k, value: settings[k] })) }) }),
+    upsert: async row => { settings[row.key] = row.value; return {} }, delete: () => ({ eq: async (_, k) => { delete settings[k]; return {} } }),
+  }
   env.SMTP_ENCRYPTION_KEY = 'ab'.repeat(32)
-  const groqKey = state.key = get(ai + 'key', { '@supabase/supabase-js': { createClient: () => ({ from: () => table }) }, '@/lib/email/secret-box': get('lib/email/secret-box', { 'node:crypto': crypto }) })
-  const quota = state.quota = get(ai + 'quota', { './key': groqKey, '@/lib/redis': { redis }, './reply': reply })
+  const botKeys = state.key = get(ai + 'key', { './providers': providers, '@supabase/supabase-js': { createClient: () => ({ from: () => table }) }, '@/lib/email/secret-box': get('lib/email/secret-box', { 'node:crypto': crypto }) })
+  const quota = state.quota = get(ai + 'quota', { './key': botKeys, '@/lib/redis': { redis }, './providers': providers })
   const sessions = {
     getSession: async () => structuredClone(state.session),
     setSession: async (_, session) => { state.session = structuredClone(session) },
@@ -71,7 +84,7 @@ function bot({ on = true, key = 'test' } = {}) {
   }
   const live = get(ai + 'live', {
     '@/lib/sanity': { client: { fetch: async () => [county, vaibhav] } }, '@/lib/redis': { redis }, '@/lib/project-links': links,
-    '@/lib/whatsapp/crm': crm, '@/lib/whatsapp/state': sessions, './facts': facts, './guard': guard, './incoming': incoming, './key': groqKey, './limits': limits, './reply': reply, './quota': quota,
+    '@/lib/whatsapp/crm': crm, '@/lib/whatsapp/state': sessions, './facts': facts, './guard': guard, './incoming': incoming, './key': botKeys, './limits': limits, './reply': reply, './quota': quota,
   })
   const { POST } = get('app/api/whatsapp/route', {
     'next/server': { NextResponse: Response }, '@/lib/whatsapp/evidence': get('lib/whatsapp/evidence', { 'node:crypto': crypto }),
@@ -122,7 +135,7 @@ test('on: every model is tried in turn, then the menu bot takes over, and the AI
   assert.match((await b.send('details'))[0].text.body, /type 'Hi'/)
 })
 
-test('on without a Groq key, or past one customer’s limit: the menu bot answers', async () => {
+test('on without any key, or past one customer’s limit: the menu bot answers', async () => {
   const none = bot({ key: undefined })
   assert.ok(isList((await none.send('where is the site?'))[0]))
   const many = bot()
@@ -218,17 +231,77 @@ test('quota: used and left come from Groq and refill through the day', async () 
 test('Groq key: checked before saving, stored encrypted, used at once, and never shown in full', async () => {
   const b = bot(), key = 'gsk_' + 'a1B2'.repeat(8) + 'WXYZ'
   const reply = status => async () => new Response('{}', { status })
-  assert.deepEqual(await b.key.getGroqKeyInfo(), { from: 'server', last4: 'test' })
-  assert.match(await b.key.saveGroqKey('hello'), /not a full Groq key/)
-  assert.match(await b.key.saveGroqKey(key, reply(401)), /did not accept/)
-  assert.match(await b.key.saveGroqKey(key, async () => { throw Error('offline') }), /Could not reach Groq/)
-  assert.equal(b.settings.value, undefined)
-  assert.equal(await b.key.saveGroqKey(` ${key} `, reply(200)), null)
-  assert.doesNotMatch(b.settings.value, /gsk_|WXYZ/)
-  assert.deepEqual(await b.key.getGroqKeyInfo(), { from: 'modules', last4: 'WXYZ' })
+  assert.deepEqual(await b.key.getBotKeyInfo(), { gemini: { from: null, last4: '' }, groq: { from: 'server', last4: 'test' } })
+  assert.match(await b.key.saveBotKey('groq', 'hello'), /not a full Groq key/)
+  assert.match(await b.key.saveBotKey('groq', key, reply(401)), /did not accept/)
+  assert.match(await b.key.saveBotKey('groq', key, async () => { throw Error('offline') }), /Could not reach Groq/)
+  assert.deepEqual(b.settings, {})
+  assert.equal(await b.key.saveBotKey('groq', ` ${key} `, reply(200)), null)
+  assert.doesNotMatch(b.settings.groq_api_key, /gsk_|WXYZ/)
+  assert.deepEqual(await b.key.getBotKeyInfo(), { gemini: { from: null, last4: '' }, groq: { from: 'modules', last4: 'WXYZ' } })
   b.groq = [say('It is in Shabad.')]
   await b.send('where is the site?')
   assert.equal(b.usedKey, `Bearer ${key}`)
-  b.settings.value = 'v1:broken'
-  assert.equal(await b.key.getGroqKey(), 'test', 'an unreadable key falls back to the server settings')
+  b.settings.groq_api_key = 'v1:broken'
+  assert.equal((await b.key.getBotKeys()).groq, 'test', 'an unreadable key falls back to the server settings')
+})
+
+test('Gemini answers first, then Groq, then the menu bot, and Gemini returns by itself', async () => {
+  const b = bot({ gemini: 'g' })
+  b.google = [say('From Gemini.')]
+  assert.match((await b.send('where is the site?'))[0].text.body, /^From Gemini/)
+  b.groq = [say('From Groq.')]
+  assert.equal((await b.send('approved?'))[0].text.body, 'From Groq.')
+  assert.deepEqual(b.asked.map(a => a.model), ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'openai/gpt-oss-120b'])
+  assert.ok(isList((await b.send('details'))[0]), 'nobody left: menu bot')
+  b.google = [503, say('Second Gemini model.')]
+  assert.equal((await b.send('roads?'))[0].text.body, 'Second Gemini model.')
+})
+
+test('a refused Gemini key goes straight to Groq; Gemini alone also works', async () => {
+  const b = bot({ gemini: 'g' })
+  b.google = ['bad key']
+  b.groq = [say('From Groq.')]
+  assert.match((await b.send('where is the site?'))[0].text.body, /^From Groq/)
+  assert.equal(b.asked.length, 2)
+  const only = bot({ key: undefined, gemini: 'g' })
+  only.google = [say('From Gemini.')]
+  assert.match((await only.send('where is the site?'))[0].text.body, /^From Gemini/)
+})
+
+test('Gemini quota: the bot counts its answers, and Google saying the day is over shows none left', async () => {
+  const b = bot({ gemini: 'g' })
+  b.google = [say('Okay.'), 'day over', say('Okay.')]
+  await b.send('one')
+  await b.send('two')
+  const [first, second, groq] = await b.quota.getQuota()
+  assert.deepEqual([first.requests, second.requests], [{ used: 1, limit: 500, left: 0 }, { used: 1, limit: 500, left: 499 }])
+  assert.deepEqual([groq.provider, groq.requests], ['groq', null])
+  b.store.set(b.quota.googleDay().key, { 'gemini-3.5-flash-lite': 620 })
+  assert.deepEqual((await b.quota.getQuota())[0].requests, { used: 620, limit: null, left: null }, 'a paid plan allows more than we know')
+  // Midnight US Pacific is 1:30 pm in India in winter and 12:30 pm in summer.
+  const day = iso => b.quota.googleDay(Date.parse(iso))
+  assert.deepEqual(day('2027-01-02T13:29:00+05:30'), { key: 'wa_ai:gemini:2027-01-01', resetInMinutes: 1 })
+  assert.deepEqual(day('2027-01-02T13:30:00+05:30'), { key: 'wa_ai:gemini:2027-01-02', resetInMinutes: 1440 })
+  assert.deepEqual(day('2027-07-01T12:30:00+05:30'), { key: 'wa_ai:gemini:2027-07-01', resetInMinutes: 1440 })
+})
+
+test('Gemini key: tried with a real question, saved beside the Groq key, and removable', async () => {
+  const b = bot(), key = 'AQ.' + 'a1B2_'.repeat(8) + 'WXYZ'
+  assert.match(await b.key.saveBotKey('gemini', 'gsk_' + 'a'.repeat(40)), /not a full Gemini key/)
+  const fetchAs = (status, body = {}) => async (url, init) => { b.checked = { url, body: JSON.parse(init.body) }; return Response.json(body, { status }) }
+  assert.match(await b.key.saveBotKey('gemini', key, fetchAs(400, [{ error: { message: 'Invalid Auth key.' } }])), /did not accept/)
+  assert.match(await b.key.saveBotKey('gemini', key, fetchAs(400, { error: { message: 'Unknown field' } })), /error 400/)
+  assert.deepEqual(b.settings, {})
+  assert.equal(await b.key.saveBotKey('gemini', key, fetchAs(200)), null)
+  assert.match(b.checked.url, /chat\/completions$/)
+  assert.equal(b.checked.body.response_format.type, 'json_schema')
+  assert.doesNotMatch(b.settings.gemini_api_key, /AQ\.|WXYZ/)
+  b.google = [say('From Gemini.')]
+  await b.send('where is the site?')
+  assert.equal(b.googleKey, `Bearer ${key}`)
+  await b.key.removeBotKey('gemini')
+  assert.deepEqual(await b.key.getBotKeyInfo(), { gemini: { from: null, last4: '' }, groq: { from: 'server', last4: 'test' } })
+  b.groq = [say('From Groq.')]
+  assert.equal((await b.send('approved?'))[0].text.body, 'From Groq.')
 })

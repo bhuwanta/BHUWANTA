@@ -17,7 +17,7 @@ export const asksPrice = (text: string) => mentionsMoney(text)
   || /\b(?:price|prices|pricing|cost|costs|rate|rates|budget|discount|emi|dhara|keemat|kimat|daam|how much|ent?h?a\s+(?:avu?th?undh?i|padu?th?undh?i|cost|rate)|kitn[aei]\s+(?:ka|ki|ke|hoga|hogi|padega|lagega))\b|ధర|రేట|ఖరీదు|ఎంత అవు|ఎంత పడు|బడ్జెట్|कीमत|क़ीमत|दाम|रेट|बजट|कितने का|कितने की/iu.test(text)
 
 /**
- * Hides private numbers before a message leaves for Groq: phone, Aadhaar, card and account numbers, PAN, email.
+ * Hides private numbers before a message leaves for an AI service: phone, Aadhaar, card and account numbers, PAN, email.
  * Plot sizes and budgets survive: a run needs ten or more digits to count.
  */
 export function hidePrivate(text: string): string {

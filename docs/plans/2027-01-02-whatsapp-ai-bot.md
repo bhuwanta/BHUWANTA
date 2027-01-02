@@ -1,4 +1,4 @@
-# WhatsApp AI bot (Groq): plan
+# WhatsApp AI bot (Gemini, then Groq): plan
 
 **Branch:** `feature/whatsapp-ai-bot`
 **Status:** Stages 1 and 2 are built on this branch. The switch is Off, and nothing is live until the branch is merged.
@@ -12,16 +12,16 @@ The menu stays. It is the backup whenever the AI cannot answer.
 ## How it works
 
 1. A customer sends a message. Menu taps (brochure, layout, location, callback) keep working as they do now, without AI.
-2. A typed message goes to Groq with the facts about projects on sale, the rules and the last 8 messages.
-3. Groq returns a reply and at most one action: send a file, show the projects or offer a call.
+2. A typed message goes to Gemini with the facts about projects on sale, the rules and the last 8 messages. If Gemini cannot answer, Groq is asked.
+3. The AI returns a reply and at most one action: send a file, show the projects or offer a call.
 4. Code checks the reply. If it breaks a rule, the next model tries. If all of them fail, the customer gets a safe fixed reply.
-5. If Groq is down, slow or out of quota, the ordinary menu is shown.
+5. If both are down, slow (25 seconds in total), out of quota or without a key, the ordinary menu is shown.
 
 Project facts come live from Sanity, so switching a project on or off there does the same in the bot, usually within a minute. Prices are never given to the AI.
 
-**Models, tried in this order:** `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`. Each has its own Groq limit, so the next one takes over when one runs out. These are the only general chat models the account offers that suit English, Telugu and Hindi.
+**Models, tried in this order:** Gemini `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`, then Groq `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` and `openai/gpt-oss-20b`. Each has its own limit, so the next one takes over when one runs out. A service without a key is skipped.
 
-**One API key at a time.** All keys in a Groq account share the same limits, and [Groq's usage policy](https://console.groq.com/docs/legal/ai-policy) forbids using several accounts to get around them. To answer more customers, upgrade the Groq plan.
+**One API key per service.** Google counts limits per project and Groq per account, so more keys would not add requests, and [Groq's usage policy](https://console.groq.com/docs/legal/ai-policy) forbids using several accounts to get around them. To answer more customers, upgrade a plan.
 
 ## Guardrails
 
@@ -34,9 +34,9 @@ Project facts come live from Sanity, so switching a project on or off there does
 | Tricks such as "ignore your instructions" | The AI has no access to the CRM, customer data or keys. Its reply is still checked. |
 | Promising a file that does not exist | Code checks the file first, otherwise asks which project. |
 | Unwanted sales calls | Sales is alerted only when the customer taps "Yes, call me". |
-| Private details | Phone, Aadhaar, PAN, card numbers and emails typed in a chat are hidden before Groq sees it. Names and WhatsApp numbers are not sent. |
+| Private details | Phone, Aadhaar, PAN, card numbers and emails typed in a chat are hidden before an AI service sees it. WhatsApp names and numbers are not sent. |
 | Customer wants no replies | "STOP" ends the chat. "Hi" starts it again. |
-| One person using up the quota | 6 messages a minute and 30 a day per customer. Past that, or when Groq's limit is reached, the menu answers. |
+| One person using up the quota | 6 messages a minute and 30 a day per customer. Past that, or when every AI limit is reached, the menu answers. |
 
 **Known limit:** the wording check for promises mainly covers English. In Telugu and Hindi the prompt is the main protection there. The price, link and number checks work in every language.
 
@@ -74,7 +74,7 @@ The bot never writes first. Someone who only fills in a form hears from it only 
 
 ### Stage 1: test on the computer (built)
 
-- `src/lib/whatsapp/ai/`: facts, guardrails, limits and the Groq call.
+- `src/lib/whatsapp/ai/`: facts, guardrails, limits and the AI calls (`providers.ts` holds the services and their order).
 - `scripts/whatsapp-ai/`: a WhatsApp-style test page. It sends nothing to WhatsApp, the CRM or email.
 - `tests/whatsapp-ai-bot.test.mjs`: guardrail tests.
 
@@ -86,10 +86,10 @@ node --env-file=.env.local scripts/whatsapp-ai/chat.mjs
 
 ### Stage 2: connect to WhatsApp (built)
 
-- **Modules → Smart Bot:** an on/off switch, requests used and left for each AI model, and a box for the Groq key.
+- **Modules → Smart Bot:** an on/off switch, requests used and left for each AI model, and a key box each for Gemini and Groq.
 - **Off:** the menu bot answers everyone. **On:** the AI answers typed messages, and the menu bot answers when the AI cannot.
-- **Groq key:** only the Super Admin can change it. It is checked with Groq, stored encrypted in `crm_settings` (same encryption as the SMTP passwords) and shown only by its last four characters. Without one, `GROQ_API_KEY` from the server settings is used.
-- **Usage numbers:** Groq sends them with each answer. "Check now" asks for fresh ones and uses one request per model.
+- **Keys:** only the Super Admin can add, change or remove them. Each is checked with its service, stored encrypted in `crm_settings` (same encryption as the SMTP passwords) and shown only by its last four characters. Without a saved key, `GEMINI_API_KEY` or `GROQ_API_KEY` from the server settings is used, if set.
+- **Usage numbers:** Groq sends them with each answer; "Check now" asks for fresh ones and uses one request per Groq model. Google does not send them, so the bot counts its own Gemini answers against the free plan. Gemini resets at midnight US Pacific time (1:30 pm in India, 12:30 pm in summer). Groq gives requests back little by little.
 - **Callback emails** now name the agent the lead belongs to, from both bots.
 - **Late messages** (over 5 minutes) are now saved in the CRM, without a reply.
 - **Privacy policy:** says an AI provider outside India may process WhatsApp messages.
@@ -97,17 +97,17 @@ node --env-file=.env.local scripts/whatsapp-ai/chat.mjs
 ### Stage 3: real phones, then everyone
 
 1. Merge with the switch Off. The menu bot carries on, without prices.
-2. Create a new Groq key, save it in Modules and turn on Zero Data Retention in Groq.
+2. Create new Gemini and Groq keys and save them in Modules. Turn on billing for the Gemini key and Zero Data Retention in Groq. On [Google's free plan](https://aistudio.google.com/docs/terms), reviewers may read the chats, so use it only for made-up messages.
 3. Switch on, and chat from the team's phones. Switch off at once if something looks wrong.
 4. Read the chats in the CRM for a few days and fix weak answers.
 
 ## Before switching on for everyone
 
-The Groq account allows **100 requests a day and 8,000 tokens a minute for each model** (measured 2027-01-02), so about 300 answers a day across the three. One message uses about 2,000 tokens, so roughly 4 a minute on each model. The busiest day in the last 90 had 13 typed messages. Upgrade before running ads that open WhatsApp.
+The Gemini free plan allows **500 requests a day and 15 a minute** for each of the two models. The Groq account allows **100 requests a day and 8,000 tokens a minute for each model** (measured 2027-01-02), so about 300 answers a day across the three. One message uses about 2,000 tokens, so roughly 4 a minute on each model. That is about 1,300 answers a day in total. The busiest day in the last 90 had 13 typed messages. Upgrade before running ads that open WhatsApp.
 
 At the listed price of $0.33 per million input tokens and $0.71 per million output tokens, 1,000 messages cost roughly $0.55 to $0.65.
 
 ## Removing it
 
-- **Before merging:** delete the branch. Also delete the `whatsapp_smart_bot` row in `crm_modules`, the `groq_api_key` row in `crm_settings` if a key was saved, and `GROQ_API_KEY` from `.env.local`.
+- **Before merging:** delete the branch. Also delete the `whatsapp_smart_bot` row in `crm_modules`, the `gemini_api_key` and `groq_api_key` rows in `crm_settings` if keys were saved, and `GROQ_API_KEY` from `.env.local`.
 - **After merging:** set the switch to Off. The current menu bot carries on.

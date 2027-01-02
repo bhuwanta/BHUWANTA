@@ -35,7 +35,7 @@ import Alerts from './components/Alerts'
 import MessageTemplates from './components/MessageTemplates'
 import SmtpAccounts from './components/SmtpAccounts'
 import SmartBot from './components/SmartBot'
-import type { GroqKeyInfo } from '@/lib/whatsapp/ai/key'
+import type { KeyInfos } from '@/lib/whatsapp/ai/key'
 import type { ModelQuota } from '@/lib/whatsapp/ai/quota'
 import CallRecording from './components/CallRecording'
 import type { MessageTemplate } from './templates-actions'
@@ -43,7 +43,7 @@ import type { MessageTemplate } from './templates-actions'
 interface ModulesClientProps {
   initialOtpEnabled: boolean
   smartBotEnabled: boolean
-  groqKey: GroqKeyInfo
+  botKeys: KeyInfos
   smartBotQuota: ModelQuota[]
   initialRecipients: ReportRecipient[]
   initialWaRecipients: WaRecipient[]
@@ -59,7 +59,7 @@ interface ModulesClientProps {
   adminEmail?: string
 }
 
-export default function ModulesClient({ initialOtpEnabled, smartBotEnabled, groqKey, smartBotQuota, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialLeadAgents = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
+export default function ModulesClient({ initialOtpEnabled, smartBotEnabled, botKeys, smartBotQuota, initialRecipients, initialWaRecipients, initialAlertRecipients = [], roles, users, initialLeadStatuses = [], initialLeadSources = [], initialLeadAgents = [], initialTemplates = [], templatesConfigured = false, isSuperAdmin = false, adminEmail = '' }: ModulesClientProps) {
   const [otpEnabled, setOtpEnabled] = useState(initialOtpEnabled)
   const [isPending, startTransition] = useTransition()
   
@@ -488,7 +488,7 @@ export default function ModulesClient({ initialOtpEnabled, smartBotEnabled, groq
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start pb-20">
         {/* Left Column: Smart Bot, Downloads OTP */}
         <div className="space-y-6">
-          <SmartBot initialEnabled={smartBotEnabled} groqKey={groqKey} quota={smartBotQuota} canChangeKey={isSuperAdmin} />
+          <SmartBot initialEnabled={smartBotEnabled} keys={botKeys} quota={smartBotQuota} canChangeKey={isSuperAdmin} />
 
           {isSuperAdmin && <AccessControl roles={roles} users={users} />}
           

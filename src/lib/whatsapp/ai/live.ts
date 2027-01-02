@@ -6,9 +6,9 @@ import { setSession, type WhatsAppSession } from '@/lib/whatsapp/state'
 import { botProjectsQuery, type BotFactsProject } from './facts'
 import { hidePrivate } from './guard'
 import { planIncoming, type IncomingMessage } from './incoming'
-import { getGroqKey } from './key'
+import { getBotKeys } from './key'
 import { checkLimits } from './limits'
-import { saveUsage } from './quota'
+import { saveUsage, type Usage } from './quota'
 import { askBot, type BotAction } from './reply'
 
 /** Runs the smart bot for one real WhatsApp message. The webhook supplies the functions that send. */
@@ -26,7 +26,7 @@ export interface SmartBotSend {
 /**
  * done: the customer was answered, or should not be.
  * menu: a greeting or similar, show the project list.
- * rules: the smart bot could not answer (Groq's requests or tokens are used up, it is down, or a limit was reached),
+ * rules: the smart bot could not answer (every AI service is used up, down or without a key, or a limit was reached),
  *        so the menu bot handles the message as if the smart bot were off.
  */
 export type SmartBotOutcome = 'done' | 'menu' | 'rules'
@@ -84,14 +84,14 @@ export async function runSmartBot({ message, phone, leadId, session, policyLine,
     }
 
     const text = plan.do === 'ask' ? plan.text : 'stop'
-    const [projects, lead, apiKey] = await Promise.all([
+    const [projects, lead, keys] = await Promise.all([
       client.fetch<BotFactsProject[] | null>(botProjectsQuery),
       getLeadContext(leadId, newChat),
-      getGroqKey(),
+      getBotKeys(),
     ])
-    const usage: Parameters<typeof saveUsage>[0] = []
+    const usage: Usage[] = []
     const result = await askBot({
-      message: text, history, projects: projects ?? [], apiKey, onUsage: item => usage.push(item),
+      message: text, history, projects: projects ?? [], keys, onUsage: item => usage.push(item),
       // A project picked in the menu a moment ago beats the one saved on the lead.
       origin: { enquiredProject: session.selectedProject || lead.project, lastMessageFromUs: lead.lastMessageFromUs },
     })

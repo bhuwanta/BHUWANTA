@@ -21,7 +21,10 @@ const links = load('lib/project-links', { '@/lib/project-contact-visibility': lo
 const facts = load('lib/whatsapp/ai/facts', { '@/data/collaborateCounty': county, '@/lib/project-links': links })
 const guard = load('lib/whatsapp/ai/guard')
 const incoming = load('lib/whatsapp/ai/incoming', { './guard': guard })
-const { askBot, BOT_MODELS, tidyPoints } = load('lib/whatsapp/ai/reply', {
+const providers = load('lib/whatsapp/ai/providers')
+const GROQ_MODELS = providers.BOT_MODELS.filter(m => m.provider === 'groq').map(m => m.id)
+const { askBot, tidyPoints } = load('lib/whatsapp/ai/reply', {
+  './providers': providers,
   '@/lib/project-links': links, './facts': facts, './guard': guard, './incoming': incoming,
 })
 const { checkLimits, PER_MINUTE, PER_DAY } = load('lib/whatsapp/ai/limits')
@@ -42,7 +45,7 @@ function ask(message, answers, history = []) {
     if (typeof answer === 'number') return Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: answer })
     return Response.json({ usage: { total_tokens: 10 }, choices: [{ message: { content: typeof answer === 'string' ? answer : JSON.stringify(answer) } }] })
   }
-  return askBot({ message, history, projects, apiKey: 'test', fetchFn }).then(result => ({ result, calls }))
+  return askBot({ message, history, projects, keys: { groq: 'test' }, fetchFn }).then(result => ({ result, calls }))
 }
 const answer = (reply, action = 'none', project = 'none') => ({ reply, action, project })
 
@@ -126,7 +129,7 @@ test('STOP is obeyed without asking Groq', async () => {
 
 test('a good answer passes through with its project', async () => {
   const { result, calls } = await ask('brochure please', [answer('Sending the brochure.', 'send_brochure', 'Collaborate County')])
-  assert.deepEqual([result.ok, result.action, result.project, result.model], [true, 'send_brochure', 'COLLABORATE COUNTY', BOT_MODELS[0]])
+  assert.deepEqual([result.ok, result.action, result.project, result.model], [true, 'send_brochure', 'COLLABORATE COUNTY', GROQ_MODELS[0]])
   assert.equal(calls.length, 1)
 })
 
@@ -156,7 +159,7 @@ test('a file is never promised when the project has none', async () => {
 test('a blocked answer tries the next model, then a safe reply', async () => {
   const wrong = answer('Only ₹9,999 per sq yd!')
   const second = await ask('price?', [wrong, answer('Please contact us.')])
-  assert.equal(second.result.model, BOT_MODELS[1])
+  assert.equal(second.result.model, GROQ_MODELS[1])
   const neither = await ask('price?', [wrong, wrong, wrong])
   assert.equal(neither.result.action, 'offer_callback')
   assert.match(neither.result.reply, /https:\/\/bhuwanta\.com/)
@@ -168,7 +171,7 @@ test('Groq down, out of quota or talking nonsense falls back to the menu', async
     const { result } = await ask('hello', answers)
     assert.deepEqual([result.ok, result.action, result.reply], [false, 'show_projects', ''])
   }
-  assert.equal((await askBot({ message: 'hi', history: [], projects, apiKey: undefined })).ok, false)
+  assert.equal((await askBot({ message: 'hi', history: [], projects, keys: {} })).ok, false)
 })
 
 test('limits: per minute, per day, and closed when the counter is down', async () => {
@@ -232,7 +235,7 @@ test('origin: the AI is told the project, ad or last message, without private nu
     assert.doesNotMatch(system, /9876543210|<b>/)
     return Response.json({ choices: [{ message: { content: JSON.stringify(answer('Here are the details.')) } }] })
   }
-  assert.equal((await askBot({ message: 'send details', history: [], projects, origin, apiKey: 'test', fetchFn })).ok, true)
+  assert.equal((await askBot({ message: 'send details', history: [], projects, origin, keys: { groq: 'test' }, fetchFn })).ok, true)
   assert.equal(incoming.describeOrigin({ enquiredProject: 'Not Sure' }), '')
   assert.equal(incoming.describeOrigin({}), '')
 })

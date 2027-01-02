@@ -2,7 +2,7 @@
 //   node --env-file=.env.local scripts/whatsapp-ai/chat.mjs   ->   http://localhost:3100
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { askBot, displayProjectName, loadProjects, planIncoming } from './load.mjs'
+import { askBot, displayProjectName, getBotKeys, loadProjects, planIncoming, saveUsage } from './load.mjs'
 
 const PORT = Number(process.env.BOT_TEST_PORT) || 3100
 const page = readFileSync(new URL('./chat.html', import.meta.url))
@@ -10,7 +10,7 @@ const json = (res, status, body) => res.writeHead(status, { 'Content-Type': 'app
 
 createServer(async (req, res) => {
   try {
-    // Only this page may spend the Groq quota.
+    // Only this page may spend the AI quota.
     if (!/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host ?? '')) return json(res, 403, { error: 'Local use only' })
     if (req.method === 'GET' && req.url === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page)
     if (req.method !== 'POST' || req.url !== '/ask' || req.headers['content-type'] !== 'application/json') return json(res, 404, { error: 'Not found' })
@@ -24,7 +24,10 @@ createServer(async (req, res) => {
     if (plan.do === 'quiet') return fixed('', 'quiet', `no reply: ${plan.why}`)
     if (plan.do === 'menu') return fixed('👋 Welcome to Bhuwanta Developers.\n\nPlease choose a project.', 'show_projects', 'menu, no AI used')
     if (plan.do === 'say') return fixed(plan.reply, 'offer_callback', 'fixed reply, no AI used')
-    const result = await askBot({ message: plan.do === 'stop' ? 'stop' : plan.text, history, projects, origin, apiKey: process.env.GROQ_API_KEY })
+    // The same keys as the real bot: saved in Modules, or else from .env.local. The requests count in the same quota.
+    const usage = []
+    const result = await askBot({ message: plan.do === 'stop' ? 'stop' : plan.text, history, projects, origin, keys: await getBotKeys(), onUsage: item => usage.push(item) })
+    await saveUsage(usage)
     const about = projects.find(p => p.name === result.project)
     json(res, 200, {
       ...result,
