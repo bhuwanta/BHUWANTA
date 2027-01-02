@@ -8,6 +8,7 @@ import {
   type TemplateButton,
 } from '@/lib/template-format'
 import { deleteMessageTemplate, refreshTemplateStatuses, saveMessageTemplate, type MessageTemplate, type TemplateInput } from '../templates-actions'
+import BackCloses from '@/components/BackCloses'
 
 const inputCls = 'w-full rounded-md border border-[#e8ecf2] px-3 py-2 text-sm focus:border-[#c4a55a] focus:outline-none focus:ring-1 focus:ring-[#c4a55a]'
 const selectCls = `${inputCls} appearance-none bg-white pr-9 cursor-pointer disabled:cursor-not-allowed disabled:bg-[#f8fafc] disabled:text-[#8a99ad]`
@@ -239,6 +240,7 @@ function TemplateForm({ initial, existing, onClose, onSaved }: { initial: Templa
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={isEdit ? 'Edit template' : 'New template'}>
+      <BackCloses onBack={() => { if (!saving) onClose() }} />
       <form onSubmit={submit} className="flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-w-4xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-5 py-3">
           <h3 className="text-base font-bold text-[#0f1d33]">{isEdit ? 'Edit template' : 'New template'}</h3>

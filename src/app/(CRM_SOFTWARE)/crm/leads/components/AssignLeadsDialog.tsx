@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Search, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { assignLeads, type Assignee } from '../assign-actions'
+import BackCloses from '@/components/BackCloses'
 
 const plural = (n: number) => `${n} lead${n === 1 ? '' : 's'}`
 
@@ -58,6 +59,7 @@ export default function AssignLeadsDialog({ people, selectedIds, listCount, load
 
   return (
     <div onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }} className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1d33]/50 p-3 sm:p-4">
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <div role="dialog" aria-modal="true" aria-labelledby="assign-title" className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-[#e8ecf2] px-4 py-3.5 sm:px-5">
           <h2 id="assign-title" className="text-lg font-bold text-[#0f1d33]">Assign {plural(total)}</h2>

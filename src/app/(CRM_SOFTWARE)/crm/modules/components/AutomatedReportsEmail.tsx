@@ -163,6 +163,7 @@ function EmailRecipientsModal({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 sm:p-6 backdrop-blur-sm overflow-hidden">
+      <BackCloses onBack={onClose} />
       <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90dvh] md:max-h-[85vh]">
         
         {/* Modal Header */}
@@ -591,6 +592,7 @@ export interface AutomatedReportsEmailProps {
 }
 
 import ResendQuotaCard from './ResendQuotaCard'
+import BackCloses from '@/components/BackCloses'
 
 export default function AutomatedReportsEmail({
   recipients,

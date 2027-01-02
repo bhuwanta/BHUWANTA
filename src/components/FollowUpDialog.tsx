@@ -12,6 +12,7 @@ import {
   completeFollowUp, getFollowUpHistory, removeFollowUp, scheduleFollowUp,
   type FollowUpLogEntry, type FollowUpState,
 } from '@/app/(CRM_SOFTWARE)/crm/leads/follow-up-actions'
+import BackCloses from '@/components/BackCloses'
 
 export interface FollowUpLead {
   id: string
@@ -139,6 +140,7 @@ export default function FollowUpDialog({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 sm:p-4" onClick={() => !busy && onClose()}>
+      <BackCloses onBack={() => { if (!busy) onClose() }} />
       <div
         className="flex w-full sm:max-w-md max-h-[90vh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}

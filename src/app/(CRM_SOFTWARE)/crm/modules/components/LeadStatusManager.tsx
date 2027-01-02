@@ -26,6 +26,7 @@ import {
   updateLeadStatus, 
   deleteLeadStatus 
 } from '../actions'
+import BackCloses from '@/components/BackCloses'
 
 // Preset harmonious color palettes
 export const STATUS_COLOR_PALETTES = [
@@ -462,6 +463,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
           onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false) }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
         >
+          <BackCloses onBack={() => setIsModalOpen(false)} />
           <div className="bg-white rounded-xl shadow-xl border border-[#e8ecf2] max-w-md w-full overflow-hidden">
             <div className="p-5 border-b border-[#e8ecf2] flex items-center justify-between bg-[#f8fafc]">
               <div className="flex items-center gap-2">
@@ -560,6 +562,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
           onClick={(e) => { if (e.target === e.currentTarget) setDeletingStatus(null) }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
         >
+          <BackCloses onBack={() => setDeletingStatus(null)} />
           <div className="bg-white rounded-xl shadow-xl border border-[#e8ecf2] max-w-md w-full overflow-hidden">
             <div className="p-5 border-b border-[#e8ecf2] flex items-center justify-between bg-red-50/50">
               <div className="flex items-center gap-2 text-red-600">
@@ -658,6 +661,7 @@ export default function LeadStatusManager({ initialStatuses }: LeadStatusManager
       {/* ======================================================== */}
       {isGuideOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <BackCloses onBack={() => setIsGuideOpen(false)} />
           <div className="bg-white rounded-xl shadow-xl border border-[#e8ecf2] max-w-lg w-full overflow-hidden max-h-[90vh] flex flex-col">
             <div className="p-5 border-b border-[#e8ecf2] flex items-center justify-between bg-[#f8fafc]">
               <div className="flex items-center gap-2 text-[#1e3a5f]">

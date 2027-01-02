@@ -9,6 +9,7 @@ import { Sidebar } from "@/components/dashboard/Sidebar"
 import { createClient } from "@/lib/supabase/client"
 import { Menu, X } from "lucide-react"
 import Link from "next/link"
+import BackCloses, { PopupBackListener } from "@/components/BackCloses"
 import { BrandLogo } from "@/components/branding/BrandLogo"
 import { useBranding } from "@/components/branding/BrandingProvider"
 import { DEFAULT_THEME, THEME_CACHE_KEY, THEME_EVENT, sanitizeTheme, themeVars, type ThemeSettings } from "@/lib/crm-theme"
@@ -70,6 +71,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="crm-themed flex h-[100dvh] min-h-[100dvh] w-full bg-[#f7f8fa] overflow-hidden" style={themeVars(theme) as React.CSSProperties}>
+      <PopupBackListener />
       {/* Mobile Top Bar */}
       <div className="lg:hidden flex items-center justify-between bg-white border-b border-[#e8ecf2] h-16 px-4 shrink-0 absolute top-0 w-full z-20">
         <Link href="/crm" className="flex min-w-0 items-center gap-2 font-bold text-lg tracking-tight text-[#0f1d33]" onClick={() => setIsMobileMenuOpen(false)}>
@@ -84,7 +86,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-30 bg-[#0f1d33]/50 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />
+        <div className="lg:hidden fixed inset-0 z-30 bg-[#0f1d33]/50 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}>
+          <BackCloses onBack={() => setIsMobileMenuOpen(false)} />
+        </div>
       )}
 
       {/* Sidebar - hidden on mobile by default, absolute and shown when menu is open */}
