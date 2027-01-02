@@ -15,9 +15,13 @@ export interface LeadNote {
   dueAt: string | null
   /** The signed-in person wrote it, so they may correct it */
   mine: boolean
+  /** Kept on top of this lead. One per lead. */
+  pinned: boolean
 }
 
-export interface LeadNoteSummary { count: number; latest: { text: string; by: string; at: string } }
+export type LeadNoteBrief = Pick<LeadNote, 'id' | 'kind' | 'text' | 'by' | 'at'>
+/** What the leads list shows of a lead's notes. The pinned note can also be the latest one. */
+export interface LeadNoteSummary { count: number; latest: LeadNoteBrief; pinned: LeadNoteBrief | null }
 
 export function cleanNote(text: unknown): { ok: true; note: string } | { ok: false; error: string } {
   const note = typeof text === 'string' ? text.replace(/\r\n?/g, '\n').trim() : ''
