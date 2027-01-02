@@ -299,19 +299,17 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
           <p className="mb-6 max-w-lg rounded-lg border border-[#e8ecf2] bg-[#f8fafc] p-3 text-xs text-[#5a6a82]">This person’s role only sees leads assigned to them. Pages that show everyone’s leads stay closed.</p>
         ))}
 
-        {/* Matrix */}
-        <div 
-          className="border border-[#e8ecf2] rounded-xl overflow-x-auto relative shadow-2xs"
-          style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}
-        >
+        {/* Matrix: the list scrolls inside the box; the loading and Super Admin covers stay outside it, so they don't scroll away */}
+        <div className="relative overflow-hidden rounded-xl border border-[#e8ecf2] shadow-2xs">
           {isLoading && (
             <div className="absolute inset-0 bg-white/60 backdrop-blur-sm z-10 flex items-center justify-center">
               <Loader2 className="w-6 h-6 animate-spin text-[#c4a55a]" />
             </div>
           )}
           
+          <div className="max-h-[min(60vh,480px)] overflow-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: '#94a3b8 #f1f5f9' }}>
           <table className="w-full text-left text-xs sm:min-w-[460px] sm:text-sm">
-            <thead className="bg-[#f8fafc] border-b border-[#e8ecf2]">
+            <thead className="sticky top-0 z-[1] bg-[#f8fafc] shadow-[0_1px_0_#e8ecf2]">
               <tr>
                 <th className="px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-[#0f1d33]">Module / Page</th>
                 <th className="w-[60px] px-1 sm:w-auto sm:px-6 py-3.5 sm:py-4 font-semibold text-center text-red-600">No Access</th>
@@ -393,6 +391,7 @@ export default function AccessControl({ roles, users }: { roles: any[], users: a
               })}
             </tbody>
           </table>
+          </div>
           
           {isSuperAdmin && (
             <div className="absolute inset-0 bg-white/50 backdrop-blur-[2px] flex items-center justify-center p-6 text-center z-20">
