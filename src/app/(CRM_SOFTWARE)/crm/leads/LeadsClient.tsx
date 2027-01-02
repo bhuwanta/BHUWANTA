@@ -15,7 +15,7 @@ import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
-import { activeLabel } from '@/lib/lead-activity'
+import { leadInteractions } from '@/lib/lead-activity'
 import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
@@ -31,6 +31,17 @@ import { getLeadAssignments, type Assignee } from './assign-actions'
 /** Who the lead came through: an agent (lead form) or the name typed on the website form. Not shown when that agent also has the lead. */
 const broughtBy = (lead: any, assigned: { name: string }[] = []) =>
   !lead.referred_by || assigned.some((a) => a.name === lead.referred_by) ? null : `${lead.source_page === AGENT_LEAD_SOURCE ? 'Brought by' : 'Referred by'}: ${lead.referred_by}`
+
+const LeadInteractions = ({ lead }: { lead: { created_at: string; last_active_at?: string | null } }) => {
+  const { first, last } = leadInteractions(lead)
+  return (
+    <dl className="text-xs text-[#5a6a82]">
+      <dt>First interaction</dt>
+      <dd className="font-medium text-[#0f1d33]">{first}</dd>
+      {last && <><dt className="mt-1">Last interaction</dt><dd className="font-semibold text-emerald-700">{last}</dd></>}
+    </dl>
+  )
+}
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -1159,22 +1170,7 @@ export default function LeadsClient({
                       {(currentPage - 1) * pageSize + filteredLeads.indexOf(lead) + 1}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <div className="font-medium text-[#0f1d33]">
-                        {new Date(lead.created_at).toLocaleDateString('en-US', {
-                          timeZone: 'Asia/Kolkata',
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric'
-                        })}
-                      </div>
-                      <div className="text-xs text-[#5a6a82] mt-0.5">
-                        {new Date(lead.created_at).toLocaleTimeString('en-US', {
-                          timeZone: 'Asia/Kolkata',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </div>
-                      {activeLabel(lead) && <div className="mt-0.5 text-xs font-semibold text-emerald-700">{activeLabel(lead)}</div>}
+                      <LeadInteractions lead={lead} />
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
@@ -1310,10 +1306,7 @@ export default function LeadsClient({
                     )}
                     <div className="min-w-0">
                       <div className="break-words font-semibold text-[#0f1d33] text-base">{lead.name}</div>
-                      <div className="text-sm text-[#5a6a82] mt-0.5">
-                        {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
-                        {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
-                      </div>
+                      <div className="mt-1"><LeadInteractions lead={lead} /></div>
                       {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
                       {assignedTo[lead.id] && <div className="mt-0.5  break-words text-sm font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
                     </div>
