@@ -16,6 +16,7 @@ import {
 import { ingestMetaLead } from '@/lib/meta-ingest'
 import { syncPageForms } from '@/lib/meta-forms-sync'
 import { saveMetaConnection, readPendingMetaPages, storePendingMetaPages } from '@/lib/meta-connect'
+import { metaClientsOfLogin } from '@/lib/meta-owner'
 
 export interface ProjectMetaIntegration {
   id?: string
@@ -56,18 +57,38 @@ export interface ProjectRecord {
 /**
  * Authorization for project mutations: requires EDIT access on the 'meta' module
  * (previously only checked that a session existed, letting any signed-in user mutate projects).
+ *
+ * Someone limited to their own leads works only with the Pages they connected themselves: pass `clientId`, the client
+ * the action is about. Without it they are refused.
  */
-async function requireAdmin(required: 'view' | 'edit' = 'edit') {
+async function requireAdmin(required: 'view' | 'edit' = 'edit', clientId?: string | null) {
+  const { staff, mine } = await requireMeta(required)
+  if (mine && !(clientId && mine.has(clientId))) throw new Error('You can only work with the Facebook Pages you connected yourself.')
+  return staff
+}
+
+/** Access to the Meta page, and the clients this person may see: null = all of them. */
+async function requireMeta(required: 'view' | 'edit') {
+  let staff
   try {
-    return await requireCrmAction('meta', required)
+    staff = await requireCrmAction('meta', required)
   } catch {
     throw new Error(required === 'edit' ? 'You do not have edit access to Meta.' : 'You do not have access to Meta.')
   }
+  return { staff, mine: staff.ownLeadsOnly ? await metaClientsOfLogin(createServiceClient(), staff.id) : null }
+}
+
+/** requireAdmin for an action on one saved form (meta_forms.id). */
+async function requireAdminOfForm(formRowId: string) {
+  const { mine } = await requireMeta('edit')
+  if (!mine) return
+  const { data: form } = await createServiceClient().from('meta_forms').select('project_id').eq('id', formRowId).maybeSingle()
+  if (!form?.project_id || !mine.has(form.project_id)) throw new Error('You can only work with the Facebook Pages you connected yourself.')
 }
 
 export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord[], error: string | null }> {
   try {
-    await requireAdmin('view')
+    const { mine } = await requireMeta('view')
     const supabase = createServiceClient() // guarded by checkActionAccess/requireAdmin above; tables are server-only
 
     // Fetch projects, forms, integrations, and pending tokens concurrently with Promise.all
@@ -119,7 +140,7 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
 
     const pendingSet = new Set((pendingTokens || []).map((t: any) => t.project_id))
 
-    const enriched = (projects || []).map((p: any) => {
+    const enriched = (projects || []).filter((p: { id: string }) => !mine || mine.has(p.id)).map((p: any) => {
       const counts = formsMap.get(p.id) || { active: 0, inactive: 0, fbActive: 0, fbArchived: 0, fbOther: 0 }
       const meta = integrationsMap.get(p.id)
       return {
@@ -145,12 +166,13 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
 
 /** Compares every connected page with Facebook and returns the fresh list. Runs when the Meta page is opened. */
 export async function refreshMetaStatuses(): Promise<{ data: ProjectRecord[] }> {
-  try { await requireAdmin('view') } catch { return { data: [] } }
+  let mine: Set<string> | null
+  try { ({ mine } = await requireMeta('view')) } catch { return { data: [] } }
   const db = createServiceClient()
   const { data: pages } = await db.from('project_integrations')
     .select('project_id, page_id, page_name, access_token, last_synced_at, connection_lost_at, meta_clients(name)').eq('is_connected', true)
   const recently = Date.now() - 5 * 60_000
-  const due = (pages || []).filter((p: any) => p.connection_lost_at || !p.last_synced_at || new Date(p.last_synced_at).getTime() < recently)
+  const due = (pages || []).filter((p: any) => (!mine || mine.has(p.project_id)) && (p.connection_lost_at || !p.last_synced_at || new Date(p.last_synced_at).getTime() < recently))
   await Promise.allSettled(due.map((p: any) => syncPageForms(db, p, p.meta_clients?.name)))
   return { data: (await getProjectsWithFormCounts()).data }
 }
@@ -376,7 +398,7 @@ export async function checkMetaDiagnostics(projectId: string) {
     checks.some(c => c.state === 'fail') ? 'error' : checks.some(c => c.state === 'warn') ? 'warning' : 'healthy'
 
   try {
-    await requireAdmin('view')
+    await requireAdmin('view', projectId)
     const supabaseAdmin = createServiceClient()
 
     const [{ data: integration, error }, { data: project }, { count: formsCount }, { count: activeFormsCount }] = await Promise.all([
@@ -492,7 +514,7 @@ export async function checkMetaDiagnostics(projectId: string) {
  */
 export async function syncProjectMetaForms(projectId: string) {
   try {
-    await requireAdmin()
+    await requireAdmin('edit', projectId)
     const supabaseAdmin = createServiceClient()
 
     const { data: integration, error } = await supabaseAdmin
@@ -528,7 +550,7 @@ export async function syncProjectMetaForms(projectId: string) {
  */
 export async function setMetaFormImportAction(formRowId: string, isActive: boolean) {
   try {
-    await requireAdmin('edit')
+    await requireAdminOfForm(formRowId)
     const { error } = await createServiceClient().from('meta_forms').update({ is_active: isActive }).eq('id', formRowId)
     if (error) throw error
     revalidatePath('/crm/meta')
@@ -542,7 +564,7 @@ export async function setMetaFormImportAction(formRowId: string, isActive: boole
 /** Projects-page projects (properties) a Meta form can be linked to. */
 export async function getLeadProjectOptions(): Promise<{ data: { id: string; name: string }[] }> {
   try {
-    await requireAdmin('view')
+    await requireMeta('view')
     const { data } = await createServiceClient().from('projects').select('id, name').order('name', { ascending: true })
     return { data: (data || []).map((p: any) => ({ id: String(p.id), name: String(p.name || '') })) }
   } catch {
@@ -553,7 +575,7 @@ export async function getLeadProjectOptions(): Promise<{ data: { id: string; nam
 /** Link a Meta form to the project its leads are about (REQ-95). null = unlink. */
 export async function setMetaFormProjectAction(formRowId: string, projectId: string | null) {
   try {
-    await requireAdmin('edit')
+    await requireAdminOfForm(formRowId)
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
     if (!uuid.test(String(formRowId || '')) || (projectId && !uuid.test(projectId))) throw new Error('Invalid form or project.')
     const db = createServiceClient()
@@ -576,7 +598,7 @@ export async function setMetaFormProjectAction(formRowId: string, projectId: str
  */
 export async function getProjectMetaForms(projectId: string) {
   try {
-    await requireAdmin('view')
+    await requireAdmin('view', projectId)
     const supabaseAdmin = createServiceClient()
 
     const { data: forms, error } = await supabaseAdmin
@@ -648,7 +670,7 @@ export async function syncHistoricalMetaLeads(
   daysBack: number = 90
 ) {
   try {
-    await requireAdmin()
+    await requireAdmin('edit', projectId)
     const supabaseAdmin = createServiceClient()
 
     const { data: integration } = await supabaseAdmin
@@ -667,17 +689,13 @@ export async function syncHistoricalMetaLeads(
       .eq('id', projectId)
       .single()
 
-    // If specific formId not supplied, fetch all forms for this project
-    let targetFormIds: string[] = []
-    if (formId && formId !== 'all') {
-      targetFormIds = [formId]
-    } else {
-      const { data: forms } = await supabaseAdmin
-        .from('meta_forms')
-        .select('form_id')
-        .eq('project_id', projectId)
-      targetFormIds = (forms || []).map((f: { form_id: string }) => f.form_id)
-    }
+    // All forms of this project, or only the chosen one. It must be one of this project's forms.
+    const { data: forms } = await supabaseAdmin
+      .from('meta_forms')
+      .select('form_id')
+      .eq('project_id', projectId)
+    let targetFormIds = (forms || []).map((f: { form_id: string }) => f.form_id)
+    if (formId && formId !== 'all') targetFormIds = targetFormIds.filter((id: string) => id === formId)
 
     if (targetFormIds.length === 0) {
       return { success: false, error: 'No lead forms found to sync. Please click "Refresh Forms from Meta" or add a Form ID manually.' }
@@ -733,7 +751,7 @@ export async function syncHistoricalMetaLeads(
  */
 export async function disconnectMetaIntegration(projectId: string) {
   try {
-    await requireAdmin()
+    await requireAdmin('edit', projectId)
     const supabaseAdmin = createServiceClient()
 
     await supabaseAdmin

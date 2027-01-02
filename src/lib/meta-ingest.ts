@@ -1,6 +1,7 @@
 import { buildLabeledAnswers, formatMetaCustomFields, type MetaFormQuestion, type ParsedMetaLead } from '@/lib/meta'
 import { findLeadsByPhone } from '@/lib/lead-phone'
 import { mergeEnquiryProjects } from '@/lib/lead-phone'
+import { giveLeadToPageOwner } from '@/lib/meta-owner'
 
 /**
  * Single source of truth for saving a Meta lead, used by the webhook, historical sync,
@@ -11,6 +12,8 @@ import { mergeEnquiryProjects } from '@/lib/lead-phone'
  * 2. Same person already exists (phone number in any format: +91 / 0 / spaces) → APPEND the
  *    new submission to that lead's history and count it as a repeat enquiry ('appended').
  * 3. Otherwise → insert a new lead + its form-submission activity ('inserted').
+ *    If an agent connected the Page with their own login, the new lead is given to that agent. A repeat
+ *    enquiry (2) stays with whoever has the lead already.
  * 0. Form switched OFF in the CRM (meta_forms.is_active = false) → nothing is saved ('skipped').
  *    Enforced HERE so every path (webhook, cron, manual reconcile, historical sync) obeys it.
  *
@@ -146,5 +149,6 @@ export async function ingestMetaLead(db: any, p: IngestParams): Promise<{ outcom
     metadata,
     created_at: submittedAt,
   })
+  await giveLeadToPageOwner(db, inserted.id, p.projectId)
   return { outcome: 'inserted', leadId: inserted.id }
 }
