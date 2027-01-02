@@ -211,11 +211,12 @@ export function generateLeadsPDF(
     // Map alignment and a fixed share of the page width per column. Left to itself, the table gives one long
     // link in the notes most of the page and squeezes the rest, which can use a whole page for each lead.
     const columnStyles: Record<number, any> = {};
+    const tableWidth = doc.internal.pageSize.getWidth() - 80; // the page without its margins
     const totalWidth = activeColumns.reduce((sum, col) => sum + (col.minWidth || 80), 0);
     activeColumns.forEach((col, idx) => {
       columnStyles[idx] = {
         halign: col.align || 'left',
-        cellWidth: ((col.minWidth || 80) / totalWidth) * 761,
+        cellWidth: ((col.minWidth || 80) / totalWidth) * tableWidth,
       };
     });
 
