@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Loader2, Lock, Plus, Tags, Trash2 } from 'lucide-react'
+import { LEAD_SOURCES_EVENT } from '@/components/dashboard/nav-items'
 import { createLeadSource, deleteLeadSource, getLeadSources, type LeadSource } from '../lead-sources-actions'
 
 export default function LeadSourceManager({ initialSources }: { initialSources: LeadSource[] }) {
@@ -10,14 +11,14 @@ export default function LeadSourceManager({ initialSources }: { initialSources: 
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  async function reload() { const r = await getLeadSources(); if (r.success) setSources(r.data) }
+  async function reload() { const r = await getLeadSources(); if (r.success) setSources(r.data); window.dispatchEvent(new Event(LEAD_SOURCES_EVENT)) }
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
     if (busy || !name.trim()) return
     setBusy(true); setMsg(null)
     const r = await createLeadSource(name)
-    if (r.success) { setName(''); setMsg({ type: 'success', text: 'Source added. It now shows in the Leads filter.' }); await reload() }
+    if (r.success) { setName(''); setMsg({ type: 'success', text: 'Source added. It now has its own page under Leads in the side menu.' }); await reload() }
     else setMsg({ type: 'error', text: r.error || 'Could not add.' })
     setBusy(false)
   }
@@ -40,7 +41,7 @@ export default function LeadSourceManager({ initialSources }: { initialSources: 
           <h2 className="text-lg font-medium text-[#0f1d33]">Lead Sources</h2>
         </div>
         <p className="mt-1 text-sm text-[#5a6a82]">
-          These power “Filter by Source” and the Source dropdown on the Leads page. Meta, Website, WhatsApp and Unassigned are built in and can’t be deleted. Deleting any other source moves its leads to Unassigned.
+          Each source has its own page under Leads in the side menu, and shows in the source filter and dropdown. A lead belongs to a source when its source text contains the name. Built-in sources can’t be deleted. Deleting any other source moves its leads to Unassigned.
         </p>
       </div>
       <div className="px-6 py-5 space-y-4">
@@ -59,7 +60,7 @@ export default function LeadSourceManager({ initialSources }: { initialSources: 
           ))}
         </ul>
         <form onSubmit={add} className="flex gap-2">
-          <input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="New source, e.g. Google Ads"
+          <input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="New source, e.g. Property Expo"
             className="flex-1 rounded-md border border-[#e8ecf2] px-3 py-2 text-sm focus:border-[#c4a55a] focus:outline-none focus:ring-1 focus:ring-[#c4a55a]" />
           <button type="submit" disabled={busy || !name.trim()}
             className="inline-flex items-center rounded-md bg-[#1e3a5f] px-4 py-2 text-sm font-medium text-white hover:bg-[#0f1d33] disabled:opacity-50">

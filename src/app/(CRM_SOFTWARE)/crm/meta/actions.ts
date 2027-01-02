@@ -9,12 +9,12 @@ import { requireCrmAction } from '@/lib/auth/permissions'
 import {
   debugMetaAccessToken,
   checkPageLeadgenSubscription,
-  fetchPageLeadForms,
   fetchHistoricalLeads,
   subscribePageToLeadgenWebhook,
   fetchFormQuestions
 } from '@/lib/meta'
 import { ingestMetaLead } from '@/lib/meta-ingest'
+import { syncPageForms } from '@/lib/meta-forms-sync'
 import { saveMetaConnection, readPendingMetaPages, storePendingMetaPages } from '@/lib/meta-connect'
 
 export interface ProjectMetaIntegration {
@@ -26,7 +26,8 @@ export interface ProjectMetaIntegration {
   is_connected: boolean
   webhook_subscribed: boolean
   last_synced_at?: string
-  token_status?: 'valid' | 'revoked' | 'expired' | 'missing'
+  /** Facebook ended the saved login: no leads come in until the page is connected again */
+  connection_lost_at?: string | null
   error_message?: string
 }
 
@@ -34,6 +35,8 @@ export interface ProjectRecord {
   id: string
   name: string
   client_name: string
+  /** The client's Facebook account ID: the same on every Page the client connected */
+  client_id?: string
   location?: string
   email?: string
   phone_numbers: string[]
@@ -41,9 +44,10 @@ export interface ProjectRecord {
   updated_at?: string
   active_forms_count?: number
   inactive_forms_count?: number
-  /** Forms whose status on Facebook is ACTIVE / anything else (paused, draft, archived...) */
+  /** Forms by their status on Facebook; other = draft, deleted or disconnected */
   fb_active_forms_count?: number
-  fb_inactive_forms_count?: number
+  fb_archived_forms_count?: number
+  fb_other_forms_count?: number
   total_forms_count?: number
   meta_integration?: ProjectMetaIntegration
   invite_pending?: boolean
@@ -75,7 +79,7 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
     ] = await Promise.all([
       supabase.from('meta_clients').select('*').order('created_at', { ascending: false }),
       supabase.from('meta_forms').select('id, project_id, is_active, status'),
-      supabase.from('project_integrations').select('id, project_id, provider, page_id, page_name, is_connected, webhook_subscribed, last_synced_at'),
+      supabase.from('project_integrations').select('id, project_id, provider, page_id, page_name, is_connected, webhook_subscribed, last_synced_at, connection_lost_at, meta_accounts(fb_user_id)'),
       supabase.from('client_connect_tokens').select('project_id').is('used_at', null).gt('expires_at', new Date().toISOString())
     ])
 
@@ -84,15 +88,17 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
       return { data: [], error: null }
     }
 
-    const formsMap = new Map<string, { active: number, inactive: number, fbActive: number, fbInactive: number }>()
+    const formsMap = new Map<string, { active: number, inactive: number, fbActive: number, fbArchived: number, fbOther: number }>()
 
     if (!formsError && forms) {
       forms.forEach((f: { project_id: string | null; is_active: boolean | null; status: string | null }) => {
         if (!f.project_id) return
-        const entry = formsMap.get(f.project_id) || { active: 0, inactive: 0, fbActive: 0, fbInactive: 0 }
+        const entry = formsMap.get(f.project_id) || { active: 0, inactive: 0, fbActive: 0, fbArchived: 0, fbOther: 0 }
         // Facebook's own status (saved at the last sync), separate from the CRM switch
-        if (String(f.status || '').toUpperCase() === 'ACTIVE') entry.fbActive += 1
-        else entry.fbInactive += 1
+        const onFacebook = String(f.status || '').toUpperCase()
+        if (onFacebook === 'ACTIVE') entry.fbActive += 1
+        else if (onFacebook === 'ARCHIVED') entry.fbArchived += 1
+        else entry.fbOther += 1
         if (f.is_active !== false) {
           entry.active += 1
         } else {
@@ -103,24 +109,28 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
     }
 
     const integrationsMap = new Map<string, ProjectMetaIntegration>()
+    const clientIds = new Map<string, string>()
     if (integrations) {
-      integrations.forEach((item: any) => {
+      integrations.forEach(({ meta_accounts: account, ...item }: any) => {
         integrationsMap.set(item.project_id, item)
+        if (account?.fb_user_id) clientIds.set(item.project_id, account.fb_user_id)
       })
     }
 
     const pendingSet = new Set((pendingTokens || []).map((t: any) => t.project_id))
 
     const enriched = (projects || []).map((p: any) => {
-      const counts = formsMap.get(p.id) || { active: 0, inactive: 0, fbActive: 0, fbInactive: 0 }
+      const counts = formsMap.get(p.id) || { active: 0, inactive: 0, fbActive: 0, fbArchived: 0, fbOther: 0 }
       const meta = integrationsMap.get(p.id)
       return {
         ...p,
+        client_id: clientIds.get(p.id),
         phone_numbers: Array.isArray(p.phone_numbers) ? p.phone_numbers : [],
         active_forms_count: counts.active,
         inactive_forms_count: counts.inactive,
         fb_active_forms_count: counts.fbActive,
-        fb_inactive_forms_count: counts.fbInactive,
+        fb_archived_forms_count: counts.fbArchived,
+        fb_other_forms_count: counts.fbOther,
         total_forms_count: counts.active + counts.inactive,
         meta_integration: meta || undefined,
         invite_pending: pendingSet.has(p.id) && !meta?.is_connected
@@ -131,6 +141,18 @@ export async function getProjectsWithFormCounts(): Promise<{ data: ProjectRecord
   } catch (err: any) {
     return { data: [], error: err.message || 'Failed to fetch projects' }
   }
+}
+
+/** Compares every connected page with Facebook and returns the fresh list. Runs when the Meta page is opened. */
+export async function refreshMetaStatuses(): Promise<{ data: ProjectRecord[] }> {
+  try { await requireAdmin('view') } catch { return { data: [] } }
+  const db = createServiceClient()
+  const { data: pages } = await db.from('project_integrations')
+    .select('project_id, page_id, page_name, access_token, last_synced_at, connection_lost_at, meta_clients(name)').eq('is_connected', true)
+  const recently = Date.now() - 5 * 60_000
+  const due = (pages || []).filter((p: any) => p.connection_lost_at || !p.last_synced_at || new Date(p.last_synced_at).getTime() < recently)
+  await Promise.allSettled(due.map((p: any) => syncPageForms(db, p, p.meta_clients?.name)))
+  return { data: (await getProjectsWithFormCounts()).data }
 }
 
 export async function createProject(formData: {
@@ -475,7 +497,7 @@ export async function syncProjectMetaForms(projectId: string) {
 
     const { data: integration, error } = await supabaseAdmin
       .from('project_integrations')
-      .select('page_id, page_name, access_token')
+      .select('project_id, page_id, page_name, access_token, connection_lost_at')
       .eq('project_id', projectId)
       .single()
 
@@ -490,64 +512,11 @@ export async function syncProjectMetaForms(projectId: string) {
       .eq('id', projectId)
       .single()
 
-    const formsRes = await fetchPageLeadForms(integration.page_id, integration.access_token)
-    if (!formsRes.success) {
-      return { success: false, error: formsRes.error || 'Failed to query forms from Meta Graph API.' }
-    }
-
-    const forms = formsRes.forms
-    if (forms.length === 0) {
-      return { success: true, count: 0, message: 'No lead forms found on this Facebook Page.' }
-    }
-
-    // Upsert into meta_forms
-    const payload = forms.map(f => ({
-      project_id: projectId,
-      project_name: project?.name || integration.page_name,
-      form_id: f.id,
-      name: f.name,
-      form_name: f.name,
-      is_active: f.status === 'ACTIVE',
-      status: f.status,
-      leads_count: f.leads_count || 0
-    }))
-
-    // The CRM on/off switch (is_active) is the user's choice: only NEW forms get a default
-    // (on if Meta says ACTIVE). Existing forms keep whatever the user set.
-    const { data: existingRows } = await supabaseAdmin
-      .from('meta_forms').select('form_id').in('form_id', payload.map(p => p.form_id))
-    const existingIds = new Set((existingRows || []).map((r: any) => r.form_id))
-    const newRows = payload.filter(p => !existingIds.has(p.form_id))
-    const updatedRows = payload.filter(p => existingIds.has(p.form_id)).map(({ is_active, ...rest }) => rest)
-
-    let upsertErr: { message: string } | null = null
-    if (newRows.length) {
-      const { error } = await supabaseAdmin.from('meta_forms').insert(newRows)
-      upsertErr = error
-    }
-    if (!upsertErr && updatedRows.length) {
-      const { error } = await supabaseAdmin.from('meta_forms').upsert(updatedRows, { onConflict: 'form_id' })
-      upsertErr = error
-    }
-
-    if (upsertErr) {
-      return { success: false, error: `Error saving forms: ${upsertErr.message}` }
-    }
-
-    // Update last_synced_at
-    await supabaseAdmin
-      .from('project_integrations')
-      .update({ last_synced_at: new Date().toISOString() })
-      .eq('project_id', projectId)
-
+    const synced = await syncPageForms(supabaseAdmin, integration, project?.name)
     revalidatePath('/crm/meta')
+    if (!synced.success) return { success: false, error: synced.error }
     revalidatePath('/crm/leads')
-
-    return {
-      success: true,
-      count: forms.length,
-      forms
-    }
+    return { success: true, count: synced.count, forms: synced.forms }
   } catch (err: any) {
     return { success: false, error: err.message || 'Failed to sync forms from Meta' }
   }

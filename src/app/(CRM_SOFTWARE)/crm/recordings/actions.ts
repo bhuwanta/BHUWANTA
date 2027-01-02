@@ -12,7 +12,7 @@ const PAGE = 50
 
 export interface CallFilters {
   tab: 'leads' | 'other'; search?: string; from?: string; to?: string
-  userId?: string; status?: string; direction?: string; page?: number
+  userId?: string; status?: string; /** A key from Modules → Lead Sources */ source?: string; direction?: string; page?: number
 }
 
 export interface CallGroup {
@@ -32,6 +32,7 @@ export async function listCallGroups(f: CallFilters): Promise<{ rows: CallGroup[
     p_leads: f.tab !== 'other', p_search: String(f.search || '').trim().slice(0, 80) || null, p_from: day(f.from, false), p_to: day(f.to, true),
     p_user: isUuid(f.userId) ? f.userId : null,
     p_lead_status: f.tab !== 'other' && f.status ? String(f.status).slice(0, 60) : null,
+    p_source: f.tab !== 'other' && f.source ? String(f.source).slice(0, 80) : null,
     p_direction: f.direction === 'incoming' || f.direction === 'outgoing' ? f.direction : null,
     p_limit: PAGE, p_offset: (page - 1) * PAGE,
   })

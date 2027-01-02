@@ -193,7 +193,7 @@ export async function subscribePageToLeadgenWebhook(
 export async function fetchPageLeadForms(
   pageId: string,
   pageAccessToken: string
-): Promise<{ success: boolean; forms: MetaLeadForm[]; error?: string }> {
+): Promise<{ success: boolean; forms: MetaLeadForm[]; error?: string; errorCode?: number }> {
   // Sandbox Simulator Support (Allows instant UI testing without real Meta App review)
   if (pageAccessToken.includes('simulated') || pageId.includes('page_') || !(process.env.META_CRM_LEADS_APP_ID || process.env.META_APP_ID)) {
     return {
@@ -225,15 +225,19 @@ export async function fetchPageLeadForms(
   }
 
   try {
-    const url = `${META_BASE_URL}/${pageId}/leadgen_forms?fields=id,name,status,leads_count,created_time&access_token=${pageAccessToken}`;
-    const res = await fetch(url);
-    const data = await res.json();
+    // Facebook sends 25 forms at a time unless asked for more, so follow its "next page" mark to the end
+    const forms: MetaLeadForm[] = [];
+    let after = '';
+    do {
+      const url = `${META_BASE_URL}/${pageId}/leadgen_forms?fields=id,name,status,leads_count,created_time&limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}&access_token=${pageAccessToken}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      const data = await res.json();
+      if (data.error) return { success: false, forms: [], error: data.error.message, errorCode: data.error.code };
+      forms.push(...(data.data || []));
+      after = data.paging?.next ? data.paging.cursors?.after || '' : '';
+    } while (after && forms.length < 2000);
 
-    if (data.error) {
-      return { success: false, forms: [], error: data.error.message };
-    }
-
-    return { success: true, forms: data.data || [] };
+    return { success: true, forms };
   } catch (err: any) {
     return { success: false, forms: [], error: err.message };
   }

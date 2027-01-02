@@ -107,7 +107,7 @@ test('lead actions follow Leads access, and only the Super Admin can delete', as
   const run = async options => {
     const p = person(options)
     const a = load(CRM + 'leads/actions.ts', {
-      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, './assign-actions': {}, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions, '@/lib/auth/lead-access': { canSeeLead: async () => true },
+      '@/lib/supabase/server': p.server, '@/lib/phone-input': { canonicalPhoneNumber: () => '' }, './assign-actions': {}, 'next/cache': { revalidatePath() {} }, '@/lib/auth/permissions': p.permissions, '@/lib/auth/lead-access': { canSeeLead: async () => true }, '@/lib/lead-sources': {},
     })
     for (const call of [() => a.createLead(form), () => a.updateLead(id, form), () => a.updateLeadStatus(id, 'new'), () => a.deleteLead(id), () => a.deleteMultipleLeads([id]), () => a.addMetaForm('1')]) await call()
     return p.writes
@@ -121,7 +121,7 @@ test('lead actions follow Leads access, and only the Super Admin can delete', as
 test('WhatsApp chats stay on Leads behind their own access; the separate page is gone', () => {
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
   assert.ok(!nav.navigation.some(n => n.id === 'whatsapp'))
-  assert.match(read('src/' + CRM + 'leads/page.tsx'), /canViewWhatsapp=\{access\.whatsapp === 'view'/)
+  assert.match(read('src/' + CRM + 'leads/LeadsView.tsx'), /canViewWhatsapp=\{access\.whatsapp === 'view'/)
   assert.match(read('src/' + CRM + 'modules/components/AccessControl.tsx'), /id: 'whatsapp'/)
   assert.match(read('next.config.ts'), /source: '\/crm\/whatsapp', destination: '\/crm\/leads'/)
 })

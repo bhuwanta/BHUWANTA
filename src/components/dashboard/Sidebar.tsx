@@ -6,13 +6,15 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from "lucide-react";
 
 import { getEffectivePermissionsClient } from "@/app/(CRM_SOFTWARE)/crm/modules/actions";
 import { getMySidebarOrder } from "@/app/(CRM_SOFTWARE)/crm/settings/sidebar-order-actions";
+import { getLeadSources } from "@/app/(CRM_SOFTWARE)/crm/modules/lead-sources-actions";
 import { useBranding } from "@/components/branding/BrandingProvider";
 import { BrandLogo } from "@/components/branding/BrandLogo";
-import { applySidebarOrder, SIDEBAR_ORDER_EVENT, visibleNavigation } from "./nav-items";
+import { applySidebarOrder, LEAD_SOURCES_EVENT, SIDEBAR_ORDER_EVENT, visibleNavigation } from "./nav-items";
 import { useEffect, useState } from "react";
 
 interface SidebarProps {
@@ -49,6 +51,21 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
     window.addEventListener(SIDEBAR_ORDER_EVENT, reload)
     return () => { window.removeEventListener(SIDEBAR_ORDER_EVENT, reload) }
   }, [])
+
+  // The menu under Leads: one page per source in Modules → Lead Sources. Read again when a source is added or deleted there.
+  const [leadSources, setLeadSources] = useState<{ key: string; name: string }[]>([])
+  const seesLeads = !!permissions.leads && permissions.leads !== 'none'
+  useEffect(() => {
+    if (!seesLeads) return
+    const load = () => { getLeadSources().then(r => { if (r.success) setLeadSources(r.data) }).catch(() => {}) }
+    load()
+    window.addEventListener(LEAD_SOURCES_EVENT, load)
+    return () => window.removeEventListener(LEAD_SOURCES_EVENT, load)
+  }, [seesLeads])
+  const onLeads = pathname === '/crm/leads' || pathname.startsWith('/crm/leads/')
+  // Open while on a Leads page, unless the person opened or closed it
+  const [leadsToggled, setLeadsToggled] = useState<boolean | null>(null)
+  const leadsOpen = (leadsToggled ?? onLeads) && !isCollapsed && leadSources.length > 0
 
   // Permissions decide what is visible (while loading nothing; skeletons show); the saved order only reorders.
   const filteredNavigation = isLoading ? [] : applySidebarOrder(visibleNavigation(permissions), savedOrder);
@@ -101,11 +118,19 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
             const isActive = item.href === '/crm' 
               ? pathname === item.href 
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
+            const hasSubmenu = item.id === 'leads' && leadSources.length > 0
+            const link = (
               <Link
                 key={item.name}
                 href={item.href}
-                onClick={() => onNavigate?.()}
+                onClick={(e) => {
+                  if (!hasSubmenu) { setLeadsToggled(null); onNavigate?.(); return }
+                  // Leads opens its menu. On phones the drawer stays open, so a source can be chosen.
+                  if (isCollapsed) { toggleCollapse(); setLeadsToggled(true) }
+                  else if (onLeads && leadsOpen) { e.preventDefault(); setLeadsToggled(false) }
+                  else setLeadsToggled(true)
+                }}
+                aria-expanded={hasSubmenu ? leadsOpen : undefined}
                 className={cn(
                   "group flex items-center rounded-lg text-sm font-medium transition-all duration-150 max-lg:min-h-11",
                   isActive
@@ -122,8 +147,30 @@ export function Sidebar({ isCollapsed, toggleCollapse, onNavigate, userRole = 'A
                   aria-hidden="true"
                 />
                 {!isCollapsed && <span className="truncate">{item.name}</span>}
+                {hasSubmenu && !isCollapsed && <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform", leadsOpen && "rotate-180")} aria-hidden="true" />}
               </Link>
             );
+            if (!hasSubmenu || !leadsOpen) return link
+            return (
+              <div key={item.name}>
+                {link}
+                <ul aria-label="Lead sources" className="my-1 ml-5 space-y-0.5 border-l border-[#e8ecf2] pl-2">
+                  {[{ key: '', name: 'All leads' }, ...leadSources].map((s) => {
+                    const href = s.key ? `/crm/leads/${encodeURIComponent(s.key)}` : '/crm/leads'
+                    const current = pathname === href
+                    return (
+                      <li key={href}>
+                        <Link href={href} onClick={() => { setLeadsToggled(null); onNavigate?.() }} aria-current={current ? 'page' : undefined} title={s.name}
+                          className={cn("flex items-center rounded-md px-3 py-1.5 text-[13px] transition-colors max-lg:min-h-11",
+                            current ? "bg-[#eef2f7] font-semibold text-[#0f1d33]" : "font-medium text-[#5a6a82] hover:bg-[#f3f5f8] hover:text-[#0f1d33]")}>
+                          <span className="truncate">{s.name}</span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )
           })
         )}
       </nav>

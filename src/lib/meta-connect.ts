@@ -1,6 +1,7 @@
 import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
-import { fetchPageLeadForms, subscribePageToLeadgenWebhook } from '@/lib/meta'
+import { subscribePageToLeadgenWebhook } from '@/lib/meta'
+import { syncPageForms } from '@/lib/meta-forms-sync'
 
 /** Connects one Facebook Page to a CRM project: subscribes the leadgen webhook, saves the page token, discovers its lead forms. */
 export async function connectPageToProject(params: {
@@ -35,27 +36,15 @@ export async function connectPageToProject(params: {
       is_connected: true,
       webhook_subscribed: webhookSubscribed,
       ...(params.metaAccountId ? { meta_account_id: params.metaAccountId } : {}),
-      last_synced_at: new Date().toISOString(),
+      connection_lost_at: null,
       updated_at: new Date().toISOString()
     }, { onConflict: 'project_id' })
   if (intErr) return { success: false, error: `Failed to save integration: ${intErr.message}` }
 
   // 3. Auto-discover the page's lead forms
   try {
-    const formsRes = await fetchPageLeadForms(params.pageId, params.accessToken)
-    if (formsRes.success && formsRes.forms.length > 0) {
-      const payload = formsRes.forms.map(f => ({
-        project_id: params.projectId,
-        project_name: params.projectName,
-        form_id: f.id,
-        name: f.name,
-        form_name: f.name,
-        is_active: f.status === 'ACTIVE',
-        status: f.status,
-        leads_count: f.leads_count || 0
-      }))
-      await supabaseAdmin.from('meta_forms').upsert(payload, { onConflict: 'form_id' })
-    }
+    const synced = await syncPageForms(supabaseAdmin, { project_id: params.projectId, page_id: params.pageId, page_name: params.pageName, access_token: params.accessToken }, params.projectName)
+    if (!synced.success) console.warn('Auto form discovery warning:', synced.error)
   } catch (fErr) {
     console.warn('Auto form discovery warning:', fErr)
   }

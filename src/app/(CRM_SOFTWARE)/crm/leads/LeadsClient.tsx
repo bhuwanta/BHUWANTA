@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -15,22 +15,35 @@ import DownloadApp from '@/components/calls/DownloadApp'
 import { getCallSummaries, getLeadCalls, type LeadCallSummary } from './call-actions'
 import WhatsAppChatTimeline from '@/components/WhatsAppChatTimeline'
 import { formatFollowUpShort, isFollowUpActivity } from '@/lib/lead-follow-up'
-import { activeLabel } from '@/lib/lead-activity'
+import { leadInteractions } from '@/lib/lead-activity'
+import { leadMatchesSource, leadOrigin } from '@/lib/lead-sources'
 import { AGENT_LEAD_SOURCE } from '@/lib/agent-lead'
 import CrmSelect from '@/components/ui/CrmSelect'
 import { getLeadFormOptions } from './lead-form-options'
 import { normalizeIndianPhoneInput } from '@/lib/phone-input'
-import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeads } from './actions'
+import { createLead, updateLead, deleteLead, deleteMultipleLeads, updateLeadStatus, getLeadActivities, getLeadOrigins, getLeads } from './actions'
 import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
 import ExportLeadsModal from './components/ExportLeadsModal'
+import ImportLeadsDialog from './components/ImportLeadsDialog'
 import AssignLeadsDialog from './components/AssignLeadsDialog'
 import { getLeadAssignments, type Assignee } from './assign-actions'
 
 /** Who the lead came through: an agent (lead form) or the name typed on the website form. Not shown when that agent also has the lead. */
 const broughtBy = (lead: any, assigned: { name: string }[] = []) =>
   !lead.referred_by || assigned.some((a) => a.name === lead.referred_by) ? null : `${lead.source_page === AGENT_LEAD_SOURCE ? 'Brought by' : 'Referred by'}: ${lead.referred_by}`
+
+const LeadInteractions = ({ lead }: { lead: { created_at: string; last_active_at?: string | null } }) => {
+  const { first, last } = leadInteractions(lead)
+  return (
+    <dl className="text-xs text-[#5a6a82]">
+      <dt>First interaction</dt>
+      <dd className="font-medium text-[#0f1d33]">{first}</dd>
+      {last && <><dt className="mt-1">Last interaction</dt><dd className="font-semibold text-emerald-700">{last}</dd></>}
+    </dl>
+  )
+}
 
 const FacebookIcon = (props: any) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -117,6 +130,7 @@ export default function LeadsClient({
   userRole = 'Admin',
   initialStatuses = [],
   initialSources = [],
+  source,
   canEdit = false,
   canViewWhatsapp = false,
   canListen = false,
@@ -141,7 +155,9 @@ export default function LeadsClient({
   ownLeadsOnly?: boolean
   /** The agents in Modules → Agent Names, who leads can be given to. Super Admin only. */
   assignees?: Assignee[]
-  initialSources?: { id: string; name: string; key: string; is_system: boolean }[]
+  initialSources?: { id: string; name: string; key: string; is_system: boolean; match_terms?: string[] }[]
+  /** This page shows the leads of one source only (side menu → Leads) */
+  source?: { name: string; key: string; match_terms?: string[] }
 }) {
   const router = useRouter()
   const canDelete = userRole === 'Super Admin'
@@ -207,6 +223,16 @@ export default function LeadsClient({
   const [isFiltersOpen, setIsFiltersOpen] = useState(false)
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
   const [selectedSources, setSelectedSources] = useState<string[]>([])
+  // On a source's own page: the form or page inside that source, '' for all
+  const [selectedOrigin, setSelectedOrigin] = useState('')
+  const [origins, setOrigins] = useState<{ value: string; label: string; count: number }[]>([])
+  const sourceKey = source?.key
+  const sourceName = source?.name
+  const originTitle = sourceKey === 'meta' ? 'Form' : 'Came from'
+  const originName = origins.find((o) => o.value === selectedOrigin)?.label || ''
+  /** Whether a lead that just arrived belongs on this page */
+  const belongsHere = useRef<(lead: any) => boolean>(() => true)
+  useEffect(() => { belongsHere.current = (lead) => !source || (leadMatchesSource(lead, source) && (!selectedOrigin || leadOrigin(lead, source.name) === selectedOrigin)) }, [source, selectedOrigin])
   // Who the lead is assigned to: an agent's id, 'none' for nobody, '' for everyone
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const selectedAssigneeRef = useRef('')
@@ -219,6 +245,8 @@ export default function LeadsClient({
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
   const [isExportModalOpen, setIsExportModalOpen] = useState(false)
+  const [isImportOpen, setIsImportOpen] = useState(false)
+  const closeImport = useCallback(() => setIsImportOpen(false), [])
   
   // WhatsApp History State
   const [isWhatsappHistoryOpen, setIsWhatsappHistoryOpen] = useState(false)
@@ -260,34 +288,47 @@ export default function LeadsClient({
   const isExportingCsvRef = useRef(false)
   
   // Sort State
-  type SortField = 'last_active_at' | 'name' | 'phone' | 'source_page' | 'status'
+  type SortField = 'last_active_at' | 'name' | 'source_page' | 'status'
   const [sortField, setSortField] = useState<SortField>('last_active_at')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
   useEffect(() => {
     const supabase = createClient()
+    // An import adds hundreds of leads at once. Show them together, and keep the page at its size.
+    let arrived: any[] = []
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const showArrived = () => {
+      const fresh = arrived
+      arrived = []
+      timer = undefined
+      setLeads((currentLeads) => {
+        // One agent's list must not pick up a lead that may not be theirs
+        if (selectedAssigneeRef.current) return currentLeads
+        // Prevent duplicates if local state was updated optimistically
+        const added = fresh.filter((lead) => belongsHere.current(lead) && !currentLeads.some(l => l.id === lead.id))
+        return added.length ? [...added, ...currentLeads].slice(0, Math.max(pageSize, currentLeads.length)) : currentLeads
+      })
+    }
     
     // Subscribe to all changes in the leads table
     const channel = supabase.channel('leads_changes')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'leads' }, (payload) => {
-        setLeads((currentLeads) => {
-          // Prevent duplicates if local state was updated optimistically
-          if (currentLeads.some(l => l.id === payload.new.id)) return currentLeads
-          // One agent's list must not pick up a lead that may not be theirs
-          if (selectedAssigneeRef.current) return currentLeads
-          return [payload.new, ...currentLeads]
-        })
+        arrived.unshift(payload.new)
+        timer ??= setTimeout(showArrived, 1000)
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'leads' }, (payload) => {
+        arrived = arrived.map(lead => lead.id === payload.new.id ? payload.new : lead)
         setLeads((currentLeads) => currentLeads.map(lead => lead.id === payload.new.id ? payload.new : lead))
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'leads' }, (payload) => {
+        arrived = arrived.filter(lead => lead.id !== payload.old.id)
         setLeads((currentLeads) => currentLeads.filter(lead => lead.id !== payload.old.id))
         setSelectedLeadIds((currentIds) => currentIds.filter(id => id !== payload.old.id))
       })
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channel)
     }
   }, [])
@@ -332,7 +373,7 @@ export default function LeadsClient({
 
   const openAddModal = () => {
     setEditingLead(null)
-    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormAgentBefore(''); setFormStatus('new'); setFormSource('Unassigned')
+    setFormLocation(''); setFormProject(''); setFormPhone(''); setFormNotes(''); setFormAgent(''); setFormAgentBefore(''); setFormStatus('new'); setFormSource(source?.name || 'Unassigned')
     setError('')
     setIsModalOpen(true)
   }
@@ -577,7 +618,7 @@ export default function LeadsClient({
           if (editingLead) {
             setLeads(leads.map(l => l.id === editingLead.id ? result.data[0] : l))
           } else {
-            setLeads([result.data[0], ...leads])
+            if (belongsHere.current(result.data[0])) setLeads([result.data[0], ...leads])
           }
         }
         closeModal()
@@ -673,7 +714,8 @@ export default function LeadsClient({
 
   const currentFilters = () => ({
     searchQuery: debouncedSearchQuery,
-    sources: selectedSources,
+    sources: source ? [source.key] : selectedSources,
+    origin: selectedOrigin || undefined,
     assignee: selectedAssignee || undefined,
     status: selectedStatus,
     startDate,
@@ -682,17 +724,21 @@ export default function LeadsClient({
     sortOrder
   })
 
-  /** Ids of every lead matching the filters, over all pages, in the order shown */
-  const loadListIds = async () => {
-    const ids: string[] = []
-    for (let page = 1; ids.length < totalLeadsCount; page++) {
-      const { data } = await getLeads(page, 1000, currentFilters())
+  /** Every lead matching the filters, over all pages, in the order shown. Fails rather than returning only a part. */
+  const loadList = async (): Promise<any[]> => {
+    const all = new Map<string, any>()
+    let total = totalLeadsCount
+    for (let page = 1; all.size < total; page++) {
+      const { data, count } = await getLeads(page, 500, currentFilters())
       if (!data?.length) break
-      ids.push(...data.map((l: any) => l.id))
+      // A lead that arrives meanwhile moves the others along, so one can come twice
+      data.forEach((l: any) => all.set(l.id, l))
+      total = count
     }
-    if (ids.length < totalLeadsCount) throw new Error('The list did not load completely')
-    return ids
+    if (all.size < total) throw new Error('The list did not load completely')
+    return [...all.values()]
   }
+  const loadListIds = async () => (await loadList()).map((l) => l.id)
 
   // Fetch leads on filter/page change
   useEffect(() => {
@@ -711,15 +757,23 @@ export default function LeadsClient({
     };
 
     fetchFilteredLeads();
-  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [reload, currentPage, debouncedSearchQuery, selectedSources, selectedOrigin, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   // Reset to page 1 when filters change (but not when page changes)
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery, selectedSources, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
+  }, [debouncedSearchQuery, selectedSources, selectedOrigin, selectedAssignee, selectedStatus, startDate, endDate, dateFilterType, sortField, sortOrder]);
 
   const assigneeLabel = selectedAssignee === 'none' ? 'Not assigned' : `Assigned to: ${assignees.find((p) => p.id === selectedAssignee)?.name || ''}`
-  const activeFilterCount = (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + (selectedAssignee ? 1 : 0) + (startDate || endDate ? 1 : 0)
+  // The forms and pages this source's leads came from
+  useEffect(() => {
+    if (!sourceKey || !sourceName) return
+    let stale = false
+    getLeadOrigins(sourceKey, sourceName).then((list) => { if (!stale) setOrigins(list) }).catch(() => { /* the other filters still work */ })
+    return () => { stale = true }
+  }, [sourceKey, sourceName, reload])
+
+  const activeFilterCount = (selectedOrigin ? 1 : 0) + (selectedStatus !== 'all' ? 1 : 0) + (selectedSources.length > 0 ? 1 : 0) + (selectedAssignee ? 1 : 0) + (startDate || endDate ? 1 : 0)
   const filteredLeads = leads; // We now use the server-filtered leads directly
 
 
@@ -727,9 +781,9 @@ export default function LeadsClient({
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">Leads</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#0f1d33]">{source ? source.name : 'Leads'}</h1>
           <p className="mt-2 text-sm text-[#5a6a82]">
-            {ownLeadsOnly ? 'Leads assigned to you. Call them and update the status.' : 'Manage and view your leads from all sources.'}
+            {ownLeadsOnly ? `${source ? `${source.name} leads` : 'Leads'} assigned to you. Call them and update the status.` : source ? `Only the leads that came from ${source.key === 'unassigned' ? 'no known source' : source.name}.` : 'Manage and view your leads from all sources.'}
           </p>
         </div>
         <div className="grid w-full grid-cols-2 items-stretch gap-2 max-sm:[&>:last-child:nth-child(odd)]:col-span-2 max-sm:[&>a]:min-h-11 max-sm:[&>button]:min-h-11 max-sm:[&>a]:px-2 max-sm:[&>button]:px-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
@@ -767,6 +821,18 @@ export default function LeadsClient({
             </button>
           )}
 
+          {canEditDetails && (
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              title="Add leads from an Excel or CSV file"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e8ecf2] bg-white px-4 py-2 text-sm font-semibold text-[#0f1d33] transition-colors hover:bg-[#f3f5f8] sm:w-auto"
+            >
+              <Upload className="h-4 w-4" />
+              Import
+            </button>
+          )}
+
           {!ownLeadsOnly && <button
             type="button"
             onClick={() => setIsExportModalOpen(true)}
@@ -795,8 +861,8 @@ export default function LeadsClient({
       </button>
 
       <div id="lead-filters" className={`${isFiltersOpen ? 'flex' : 'hidden'} flex-col gap-3.5 bg-white p-3.5 sm:flex sm:p-4 rounded-xl border border-[#e8ecf2] shadow-sm`}>
-        {/* Source & Date Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Source filter. A source's own page has no need of it; its "Clear Filters" is in the bar above the table. */}
+        <div className={`${source ? 'hidden' : 'flex'} flex-col lg:flex-row lg:items-center justify-between gap-3`}>
           {/* Source Filter Group */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 w-full lg:w-auto">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
@@ -852,11 +918,12 @@ export default function LeadsClient({
           </div>
 
           <div className="flex shrink-0 items-center lg:justify-end">
-            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || searchQuery) && (
+            {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || searchQuery) && (
               <button
                 onClick={() => {
                   setSelectedStatus('all')
                   setSelectedSources([])
+                  setSelectedOrigin('')
                   setSelectedAssignee('')
                   setStartDate('')
                   setEndDate('')
@@ -872,7 +939,7 @@ export default function LeadsClient({
         </div>
 
         {/* Row 3: Filters Section (Horizontally Scrollable Status Filters) */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2.5 border-t border-[#f0f3f7] min-w-0">
+        <div className={`flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 ${source ? '' : 'pt-2.5 border-t border-[#f0f3f7]'}`}>
           <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">
             Filter by Status:
           </span>
@@ -979,6 +1046,16 @@ export default function LeadsClient({
             </div>
           </div>
 
+          {/* Inside one source: which form or page */}
+          {source && (origins.length > 1 || selectedOrigin) && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#5a6a82] shrink-0 whitespace-nowrap select-none">{originTitle}:</span>
+              <CrmSelect ariaLabel={`Filter by ${originTitle.toLowerCase()}`} value={selectedOrigin} onChange={setSelectedOrigin} className="w-full sm:w-64"
+                buttonClassName={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 max-lg:min-h-10 text-left text-xs outline-none focus:border-[#1e3a5f] cursor-pointer ${selectedOrigin ? 'border-[#1e3a5f]/40 bg-[#1e3a5f]/10 font-semibold text-[#1e3a5f]' : 'border-[#e8ecf2] bg-[#f3f5f8] text-[#0f1d33]'}`}
+                options={[{ value: '', label: 'All' }, ...origins.map((o) => ({ value: o.value, label: `${o.label} (${o.count})` }))]} />
+            </div>
+          )}
+
           {/* Assigned to filter: the agents in Modules → Agent Names */}
           {canAssign && assignees.length > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 pt-2.5 border-t border-[#f0f3f7] sm:pt-0 sm:border-t-0 sm:pl-4 sm:ml-2 sm:border-l">
@@ -994,7 +1071,7 @@ export default function LeadsClient({
       </div>
 
       {/* Active filters (the lead count itself now sits in the table header) */}
-      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+      {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
       <div className="flex items-center justify-between px-4 py-2.5 bg-white rounded-xl border border-[#e8ecf2] shadow-2xs text-xs">
         <div className="flex items-center gap-2 flex-wrap">
           {selectedStatus !== 'all' && (() => {
@@ -1017,6 +1094,12 @@ export default function LeadsClient({
             </span>
           )}
 
+          {selectedOrigin && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
+              {originTitle}: {originName}
+            </span>
+          )}
+
           {selectedAssignee && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium bg-[#f3f5f8] text-[#5a6a82] border border-[#e8ecf2]">
               {assigneeLabel}
@@ -1036,11 +1119,12 @@ export default function LeadsClient({
           )}
         </div>
 
-        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
+        {(selectedStatus !== 'all' || selectedSources.length > 0 || selectedOrigin || selectedAssignee || startDate || endDate || debouncedSearchQuery) && (
           <button
             onClick={() => {
               setSelectedStatus('all')
               setSelectedSources([])
+              setSelectedOrigin('')
               setSelectedAssignee('')
               setStartDate('')
               setEndDate('')
@@ -1125,10 +1209,7 @@ export default function LeadsClient({
                   <div className="flex items-center">Date <SortIcon field="last_active_at" /></div>
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('name')}>
-                  <div className="flex items-center">Name <SortIcon field="name" /></div>
-                </th>
-                <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('phone')}>
-                  <div className="flex items-center">Contact <SortIcon field="phone" /></div>
+                  <div className="flex items-center">Name / Contact <SortIcon field="name" /></div>
                 </th>
                 <th className="bg-[#f7f8fa] px-3 py-2 font-medium cursor-pointer hover:bg-[#e8ecf2] transition-colors whitespace-nowrap" onClick={() => handleSort('source_page')}>
                   <div className="flex items-center">Source <SortIcon field="source_page" /></div>
@@ -1159,22 +1240,7 @@ export default function LeadsClient({
                       {(currentPage - 1) * pageSize + filteredLeads.indexOf(lead) + 1}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <div className="font-medium text-[#0f1d33]">
-                        {new Date(lead.created_at).toLocaleDateString('en-US', {
-                          timeZone: 'Asia/Kolkata',
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric'
-                        })}
-                      </div>
-                      <div className="text-xs text-[#5a6a82] mt-0.5">
-                        {new Date(lead.created_at).toLocaleTimeString('en-US', {
-                          timeZone: 'Asia/Kolkata',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </div>
-                      {activeLabel(lead) && <div className="mt-0.5 text-xs font-semibold text-emerald-700">{activeLabel(lead)}</div>}
+                      <LeadInteractions lead={lead} />
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
@@ -1185,12 +1251,10 @@ export default function LeadsClient({
                           </span>
                         )}
                       </div>
+                      <div className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-[#0f1d33]">{lead.phone || '-'}</div>
+                      {lead.email && <div className="max-w-[220px] truncate text-xs text-[#5a6a82]" title={lead.email}>{lead.email}</div>}
                       {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 max-w-[180px] break-words text-xs text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
                       {assignedTo[lead.id] && <div className="mt-0.5 max-w-[180px] break-words text-xs font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="text-[#0f1d33] whitespace-nowrap">{lead.phone || '-'}</div>
-                      <div className="text-xs text-[#5a6a82] break-all max-w-[150px]">{lead.email}</div>
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1">
@@ -1279,7 +1343,7 @@ export default function LeadsClient({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={(showActions ? 8 : 7) - (ownLeadsOnly ? 1 : 0)} className="px-6 py-8 text-center text-[#5a6a82]">
+                  <td colSpan={(showActions ? 7 : 6) - (ownLeadsOnly ? 1 : 0)} className="px-6 py-8 text-center text-[#5a6a82]">
                     {ownLeadsOnly ? 'No leads here yet. Leads assigned to you show on this page.' : 'No leads found.'}
                   </td>
                 </tr>
@@ -1310,10 +1374,7 @@ export default function LeadsClient({
                     )}
                     <div className="min-w-0">
                       <div className="break-words font-semibold text-[#0f1d33] text-base">{lead.name}</div>
-                      <div className="text-sm text-[#5a6a82] mt-0.5">
-                        {new Date(lead.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })} at {new Date(lead.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}
-                        {activeLabel(lead) && <span className="font-semibold text-emerald-700"> · {activeLabel(lead)}</span>}
-                      </div>
+                      <div className="mt-1"><LeadInteractions lead={lead} /></div>
                       {broughtBy(lead, assignedTo[lead.id]) && <div className="mt-0.5 break-words text-sm text-[#5a6a82]">{broughtBy(lead, assignedTo[lead.id])}</div>}
                       {assignedTo[lead.id] && <div className="mt-0.5  break-words text-sm font-medium text-[#1e3a5f]">Assigned to: {assignedTo[lead.id].map((a) => a.name).join(', ')}</div>}
                     </div>
@@ -1843,16 +1904,29 @@ export default function LeadsClient({
           onFollowUp={(state) => applyFollowUp(callsLead.id, state)}
         />
       )}
+      {isImportOpen && (
+        <ImportLeadsDialog
+          statuses={statuses}
+          sources={initialSources}
+          defaultSource={source?.name}
+          canAssign={canAssign}
+          onClose={closeImport}
+          onDone={() => { setReload((n) => n + 1); router.refresh() }}
+        />
+      )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}
       <ExportLeadsModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         leads={filteredLeads}
+        listCount={totalLeadsCount}
+        loadList={loadList}
         selectedLeadIds={selectedLeadIds}
         activeFiltersSummary={
           [
             selectedStatus !== 'all' ? `Status: ${selectedStatus}` : null,
-            selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            source ? `Source: ${source.name}` : selectedSources.length > 0 ? `Source: ${selectedSources.join(', ')}` : null,
+            selectedOrigin ? `${originTitle}: ${originName}` : null,
             selectedAssignee ? assigneeLabel : null,
             startDate ? `From: ${startDate}` : null,
             endDate ? `To: ${endDate}` : null,

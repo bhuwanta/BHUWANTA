@@ -5,6 +5,7 @@ import { Loader2, Mail, Plus, RefreshCw, Smartphone, Trash2, Wallet, X } from 'l
 import { toast } from 'sonner'
 import { SMS_DISABLED_MESSAGE } from '@/lib/outreach'
 import { getResendQuota, type ResendQuota } from '../modules/resend-quota'
+import { getEmailSenders, type EmailSender } from './actions'
 import { addWhatsAppRecharge, getWhatsAppWallet, removeWhatsAppRecharge, setWhatsAppLowBalance, type WhatsAppWalletInfo } from './wallet-actions'
 
 const n = (v: number) => v.toLocaleString('en-IN')
@@ -22,32 +23,55 @@ export function SmsWalletDisabled() {
   )
 }
 
-/** Live "emails left" from Resend. Same card size as the wallet cards; refreshes when `refreshKey` changes. */
+const AllowanceLine = ({ name, left, limit }: { name: string; left: number; limit: number }) => (
+  <span className="flex items-baseline justify-between gap-2">
+    <span className="min-w-0 truncate">{name}</span>
+    <span className="shrink-0"><b className={left === 0 ? 'text-red-600' : 'text-[#0f1d33]'}>{n(left)}</b> of {n(limit)} left</span>
+  </span>
+)
+
+/** Emails left today over every sender: Resend plus the SMTP accounts that are switched on. Refreshes when `refreshKey` changes. */
 export function EmailQuotaCard({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [q, setQ] = useState<ResendQuota | null>(null)
-  const [err, setErr] = useState('')
+  const [resend, setResend] = useState<ResendQuota | null>(null)
+  const [resendError, setResendError] = useState('')
+  const [senders, setSenders] = useState<EmailSender[] | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const load = useCallback(async () => {
     setLoading(true)
-    try { const r = await getResendQuota(); setQ(r.success && r.data ? r.data : null); setErr(r.success ? '' : (r.error || '')) } catch { setQ(null) } finally { setLoading(false); setLoaded(true) }
+    // One of them failing must not hide the other
+    const [quota, list] = await Promise.allSettled([getResendQuota(), getEmailSenders()])
+    const q = quota.status === 'fulfilled' ? quota.value : null
+    setResend(q?.success && q.data && q.data.dailyLimit > 0 ? q.data : null)
+    setResendError(q?.error || '')
+    setSenders(list.status === 'fulfilled' ? list.value : null)
+    setLoading(false); setLoaded(true)
   }, [])
   useEffect(() => { load() }, [load, refreshKey])
-  const ok = !!q && q.dailyLimit > 0
-  const dayLeft = ok ? Math.max(q!.dailyLimit - q!.dailyUsed, 0) : 0
-  const monthLeft = ok ? Math.max(q!.monthlyLimit - q!.monthlyUsed, 0) : 0
-  const tone = !ok ? 'text-[#5a6a82]' : dayLeft === 0 || monthLeft === 0 ? 'text-red-600' : dayLeft <= 10 ? 'text-amber-600' : 'text-emerald-700'
+
+  const smtp = (senders || []).filter((x) => x.kind === 'smtp')
+  const month = resend ? Math.max(resend.monthlyLimit - resend.monthlyUsed, 0) : 0
+  // Resend stops at whichever runs out first, the day or the month
+  const resendLeft = resend ? Math.min(Math.max(resend.dailyLimit - resend.dailyUsed, 0), month) : 0
+  const total = resendLeft + smtp.reduce((sum, x) => sum + (x.remaining ?? 0), 0)
+  const known = !!resend || smtp.length > 0
+  const tone = !known ? 'text-[#5a6a82]' : total === 0 ? 'text-red-600' : total <= 10 ? 'text-amber-600' : 'text-emerald-700'
   return (
     <button type="button" onClick={load} disabled={loading} aria-label="Refresh emails left" title="Tap to refresh"
       className="w-full cursor-pointer rounded-xl border border-[#e8ecf2] bg-white px-3 py-2.5 text-left transition-colors hover:border-[#1e3a5f]/40 sm:w-72">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#0f1d33]"><Mail className="h-3.5 w-3.5 text-[#5a6a82]" /> Email allowance</span>
-        <span className={`font-semibold ${tone}`}>{!loaded ? 'Loading...' : !ok ? 'Unavailable' : `${n(dayLeft)} left today`}</span>
-      </div>
-      <p className="mt-1 flex items-center gap-1 text-[10px] text-[#8a99ad]">
-        {ok ? `${n(monthLeft)} left this month · tap to refresh` : (loaded ? (err || 'Add RESEND_API_KEY in Vercel') : '')}
-        {loading && <RefreshCw className="h-3 w-3 animate-spin" />}
-      </p>
+      <span className="flex items-center justify-between gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#0f1d33]"><Mail className="h-3.5 w-3.5 text-[#5a6a82]" /> Email allowance {loading && <RefreshCw className="h-3 w-3 animate-spin text-[#8a99ad]" />}</span>
+        <span className={`font-semibold ${tone}`}>{!loaded ? 'Loading...' : known ? `${n(total)} left today` : 'Unavailable'}</span>
+      </span>
+      {loaded && (
+        <span className="mt-2 block space-y-1 border-t border-[#e8ecf2] pt-2 text-[11px] text-[#5a6a82]">
+          {resend && <AllowanceLine name="Resend, today" left={Math.max(resend.dailyLimit - resend.dailyUsed, 0)} limit={resend.dailyLimit} />}
+          {resend && <AllowanceLine name="Resend, this month" left={month} limit={resend.monthlyLimit} />}
+          {!resend && resendError && <span className="block">Resend: not available right now</span>}
+          {smtp.map((x) => <AllowanceLine key={x.id} name={`${x.from}, today`} left={x.remaining ?? 0} limit={x.limit ?? 0} />)}
+          {!senders && <span className="block">Could not load the other email accounts. Tap to try again.</span>}
+        </span>
+      )}
     </button>
   )
 }

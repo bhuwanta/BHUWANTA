@@ -48,4 +48,6 @@ export function applySidebarOrder<T extends { id: string }>(items: T[], order: s
   return out
 }
 
+/** Sent when a lead source was added or deleted in Modules, so the menu under Leads follows at once. */
+export const LEAD_SOURCES_EVENT = 'crm-lead-sources-changed'
 export const SIDEBAR_ORDER_EVENT = 'crm-sidebar-order-changed'

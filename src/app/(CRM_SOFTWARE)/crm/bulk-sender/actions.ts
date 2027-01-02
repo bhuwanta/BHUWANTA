@@ -107,15 +107,15 @@ export async function getMessagingSetup() {
 }
 
 /** "Send from" choices: Resend (when set up) plus every active SMTP account set up by the Super Admin in Modules. */
-export interface EmailSender { id: string; kind: 'resend' | 'smtp'; label: string; from: string; remaining: number | null }
+export interface EmailSender { id: string; kind: 'resend' | 'smtp'; label: string; from: string; remaining: number | null; /** The daily limit saved in Modules */ limit: number | null }
 
 export async function getEmailSenders(): Promise<EmailSender[]> {
   await requireAccess('bulk_sender')
   const list: EmailSender[] = []
-  if (emailConfigured()) list.push({ id: 'resend', kind: 'resend', label: 'Resend', from: process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com', remaining: null })
+  if (emailConfigured()) list.push({ id: 'resend', kind: 'resend', label: 'Resend', from: process.env.RESEND_FROM_EMAIL || 'noreply@bhuwanta.com', remaining: null, limit: null })
   const { data } = await createServiceClient().from('smtp_accounts')
     .select('id, label, from_email, daily_limit, sent_today, sent_day').eq('is_active', true).order('created_at', { ascending: true })
-  ;((data || []) as any[]).forEach((a) => list.push({ id: a.id, kind: 'smtp', label: a.label, from: a.from_email, remaining: remainingToday(a) }))
+  ;((data || []) as any[]).forEach((a) => list.push({ id: a.id, kind: 'smtp', label: a.label, from: a.from_email, remaining: remainingToday(a), limit: a.daily_limit }))
   return list
 }
 

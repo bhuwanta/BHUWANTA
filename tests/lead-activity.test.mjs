@@ -9,16 +9,20 @@ const load = (file, mocks = {}) => {
   new Function('require', 'exports', outputText)((id) => mocks[id], exports)
   return exports
 }
-const { activeLabel } = load('src/lib/lead-activity.ts', { '@/lib/timezone': load('src/lib/timezone.ts') })
+const { leadInteractions } = load('src/lib/lead-activity.ts')
+const show = (created_at, last_active_at) => {
+  const { first, last } = leadInteractions({ created_at, last_active_at })
+  return [first, last].map((t) => t && t.replace(/\s/g, ' '))
+}
 
-test('a returning customer is labelled by India days, and a new lead is not', () => {
-  const now = new Date('2026-12-27T09:30:00Z')
-  const label = (last_active_at, created_at = '2026-11-21T14:58:00Z') => activeLabel({ created_at, last_active_at }, now)
-  assert.equal(label('2026-12-27T09:14:00Z'), 'Active today')
-  assert.equal(label('2026-12-26T18:31:00Z'), 'Active today', '12:01 am in India')
-  assert.equal(label('2026-12-26T18:29:00Z'), 'Active yesterday')
-  assert.equal(label('2026-12-24T06:00:00Z'), 'Active 24 Dec')
-  assert.equal(label('2026-11-21T17:00:00Z'), null, 'same day')
-  assert.equal(label(null), null)
-  assert.equal(label('2025-12-24T06:00:00Z', '2025-01-01T00:00:00Z'), 'Active 24 Dec 2025')
+test('first and last interaction are shown in India time', () => {
+  assert.deepEqual(show('2026-12-22T10:09:00Z', '2027-01-01T18:31:00Z'), ['Dec 22, 2026, 03:39 PM', 'Jan 2, 2027, 12:01 AM'])
+})
+
+test('a customer who has not come back has no last interaction', () => {
+  const first = 'Dec 22, 2026, 03:39 PM'
+  assert.deepEqual(show('2026-12-22T10:09:00Z', null), [first, null])
+  assert.deepEqual(show('2026-12-22T10:09:00Z', '2026-12-22T10:09:00Z'), [first, null])
+  assert.deepEqual(show('2026-12-22T10:09:05Z', '2026-12-22T10:09:40Z'), [first, null], 'same minute')
+  assert.deepEqual(show('2026-12-22T10:09:00Z', '2026-12-20T10:09:00Z'), [first, null], 'never earlier than the first')
 })

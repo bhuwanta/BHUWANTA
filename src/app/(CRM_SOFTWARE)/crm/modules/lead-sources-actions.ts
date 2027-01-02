@@ -36,6 +36,9 @@ export async function createLeadSource(name: string): Promise<{ success: boolean
     const db = createServiceClient()
     const { data: existing } = await db.from('lead_sources').select('id').or(`key.eq.${key},name.ilike.${clean.replace(/[,()]/g, ' ')}`).limit(1)
     if (existing && existing.length) return { success: false, error: 'That source already exists.' }
+    // "Google Ads" is already part of "Google Ads (Website form)": a second page would show the same leads
+    const { data: covering } = await db.from('lead_sources').select('name').contains('match_terms', [clean.toLowerCase()]).limit(1)
+    if (covering?.[0]) return { success: false, error: `"${clean}" is already part of "${covering[0].name}".` }
     const { error } = await db.from('lead_sources').insert({ name: clean, key, match_terms: [clean.toLowerCase()], is_system: false, sort_order: 100 })
     if (error) throw error
     revalidatePath('/crm/leads'); revalidatePath('/crm/modules')

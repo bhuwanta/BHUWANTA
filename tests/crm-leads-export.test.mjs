@@ -485,3 +485,13 @@ test('Performance Benchmark: Exporting 500 leads to CSV and Excel executes in li
   assert.ok(wb.SheetNames.length === 1);
   assert.ok(excelDuration < 1000, `Excel generation for 500 leads must take < 1000ms (took ${excelDuration.toFixed(2)}ms)`);
 });
+
+test('Export Utility: one long link in the notes does not give every lead its own page', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { default: ts } = await import('typescript');
+  const { outputText } = ts.transpileModule(readFileSync(new URL('../src/lib/reports/leads-export.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } });
+  const real = {};
+  new Function('require', 'exports', outputText)((id) => ({ jspdf: { jsPDF }, 'jspdf-autotable': { __esModule: true, default: autoTable }, xlsx: XLSX })[id], real);
+  const leads = Array.from({ length: 100 }, (_, i) => ({ created_at: '2026-12-22T10:09:00Z', name: 'Ravi Kumar', phone: '+919876543210', email: '919876543210@whatsapp.lead', source_page: 'WhatsApp Bot', status: 'new', message: i ? 'Call me' : `https://example.com/${'a'.repeat(260)}` }));
+  assert.ok(real.generateLeadsPDF(leads, []).getNumberOfPages() < 15);
+});

@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { requireCrmAction, type CrmStaff } from '@/lib/auth/permissions'
 import { assignLeads } from './assign-actions'
 import { canSeeLead } from '@/lib/auth/lead-access'
+import { leadOrigin, originFilter, originLabel } from '@/lib/lead-sources'
 
 /** The reason this person may not do it, or null when they may. */
 async function refused(module: string, level: 'view' | 'edit' = 'view'): Promise<string | null> {
@@ -21,12 +22,54 @@ async function detailsEditor(): Promise<{ staff: CrmStaff; no?: undefined } | { 
   } catch { return { no: 'You do not have permission to do this.' } }
 }
 
+/** Source keys → database "or" parts. The words come from the managed list (Modules → Lead Sources). leadMatchesSource in lib/lead-sources.ts follows the same rule. */
+async function sourceParts(keys: string[]): Promise<string[]> {
+  const { data: rows } = await createServiceClient().from('lead_sources').select('key, match_terms').in('key', keys)
+  const terms: string[] = []
+  const parts: string[] = []
+  const known = new Set<string>()
+  ;(rows || []).forEach((r: any) => { known.add(r.key); (r.match_terms || []).forEach((t: string) => terms.push(t)) })
+  keys.forEach(k => { if (!known.has(k)) terms.push(k) })  // fallback: legacy keys
+  terms.forEach(t => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) parts.push(`source_page.ilike.%${c}%`) })
+  // Unassigned = no source, 'contact' or 'Unassigned'
+  if (keys.includes('unassigned')) parts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
+  // Someone who first came from the website and later wrote on WhatsApp belongs here too.
+  if (keys.includes('whatsapp')) parts.push('whatsapp_at.not.is.null')
+  return parts
+}
+
+/** The forms and pages the leads of one source came from, most leads first: the "Form" / "Came from" filter on a source's page. */
+export async function getLeadOrigins(sourceKey: string, sourceName: string): Promise<{ value: string; label: string; count: number }[]> {
+  if (await refused('leads')) return []
+  const supabase = await createClient()
+  const parts = await sourceParts([String(sourceKey)])
+  const counts = new Map<string, number>()
+  for (let after = ''; ;) {
+    let query = supabase.from('leads').select('id, source_page, form_id').or(parts.join(',')).order('id').limit(1000)
+    if (after) query = query.gt('id', after)
+    const { data, error } = await query
+    if (error) { console.error('Error fetching lead origins:', error); return [] }
+    for (const lead of data || []) {
+      const origin = leadOrigin(lead, String(sourceName))
+      if (origin) counts.set(origin, (counts.get(origin) || 0) + 1)
+    }
+    if (!data || data.length < 1000) break
+    after = data[data.length - 1].id
+  }
+  const formIds = [...counts.keys()].filter((o) => o.startsWith('form:')).map((o) => o.slice(5))
+  const { data: forms } = formIds.length ? await createServiceClient().from('meta_forms').select('form_id, name').in('form_id', formIds) : { data: [] }
+  const formNames = new Map<string, string>((forms || []).map((f: any): [string, string] => [`form:${f.form_id}`, String(f.name || '').trim()]))
+  return [...counts].map(([value, count]) => ({ value, label: formNames.get(value) || (value.startsWith('form:') ? `Form ${value.slice(5)}` : originLabel(value)), count })).sort((a, b) => b.count - a.count)
+}
+
 export async function getLeads(
   page: number = 1, 
   limit: number = 50,
   filters?: {
     searchQuery?: string,
     sources?: string[],
+    /** A form or page inside the source, as given by getLeadOrigins */
+    origin?: string,
     /** An agent's id (Modules → Agent Names), or 'none' for leads nobody has been given */
     assignee?: string,
     status?: string,
@@ -68,20 +111,12 @@ export async function getLeads(
 
   // Apply Sources
   if (filters?.sources && filters.sources.length > 0) {
-    // Selected keys → match terms from the managed Lead Sources list (Modules → Lead Sources).
-    // Meta also matches facebook/instagram; Unassigned = no source, 'contact' or 'Unassigned'.
-    const { data: srcRows } = await createServiceClient().from('lead_sources').select('key, match_terms').in('key', filters.sources)
-    const terms: string[] = []
-    const orParts: string[] = []
-    const known = new Set<string>()
-    ;(srcRows || []).forEach((r: any) => { known.add(r.key); (r.match_terms || []).forEach((t: string) => terms.push(t)) })
-    filters.sources.forEach(k => { if (!known.has(k)) terms.push(k) })  // fallback: legacy keys
-    terms.forEach(t => { const c = t.replace(/[,()*%]/g, ' ').trim(); if (c) orParts.push(`source_page.ilike.%${c}%`) })
-    if (filters.sources.includes('unassigned')) orParts.push('source_page.is.null', 'source_page.eq.', 'source_page.ilike.contact')
-    // Someone who first came from the website and later wrote on WhatsApp belongs here too.
-    if (filters.sources.includes('whatsapp')) orParts.push('whatsapp_at.not.is.null')
+    const orParts = await sourceParts(filters.sources)
     if (orParts.length) query = query.or(orParts.join(','))
   }
+  // Apply the form or page inside a source
+  const origin = filters?.origin && originFilter(filters.origin)
+  if (origin) query = query.or(origin)
 
   // Apply Dates (Anchored explicitly to Indian Standard Time Asia/Kolkata +05:30)
   // Prevents UTC day-shift bugs on production Vercel servers where selecting e.g. 24th pulled in 25th early morning leads
@@ -104,7 +139,8 @@ export async function getLeads(
   // Latest activity first, so a returning customer is not buried under the day their lead was created
   const sortField = filters?.sortField || 'last_active_at';
   const ascending = filters?.sortOrder === 'asc';
-  query = query.order(sortField, { ascending });
+  // Imported leads share the same time, so the id decides: otherwise a lead can show on two pages and another on none
+  query = query.order(sortField, { ascending }).order('id');
 
   // Apply Pagination
   query = query.range(from, to);
