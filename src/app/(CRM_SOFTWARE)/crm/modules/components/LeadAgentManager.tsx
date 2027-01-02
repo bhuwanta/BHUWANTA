@@ -21,7 +21,7 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
   async function link(a: LeadAgent, userId: string) {
     if (busy || userId === (logins[a.id] || '')) return
     const person = people.find((p) => p.id === userId)?.name
-    const done = person ? `${person} now sees every lead of “${a.name}”, old and new.` : `“${a.name}” is no longer connected to a login. The leads stay with the agent, but that login no longer has them.`
+    const done = person ? `${person} now sees every lead of “${a.name}”, old and new.` : `“${a.name}” is no longer connected to a CRM account. The leads stay with the agent, but that account no longer sees them.`
     if (await run(() => setAgentLogin(a.id, userId || null), done)) setLogins((l) => ({ ...l, [a.id]: userId }))
   }
 
@@ -62,7 +62,7 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
         </div>
         <p className="mt-1 text-sm text-[#5a6a82]">
           These names show on the lead form at leads.bhuwanta.com and under “Assigned to” on Leads, where you give leads to them. Removing a name doesn’t change the leads that agent already has.
-          {canLink && people.length > 0 && ' Connect a name to a login, and that person sees its leads as soon as they come in.'}
+          {canLink && people.length > 0 && ' If the agent also signs in to the CRM, choose their account next to the name: they then see all leads given to that name. If they only use the form, leave it as “Not connected”.'}
         </p>
       </div>
       <div className="px-6 py-5 space-y-4">
@@ -75,8 +75,11 @@ export default function LeadAgentManager({ initialAgents, canLink = false }: { i
               <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                 <span className="min-w-0 flex-1 break-words text-sm font-medium text-[#0f1d33]">{a.name}</span>
                 {canLink && people.length > 0 && (
-                  <CrmSelect ariaLabel={`Login for ${a.name}`} value={logins[a.id] || ''} onChange={(v) => link(a, v)} disabled={busy} className="order-last w-full sm:order-none sm:w-64"
-                    options={[{ value: '', label: 'No login' }, ...people.map((p) => ({ value: p.id, label: `${p.name} (${p.role})` }))]} />
+                  <div className="order-last w-full sm:order-none sm:w-64">
+                    <span className="mb-1 block text-xs font-medium text-[#5a6a82]">CRM account</span>
+                    <CrmSelect ariaLabel={`CRM account of ${a.name}`} value={logins[a.id] || ''} onChange={(v) => link(a, v)} disabled={busy} className="w-full"
+                      options={[{ value: '', label: 'Not connected' }, ...people.map((p) => ({ value: p.id, label: `${p.name} (${p.role})` }))]} />
+                  </div>
                 )}
                 <button onClick={() => remove(a)} disabled={busy} aria-label={`Remove ${a.name}`}
                   className="crm-tap rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-40"><Trash2 className="h-4 w-4" /></button>
