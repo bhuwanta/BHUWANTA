@@ -107,3 +107,28 @@ test('one password for several users: never a Super Admin, your own account or a
     assert.ok(r.error); assert.deepEqual(r.changed, [])
   }
 })
+
+test('deleting several users: never a Super Admin, your own account or a login outside the CRM', async () => {
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+  const roles = { [id(1)]: 'Directors', [id(2)]: 'Telecaller', [id(3)]: 'Super Admin', [id(4)]: 'Directors', [id(5)]: 'Directors' } // id(4) is signed in, id(9) is a BDCP login
+  const run = async (ids, allowed = true) => {
+    const gone = []
+    const { deleteAdminUsers } = load('app/(CRM_SOFTWARE)/crm/users/actions', {
+      '@supabase/supabase-js': { createClient: () => ({
+        auth: { admin: { deleteUser: async (who) => { if (who === id(5)) return { error: { message: 'down' } }; gone.push(who); return { error: null } } } },
+        from: () => { let who; const q = { select: () => q, eq: (_, v) => { who = v; return q }, maybeSingle: async () => ({ data: roles[who] ? { id: who, role: roles[who] } : null }) }; return q },
+      }) },
+      '@/lib/resend': {},
+      '@/lib/auth/permissions': { requireCrmAction: async (module, level) => { assert.deepEqual([module, level], ['users', 'edit']); if (!allowed) throw new Error('Not authorized.'); return { id: id(4), isSuperAdmin: true } } },
+    })
+    return { ...await deleteAdminUsers(ids), gone }
+  }
+  const all = await run([1, 2, 2, 3, 4, 5, 9].map(id))
+  assert.deepEqual(all.gone.sort(), [id(1), id(2)])
+  assert.deepEqual(all.deleted.sort(), [id(1), id(2)])
+  assert.deepEqual(all.failed.map(f => f.id).sort(), [3, 4, 5, 9].map(id))
+  for (const [ids, allowed] of [[[]], [['x']], [null], [Array.from({ length: 201 }, (_, n) => id(n + 100))], [[id(1)], false]]) {
+    const r = await run(ids, allowed)
+    assert.ok(r.error); assert.deepEqual(r.gone, [])
+  }
+})
