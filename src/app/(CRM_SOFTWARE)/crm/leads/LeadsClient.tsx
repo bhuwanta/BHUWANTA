@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
-import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Search, Globe, FilterX, Download, MessageCircle, Megaphone, Settings, Upload, ArrowUp, ArrowDown, ArrowUpDown, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, ChevronDown, Phone, PhoneIncoming, Play, SlidersHorizontal, UserPlus } from 'lucide-react'
 
 
 import { createClient } from '@/lib/supabase/client'
@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import { toast } from 'sonner'
 import ExportLeadsModal from './components/ExportLeadsModal'
+import ImportLeadsDialog from './components/ImportLeadsDialog'
 import AssignLeadsDialog from './components/AssignLeadsDialog'
 import { getLeadAssignments, type Assignee } from './assign-actions'
 
@@ -230,6 +231,8 @@ export default function LeadsClient({
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
   const [isExportModalOpen, setIsExportModalOpen] = useState(false)
+  const [isImportOpen, setIsImportOpen] = useState(false)
+  const closeImport = useCallback(() => setIsImportOpen(false), [])
   
   // WhatsApp History State
   const [isWhatsappHistoryOpen, setIsWhatsappHistoryOpen] = useState(false)
@@ -277,28 +280,41 @@ export default function LeadsClient({
 
   useEffect(() => {
     const supabase = createClient()
+    // An import adds hundreds of leads at once. Show them together, and keep the page at its size.
+    let arrived: any[] = []
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const showArrived = () => {
+      const fresh = arrived
+      arrived = []
+      timer = undefined
+      setLeads((currentLeads) => {
+        // One agent's list must not pick up a lead that may not be theirs
+        if (selectedAssigneeRef.current) return currentLeads
+        // Prevent duplicates if local state was updated optimistically
+        const added = fresh.filter((lead) => !currentLeads.some(l => l.id === lead.id))
+        return added.length ? [...added, ...currentLeads].slice(0, Math.max(pageSize, currentLeads.length)) : currentLeads
+      })
+    }
     
     // Subscribe to all changes in the leads table
     const channel = supabase.channel('leads_changes')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'leads' }, (payload) => {
-        setLeads((currentLeads) => {
-          // Prevent duplicates if local state was updated optimistically
-          if (currentLeads.some(l => l.id === payload.new.id)) return currentLeads
-          // One agent's list must not pick up a lead that may not be theirs
-          if (selectedAssigneeRef.current) return currentLeads
-          return [payload.new, ...currentLeads]
-        })
+        arrived.unshift(payload.new)
+        timer ??= setTimeout(showArrived, 1000)
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'leads' }, (payload) => {
+        arrived = arrived.map(lead => lead.id === payload.new.id ? payload.new : lead)
         setLeads((currentLeads) => currentLeads.map(lead => lead.id === payload.new.id ? payload.new : lead))
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'leads' }, (payload) => {
+        arrived = arrived.filter(lead => lead.id !== payload.old.id)
         setLeads((currentLeads) => currentLeads.filter(lead => lead.id !== payload.old.id))
         setSelectedLeadIds((currentIds) => currentIds.filter(id => id !== payload.old.id))
       })
       .subscribe()
 
     return () => {
+      clearTimeout(timer)
       supabase.removeChannel(channel)
     }
   }, [])
@@ -775,6 +791,18 @@ export default function LeadsClient({
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Lead
+            </button>
+          )}
+
+          {canEditDetails && (
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              title="Add leads from an Excel or CSV file"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e8ecf2] bg-white px-4 py-2 text-sm font-semibold text-[#0f1d33] transition-colors hover:bg-[#f3f5f8] sm:w-auto"
+            >
+              <Upload className="h-4 w-4" />
+              Import
             </button>
           )}
 
@@ -1834,6 +1862,15 @@ export default function LeadsClient({
           onClose={closeCalls}
           onChanged={loadCallSummaries}
           onFollowUp={(state) => applyFollowUp(callsLead.id, state)}
+        />
+      )}
+      {isImportOpen && (
+        <ImportLeadsDialog
+          statuses={statuses}
+          sources={initialSources}
+          canAssign={canAssign}
+          onClose={closeImport}
+          onDone={() => { setReload((n) => n + 1); router.refresh() }}
         />
       )}
       {/* Export Leads Custom Modal (PDF, Excel, CSV with column selection) */}

@@ -40,6 +40,7 @@
 !/tests/crm-invite-link.test.mjs
 !/tests/crm-module-access.test.mjs
 !/tests/lead-activity.test.mjs
+!/tests/leads-import.test.mjs
 !/tests/agent-lead-form.test.mjs
 !/tests/assigned-leads.test.mjs
 !/tests/email-fallback.test.mjs

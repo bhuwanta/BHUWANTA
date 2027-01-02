@@ -104,7 +104,8 @@ export async function getLeads(
   // Latest activity first, so a returning customer is not buried under the day their lead was created
   const sortField = filters?.sortField || 'last_active_at';
   const ascending = filters?.sortOrder === 'asc';
-  query = query.order(sortField, { ascending });
+  // Imported leads share the same time, so the id decides: otherwise a lead can show on two pages and another on none
+  query = query.order(sortField, { ascending }).order('id');
 
   // Apply Pagination
   query = query.range(from, to);
